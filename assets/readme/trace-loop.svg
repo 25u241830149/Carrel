@@ -1,8 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg"
      width="1200" height="390" viewBox="0 0 1200 390"
      role="img" aria-labelledby="title desc">
-  <title id="title">Carrel 核心机制：从课件阅读到逐字核验与笔记回跳</title>
-  <desc id="desc">展示 Carrel 的三步可溯源学习闭环：第一步多格式阅读并提取逐页文本；第二步 AI 回答附带 @cite 页码与原文摘录并逐字核验；第三步写入带 csref: 锚点的 Markdown 笔记并支持点击回跳原页高亮。</desc>
+  <title id="title">Carrel 核心机制：从课件阅读到逐字核验与双向溯源</title>
+  <desc id="desc">展示 Carrel 的三步可溯源学习闭环：第一步多格式阅读并提取逐页文本；第二步支持多资料联合问答并逐字核验 @cite 出处；第三步写入所见即所得 Markdown 笔记、建立互链并进入自测与导图复习，点击来源锚点可双向回溯原页与会话。</desc>
 
   <defs>
     <marker id="flow-pine" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
@@ -89,18 +89,18 @@
     <text x="56" y="38"
           font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif"
           font-size="22" font-weight="700" fill="#242b27">
-      @cite 逐字核验
+      多资料问答与 @cite 核验
     </text>
 
     <text x="24" y="76"
           font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif"
           font-size="19" fill="#4f5852">
-      回答附带 @cite 页码 | 原文摘录
+      勾选同课多份课件联合上下文
     </text>
     <text x="24" y="106"
           font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif"
           font-size="19" fill="#4f5852">
-      在本地已提取文本中逐字比对
+      引文与本地提取文本逐字比对
     </text>
 
     <!-- Verified vs Unverified Badges -->
@@ -135,18 +135,18 @@
     <text x="56" y="38"
           font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif"
           font-size="22" font-weight="700" fill="#242b27">
-      csref: 笔记溯源
+      块级笔记与关联脉络
     </text>
 
     <text x="24" y="76"
           font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif"
           font-size="19" fill="#4f5852">
-      摘录与回答一键整理进 Markdown
+      所见即所得排版 · 底层存 Markdown
     </text>
     <text x="24" y="106"
           font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif"
           font-size="19" fill="#4f5852">
-      AI 整理只覆盖选区，不破坏锚点
+      [[ 互链笔记 · 关联抽屉 · 题库导图
     </text>
 
     <!-- Ochre csref Pill -->
@@ -159,17 +159,17 @@
     <text x="38" y="184"
           font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace"
           font-size="16" fill="#8b6f3e">
-      csref:r1 · 阅读 / 编辑双态
+      csref:r1 · 双向回溯原页与会话
     </text>
   </g>
 
   <!-- Return Backlink Path: Step 3 -> Step 1 -->
   <path d="M 984 294 L 984 336 Q 984 348 972 348 L 228 348 Q 216 348 216 336 L 216 304"
         fill="none" stroke="#b89352" stroke-width="2.6" stroke-dasharray="7 5" marker-end="url(#flow-ochre)"/>
-  <rect x="260" y="328" width="680" height="38" rx="19" fill="#f4eee1" stroke="#d9c49c" stroke-width="1.3"/>
+  <rect x="230" y="328" width="740" height="38" rx="19" fill="#f4eee1" stroke="#d9c49c" stroke-width="1.3"/>
   <text x="600" y="353" text-anchor="middle"
         font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif"
         font-size="18" font-weight="600" fill="#6f501e">
-    点击任意已核验出处或 csref: 锚点 → 回到对应课件页码并脉冲高亮原文
+    点击任意已核验出处或 csref: 锚点 → 直达原页高亮、聊天消息或互链笔记
   </text>
 </svg>
