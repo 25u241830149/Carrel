@@ -1,0 +1,315 @@
+// Bidirectional lossless codec between standard Markdown (with csref:, KaTeX,
+// GFM tables, task lists, note-asset: images) and TipTap/ProseMirror content.
+// Kept pure (no browser DOM dependencies) so unit tests run directly under node.
+
+import MarkdownIt from 'markdown-it'
+
+export interface ProseNode {
+  type: string
+  attrs?: Record<string, unknown>
+  content?: ProseNode[]
+  marks?: Array<{ type: string; attrs?: Record<string, unknown> }>
+  text?: string
+}
+
+function escapeAttr (value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/"/g, '&quot;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+}
+
+const mdParser = new MarkdownIt({ html: false, linkify: false, breaks: false })
+
+// Support `==highlight==` inline syntax cleanly
+mdParser.inline.ruler.before('emphasis', 'mark_highlight', (state, silent) => {
+  const start = state.pos
+  if (state.src.charCodeAt(start) !== 0x3d || state.src.charCodeAt(start + 1) !== 0x3d) return false
+  const close = state.src.indexOf('==', start + 2)
+  if (close === -1 || close === start + 2) return false
+  if (silent) return true
+  const openToken = state.push('mark_open', 'mark', 1)
+  openToken.markup = '=='
+  const textToken = state.push('text', '', 0)
+  textToken.content = state.src.slice(start + 2, close)
+  const closeToken = state.push('mark_close', 'mark', -1)
+  closeToken.markup = '=='
+  state.pos = close + 2
+  return true
+})
+
+// Parse `[label](csref:id)` into atomic `<span data-csref="id" data-label="label"></span>`
+mdParser.inline.ruler.before('link', 'csref_chip', (state, silent) => {
+  const start = state.pos
+  if (state.src.charCodeAt(start) !== 0x5b) return false
+  const slice = state.src.slice(start)
+  const match = slice.match(/^\[([^\]]+)\]\(csref:([^)\s]+)\)/)
+  if (!match) return false
+  if (silent) return true
+  const token = state.push('csref_chip', '', 0)
+  token.meta = { label: match[1], linkId: match[2] }
+  state.pos = start + match[0].length
+  return true
+})
+
+mdParser.renderer.rules.csref_chip = (tokens, idx) => {
+  const { label, linkId } = tokens[idx].meta as { label: string; linkId: string }
+  return `<span data-csref="${escapeAttr(linkId)}" data-label="${escapeAttr(label)}"></span>`
+}
+
+// Parse block math `$$...$$`
+mdParser.block.ruler.before('fence', 'math_block', (state, startLine, endLine, silent) => {
+  const pos = state.bMarks[startLine] + state.tShift[startLine]
+  const max = state.eMarks[startLine]
+  const line = state.src.slice(pos, max).trim()
+  if (!line.startsWith('$$')) return false
+
+  // Single-line `$$ formula $$`
+  if (line.length > 4 && line.endsWith('$$')) {
+    if (silent) return true
+    const token = state.push('math_block', 'div', 0)
+    token.content = line.slice(2, -2).trim()
+    token.map = [startLine, startLine + 1]
+    state.line = startLine + 1
+    return true
+  }
+
+  let nextLine = startLine + 1
+  let found = false
+  while (nextLine < endLine) {
+    const nPos = state.bMarks[nextLine] + state.tShift[nextLine]
+    const nMax = state.eMarks[nextLine]
+    if (state.src.slice(nPos, nMax).trim() === '$$') {
+      found = true
+      break
+    }
+    nextLine += 1
+  }
+  if (!found) return false
+  if (silent) return true
+
+  const lines: string[] = []
+  for (let i = startLine + 1; i < nextLine; i++) {
+    lines.push(state.src.slice(state.bMarks[i], state.eMarks[i]))
+  }
+  const token = state.push('math_block', 'div', 0)
+  token.content = lines.join('\n').trim()
+  token.map = [startLine, nextLine + 1]
+  state.line = nextLine + 1
+  return true
+})
+
+mdParser.renderer.rules.math_block = (tokens, idx) => {
+  const latex = tokens[idx].content
+  return `<div data-math-block="${escapeAttr(latex)}"></div>\n`
+}
+
+// Parse inline math `$...$` (ignores escaped \$ and space-padded currency like `$ 5`)
+mdParser.inline.ruler.after('escape', 'math_inline', (state, silent) => {
+  const start = state.pos
+  if (state.src.charCodeAt(start) !== 0x24) return false
+  if (state.src.charCodeAt(start + 1) === 0x24) return false
+  if (start + 1 >= state.posMax || state.src[start + 1] === ' ') return false
+
+  let end = start + 1
+  while (end < state.posMax) {
+    if (state.src.charCodeAt(end) === 0x5c) {
+      end += 2
+      continue
+    }
+    if (state.src.charCodeAt(end) === 0x24) break
+    if (state.src.charCodeAt(end) === 0x0a) return false
+    end += 1
+  }
+  if (end >= state.posMax || end === start + 1 || state.src[end - 1] === ' ') return false
+  if (silent) return true
+
+  const token = state.push('math_inline', 'span', 0)
+  token.content = state.src.slice(start + 1, end)
+  state.pos = end + 1
+  return true
+})
+
+mdParser.renderer.rules.math_inline = (tokens, idx) => {
+  return `<span data-math-inline="${escapeAttr(tokens[idx].content)}"></span>`
+}
+
+// Convert markdown-it `- [ ]` / `- [x]` list items into TipTap taskList HTML structure
+function transformTaskListsHtml (html: string): string {
+  // Replace <ul> blocks whose <li> entries begin with [ ] or [x]
+  return html.replace(/<ul>([\s\S]*?)<\/ul>/g, (full, inner: string) => {
+    if (!/<li>\s*(?:<p>)?\[[ xX]\]\s/.test(inner)) return full
+    const converted = inner.replace(
+      /<li>(\s*(?:<p>)?)\[([ xX])\]\s+/g,
+      (_m, prefix: string, mark: string) => {
+        const checked = mark.toLowerCase() === 'x' ? 'true' : 'false'
+        return `<li data-type="taskItem" data-checked="${checked}">${prefix}`
+      }
+    )
+    return `<ul data-type="taskList">${converted}</ul>`
+  })
+}
+
+export function markdownToEditorHtml (markdown: string): string {
+  if (!markdown || !markdown.trim()) return '<p></p>'
+  const rendered = mdParser.render(markdown)
+  return transformTaskListsHtml(rendered)
+}
+
+// ─── ProseMirror JSON -> Standard Markdown ─────────────────────────────────
+
+function serializeInline (nodes: ProseNode[] = []): string {
+  return nodes.map((node) => {
+    if (node.type === 'hardBreak') return '  \n'
+    if (node.type === 'csref') {
+      const linkId = String(node.attrs?.linkId ?? '')
+      const label = String(node.attrs?.label ?? '来源')
+      return `[${label}](csref:${linkId})`
+    }
+    if (node.type === 'mathInline') {
+      const latex = String(node.attrs?.latex ?? '').trim()
+      return latex ? `$${latex}$` : ''
+    }
+    if (node.type === 'image') {
+      const src = String(node.attrs?.src ?? '')
+      const alt = String(node.attrs?.alt ?? '')
+      return `![${alt}](${src})`
+    }
+    if (node.type !== 'text') return ''
+    let text = node.text ?? ''
+    const marks = node.marks ?? []
+    // Apply code first, then emphasis/strong/strike/highlight, then link outermost
+    const hasCode = marks.some((m) => m.type === 'code')
+    if (hasCode) {
+      const ticks = text.includes('`') ? '``' : '`'
+      text = `${ticks}${text}${ticks}`
+    }
+    for (const mark of marks) {
+      if (mark.type === 'bold') text = `**${text}**`
+      else if (mark.type === 'italic') text = `*${text}*`
+      else if (mark.type === 'strike') text = `~~${text}~~`
+      else if (mark.type === 'highlight') text = `==${text}==`
+    }
+    const linkMark = marks.find((m) => m.type === 'link')
+    if (linkMark && linkMark.attrs?.href) {
+      text = `[${text}](${String(linkMark.attrs.href)})`
+    }
+    return text
+  }).join('')
+}
+
+function serializeTable (node: ProseNode): string {
+  const rows = node.content ?? []
+  if (rows.length === 0) return ''
+  const matrix = rows.map((row) =>
+    (row.content ?? []).map((cell) => {
+      const parts = (cell.content ?? []).map((p) => serializeInline(p.content)).filter(Boolean)
+      return parts.join('<br>').replace(/\|/g, '\\|').trim()
+    })
+  )
+  const colCount = Math.max(...matrix.map((r) => r.length), 1)
+  const padRow = (r: string[]) => {
+    const out = r.slice()
+    while (out.length < colCount) out.push('')
+    return `| ${out.join(' | ')} |`
+  }
+  const head = padRow(matrix[0])
+  const sep = `| ${Array(colCount).fill('---').join(' | ')} |`
+  const body = matrix.slice(1).map(padRow)
+  return [head, sep, ...body].join('\n')
+}
+
+function serializeBlock (node: ProseNode, indent = ''): string {
+  switch (node.type) {
+    case 'paragraph': {
+      const line = serializeInline(node.content)
+      return indent ? `${indent}${line}` : line
+    }
+    case 'heading': {
+      const level = Math.max(1, Math.min(6, Number(node.attrs?.level ?? 2)))
+      return `${'#'.repeat(level)} ${serializeInline(node.content)}`
+    }
+    case 'blockquote': {
+      const inner = serializeBlocks(node.content ?? [])
+      return inner
+        .split('\n')
+        .map((line) => (line.trim() ? `> ${line}` : '>'))
+        .join('\n')
+    }
+    case 'codeBlock': {
+      const lang = String(node.attrs?.language ?? '').trim()
+      const code = (node.content ?? []).map((n) => n.text ?? '').join('')
+      return `\`\`\`${lang}\n${code}\n\`\`\``
+    }
+    case 'mathBlock': {
+      const latex = String(node.attrs?.latex ?? '').trim()
+      return `$$\n${latex}\n$$`
+    }
+    case 'image': {
+      const src = String(node.attrs?.src ?? '')
+      const alt = String(node.attrs?.alt ?? '')
+      return `![${alt}](${src})`
+    }
+    case 'horizontalRule':
+      return '---'
+    case 'table':
+      return serializeTable(node)
+    case 'bulletList':
+      return (node.content ?? [])
+        .map((item) => serializeListItem(item, '- ', indent))
+        .join('\n')
+    case 'orderedList': {
+      const start = Number(node.attrs?.start ?? 1)
+      return (node.content ?? [])
+        .map((item, idx) => serializeListItem(item, `${start + idx}. `, indent))
+        .join('\n')
+    }
+    case 'taskList':
+      return (node.content ?? [])
+        .map((item) => {
+          const checked = Boolean(item.attrs?.checked)
+          return serializeListItem(item, checked ? '- [x] ' : '- [ ] ', indent)
+        })
+        .join('\n')
+    default:
+      if (node.content) return serializeBlocks(node.content)
+      return ''
+  }
+}
+
+function serializeListItem (item: ProseNode, marker: string, indent: string): string {
+  const children = item.content ?? []
+  if (children.length === 0) return `${indent}${marker}`
+  const pad = ' '.repeat(marker.length)
+  return children
+    .map((child, idx) => {
+      if (child.type === 'bulletList' || child.type === 'orderedList' || child.type === 'taskList') {
+        return serializeBlock(child, indent + pad)
+      }
+      const text = serializeBlock(child)
+      if (idx === 0) return `${indent}${marker}${text}`
+      return text
+        .split('\n')
+        .map((line) => `${indent}${pad}${line}`)
+        .join('\n')
+    })
+    .join('\n')
+}
+
+function serializeBlocks (nodes: ProseNode[]): string {
+  const parts: string[] = []
+  for (const node of nodes) {
+    parts.push(serializeBlock(node))
+  }
+  // Drop trailing empty placeholder paragraphs while keeping intentional structure
+  while (parts.length > 0 && parts[parts.length - 1] === '') {
+    parts.pop()
+  }
+  return parts.join('\n\n')
+}
+
+export function docToMarkdown (doc: ProseNode): string {
+  if (!doc || !doc.content) return ''
+  return serializeBlocks(doc.content)
+}

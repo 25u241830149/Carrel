@@ -7,9 +7,21 @@ import { truncate } from '../lib/format'
 import { useNoteUi, type CaptureSourceInput } from './ui'
 import './notes.css'
 
-export function SourceInsertButton ({ label = '插入来源', align = 'left' }: { label?: string; align?: 'left' | 'right' }) {
+export function SourceInsertButton ({
+  label = '插入来源',
+  align = 'left',
+  openSignal = 0
+}: {
+  label?: string
+  align?: 'left' | 'right'
+  openSignal?: number
+}) {
   const [open, setOpen] = useState(false)
   const wrapRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (openSignal > 0) setOpen(true)
+  }, [openSignal])
   const selection = useStore((s) => s.selection)
   const files = useStore((s) => s.files)
   const annotations = useStore((s) => s.annotations)

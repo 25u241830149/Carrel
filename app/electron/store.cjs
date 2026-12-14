@@ -13,10 +13,12 @@ const statePath = () => path.join(dir(), 'state.json')
 const secretsPath = () => path.join(dir(), 'secrets.json')
 const textsDir = () => path.join(dir(), 'texts')
 const previewsDir = () => path.join(dir(), 'previews')
+const noteAssetsDir = () => path.join(dir(), 'note-assets')
 
 function ensureDirs () {
   fs.mkdirSync(textsDir(), { recursive: true })
   fs.mkdirSync(previewsDir(), { recursive: true })
+  fs.mkdirSync(noteAssetsDir(), { recursive: true })
 }
 
 function readJSON (file, fallback) {
@@ -137,8 +139,53 @@ function loadText (fileId) {
   return readJSON(path.join(textsDir(), `${fileId}.json`), null)
 }
 
+const IMAGE_EXT_BY_MIME = {
+  'image/png': 'png',
+  'image/jpeg': 'jpg',
+  'image/jpg': 'jpg',
+  'image/webp': 'webp',
+  'image/gif': 'gif'
+}
+
+const MIME_BY_IMAGE_EXT = {
+  png: 'image/png',
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  webp: 'image/webp',
+  gif: 'image/gif'
+}
+
+async function saveNoteImage (bytes, mime) {
+  ensureDirs()
+  const ext = IMAGE_EXT_BY_MIME[String(mime || '').toLowerCase()]
+  if (!ext) throw new Error('不支持的图片格式')
+  const buf = Buffer.isBuffer(bytes) ? bytes : Buffer.from(bytes)
+  if (buf.byteLength === 0 || buf.byteLength > 20 * 1024 * 1024) {
+    throw new Error('图片大小超出限制（最大 20 MB）')
+  }
+  const suffix = crypto.randomBytes(4).toString('hex')
+  const assetId = `img-${Date.now()}-${suffix}.${ext}`
+  await fsp.writeFile(path.join(noteAssetsDir(), assetId), buf)
+  return { assetId, url: `note-asset:${assetId}` }
+}
+
+async function readNoteImage (assetId) {
+  if (!/^[a-z0-9._-]+$/i.test(String(assetId || ''))) return null
+  const ext = path.extname(assetId).slice(1).toLowerCase()
+  const mime = MIME_BY_IMAGE_EXT[ext]
+  if (!mime) return null
+  const target = path.join(noteAssetsDir(), assetId)
+  if (!target.startsWith(noteAssetsDir())) return null
+  try {
+    const bytes = await fsp.readFile(target)
+    return { bytes: new Uint8Array(bytes), mime }
+  } catch {
+    return null
+  }
+}
+
 module.exports = {
-  ensureDirs, previewsDir, loadState, saveState, probe, hashFile,
+  ensureDirs, previewsDir, noteAssetsDir, loadState, saveState, probe, hashFile,
   setSecret, getSecret, clearSecret, hasSecret,
-  saveText, loadText
+  saveText, loadText, saveNoteImage, readNoteImage
 }

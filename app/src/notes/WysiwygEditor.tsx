@@ -1,0 +1,593 @@
+// TipTap-powered WYSIWYG block editor for Carrel notes.
+// Persists 100% standard Markdown via markdownCodec while presenting formatted
+// blocks, interactive `csref:` atomic chips, KaTeX math, tables, task lists,
+// slash commands (`/`), floating selection bar, and local image paste/drop.
+
+import {
+  forwardRef,
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useMemo,
+  useRef,
+  useState
+} from 'react'
+import { useEditor, EditorContent, type Editor } from '@tiptap/react'
+import StarterKit from '@tiptap/starter-kit'
+import Placeholder from '@tiptap/extension-placeholder'
+import TaskList from '@tiptap/extension-task-list'
+import TaskItem from '@tiptap/extension-task-item'
+import Highlight from '@tiptap/extension-highlight'
+import Link from '@tiptap/extension-link'
+import { Table, TableCell, TableHeader, TableRow } from '@tiptap/extension-table'
+import 'katex/dist/katex.min.css'
+import { CsRefNode, MathBlockNode, MathInlineNode, NoteImageNode } from './editorNodes'
+import { docToMarkdown, markdownToEditorHtml, type ProseNode } from './markdownCodec'
+import { saveBlobToNoteAsset } from './noteImageCache'
+import type { SourceStatusInput } from './sourceStatus'
+import './wysiwyg.css'
+
+export interface WysiwygSelection {
+  from: number
+  to: number
+  text: string
+  hasCsref: boolean
+}
+
+export interface WysiwygHandle {
+  focus: () => void
+  getSelection: () => WysiwygSelection | null
+  replaceRange: (from: number, to: number, markdownText: string) => void
+  insertImageUrl: (url: string, alt?: string) => void
+  insertTable: () => void
+  insertMathBlock: () => void
+  triggerSlash: () => void
+  scrollToText: (snippet: string) => void
+}
+
+interface SlashItem {
+  id: string
+  label: string
+  hint: string
+  keywords: string
+  run: (editor: Editor) => void
+}
+
+interface WysiwygEditorProps {
+  noteId: string
+  markdown: string
+  placeholder?: string
+  statusInput: SourceStatusInput
+  onChangeMarkdown: (nextMarkdown: string) => void
+  onOpenRef: (linkId: string) => void
+  onRequestRewrite: (sel: WysiwygSelection) => void
+  onRequestInsertSource: () => void
+  onRequestPickImage: () => void
+  onNotify: (msg: string, kind?: 'info' | 'error') => void
+  onFocusChange?: (focused: boolean) => void
+  onScroll?: (scrollTop: number) => void
+  onUndo?: () => void
+  onRedo?: () => void
+}
+
+interface SlashState {
+  from: number
+  to: number
+  query: string
+  x: number
+  y: number
+}
+
+interface BubbleState {
+  x: number
+  y: number
+}
+
+export const WysiwygEditor = forwardRef<WysiwygHandle, WysiwygEditorProps>(function WysiwygEditor (
+  {
+    noteId,
+    markdown,
+    placeholder = '直接开始写作，输入 / 插入标题、清单、表格、公式、图片或来源…',
+    statusInput,
+    onChangeMarkdown,
+    onOpenRef,
+    onRequestRewrite,
+    onRequestInsertSource,
+    onRequestPickImage,
+    onNotify,
+    onFocusChange,
+    onScroll,
+    onUndo,
+    onRedo
+  },
+  ref
+) {
+  const hostRef = useRef<HTMLDivElement>(null)
+  const lastEmittedRef = useRef<string>(markdown)
+  const statusInputRef = useRef<SourceStatusInput>(statusInput)
+  const onOpenRefLatest = useRef(onOpenRef)
+  const onChangeLatest = useRef(onChangeMarkdown)
+  const onNotifyLatest = useRef(onNotify)
+  const onUndoLatest = useRef(onUndo)
+  const onRedoLatest = useRef(onRedo)
+
+  statusInputRef.current = statusInput
+  onOpenRefLatest.current = onOpenRef
+  onChangeLatest.current = onChangeMarkdown
+  onNotifyLatest.current = onNotify
+  onUndoLatest.current = onUndo
+  onRedoLatest.current = onRedo
+
+  const [slash, setSlash] = useState<SlashState | null>(null)
+  const [slashIndex, setSlashIndex] = useState(0)
+  const [bubble, setBubble] = useState<BubbleState | null>(null)
+  const [inTable, setInTable] = useState(false)
+  const [, setMetaTick] = useState(0)
+
+  // Re-render CsRef node views when statusInput (links/anchors/files) updates
+  useEffect(() => {
+    setMetaTick((t) => t + 1)
+  }, [statusInput])
+
+  const uploadAndInsertImages = useCallback(async (ed: Editor, files: File[]) => {
+    const imgs = files.filter((f) => /^image\/(png|jpeg|jpg|webp|gif)$/i.test(f.type))
+    if (imgs.length === 0) return false
+    for (const file of imgs) {
+      try {
+        const saved = await saveBlobToNoteAsset(file)
+        if (saved) {
+          ed.chain().focus().setImage({ src: saved.url, alt: file.name || '笔记图片' }).run()
+        }
+      } catch (err) {
+        onNotifyLatest.current((err as Error).message || '保存图片失败', 'error')
+      }
+    }
+    return true
+  }, [])
+
+  const slashItems = useMemo<SlashItem[]>(() => [
+    {
+      id: 'h1', label: '一级标题', hint: 'H1', keywords: 'h1 标题 heading title',
+      run: (ed) => ed.chain().focus().toggleHeading({ level: 1 }).run()
+    },
+    {
+      id: 'h2', label: '二级标题', hint: 'H2', keywords: 'h2 标题 heading subtitle',
+      run: (ed) => ed.chain().focus().toggleHeading({ level: 2 }).run()
+    },
+    {
+      id: 'h3', label: '三级标题', hint: 'H3', keywords: 'h3 标题 heading',
+      run: (ed) => ed.chain().focus().toggleHeading({ level: 3 }).run()
+    },
+    {
+      id: 'bullet', label: '无序列表', hint: '- 列表', keywords: 'ul bullet 列表 无序',
+      run: (ed) => ed.chain().focus().toggleBulletList().run()
+    },
+    {
+      id: 'ordered', label: '有序列表', hint: '1. 列表', keywords: 'ol ordered 有序 编号',
+      run: (ed) => ed.chain().focus().toggleOrderedList().run()
+    },
+    {
+      id: 'task', label: '待办清单', hint: '☐ 任务', keywords: 'todo task 待办 清单 checkbox',
+      run: (ed) => ed.chain().focus().toggleTaskList().run()
+    },
+    {
+      id: 'quote', label: '引用块', hint: '> 引用', keywords: 'quote blockquote 引用 摘录',
+      run: (ed) => ed.chain().focus().toggleBlockquote().run()
+    },
+    {
+      id: 'code', label: '代码块', hint: '</>', keywords: 'code 代码',
+      run: (ed) => ed.chain().focus().toggleCodeBlock().run()
+    },
+    {
+      id: 'table', label: '表格', hint: '3 × 3', keywords: 'table 表格 对比',
+      run: (ed) => ed.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run()
+    },
+    {
+      id: 'math', label: '数学公式', hint: 'KaTeX', keywords: 'math latex formula 公式 数学',
+      run: (ed) => ed.chain().focus().insertContent({ type: 'mathBlock', attrs: { latex: '' } }).run()
+    },
+    {
+      id: 'image', label: '本地图片', hint: '选择图片', keywords: 'image img pic 图片 截图',
+      run: () => onRequestPickImage()
+    },
+    {
+      id: 'source', label: '插入课件来源', hint: 'csref', keywords: 'source ref csref 来源 引用 课件',
+      run: () => onRequestInsertSource()
+    },
+    {
+      id: 'hr', label: '分割线', hint: '---', keywords: 'hr divider line 分割线',
+      run: (ed) => ed.chain().focus().setHorizontalRule().run()
+    }
+  ], [onRequestInsertSource, onRequestPickImage])
+
+  const filteredSlash = useMemo(() => {
+    if (!slash) return []
+    const q = slash.query.trim().toLowerCase()
+    if (!q) return slashItems
+    return slashItems.filter(
+      (item) => item.label.toLowerCase().includes(q) || item.keywords.toLowerCase().includes(q)
+    )
+  }, [slash, slashItems])
+
+  const slashRef = useRef<{ state: SlashState | null; items: SlashItem[]; index: number }>({
+    state: null,
+    items: [],
+    index: 0
+  })
+  slashRef.current = { state: slash, items: filteredSlash, index: slashIndex }
+
+  const updateOverlays = useCallback((ed: Editor) => {
+    const host = hostRef.current
+    if (!host) return
+    const { state, view } = ed
+    const { selection } = state
+    setInTable(ed.isActive('table'))
+
+    // 1. Slash command detection: `/query` at start of textblock or after whitespace
+    if (selection.empty) {
+      setBubble(null)
+      const $from = selection.$from
+      if ($from.parent.isTextblock && $from.parent.type.name !== 'codeBlock') {
+        const textBefore = $from.parent.textBetween(0, $from.parentOffset, undefined, '\ufffc')
+        const match = textBefore.match(/(?:^|\s)\/([^\s/]{0,20})$/)
+        if (match) {
+          const slashLen = match[1].length + 1
+          const from = selection.from - slashLen
+          const to = selection.from
+          const coords = view.coordsAtPos(selection.from)
+          const rect = host.getBoundingClientRect()
+          const x = Math.max(8, Math.min(coords.left - rect.left, Math.max(8, rect.width - 244)))
+          const y = coords.bottom - rect.top + host.scrollTop + 6
+          setSlash({ from, to, query: match[1], x, y })
+          setSlashIndex(0)
+          return
+        }
+      }
+      setSlash(null)
+      return
+    }
+
+    // 2. Bubble toolbar detection for non-empty text selections
+    setSlash(null)
+    if (ed.isActive('codeBlock')) {
+      setBubble(null)
+      return
+    }
+    const text = state.doc.textBetween(selection.from, selection.to, ' ').trim()
+    if (!text) {
+      setBubble(null)
+      return
+    }
+    const startCoords = view.coordsAtPos(selection.from)
+    const endCoords = view.coordsAtPos(selection.to)
+    const rect = host.getBoundingClientRect()
+    const midX = (startCoords.left + endCoords.right) / 2 - rect.left
+    const x = Math.max(12, Math.min(midX, Math.max(12, rect.width - 12)))
+    const y = Math.max(8, Math.min(startCoords.top, endCoords.top) - rect.top + host.scrollTop - 44)
+    setBubble({ x, y })
+  }, [])
+
+  const executeSlashItem = useCallback((ed: Editor, item: SlashItem) => {
+    const st = slashRef.current.state
+    if (st) {
+      ed.chain().focus().deleteRange({ from: st.from, to: st.to }).run()
+    }
+    setSlash(null)
+    item.run(ed)
+  }, [])
+
+  const editor = useEditor({
+    extensions: [
+      StarterKit.configure({
+        heading: { levels: [1, 2, 3, 4] },
+        link: false
+      }),
+      Link.configure({
+        openOnClick: false,
+        autolink: true,
+        HTMLAttributes: { class: 'wysiwyg-link' }
+      }),
+      Highlight.configure({ multicolor: false }),
+      Placeholder.configure({ placeholder }),
+      TaskList,
+      TaskItem.configure({ nested: true }),
+      Table.configure({ resizable: false }),
+      TableRow,
+      TableHeader,
+      TableCell,
+      CsRefNode.configure({
+        onOpenRef: (id) => onOpenRefLatest.current(id),
+        getStatusInput: () => statusInputRef.current
+      }),
+      MathInlineNode,
+      MathBlockNode,
+      NoteImageNode
+    ],
+    content: markdownToEditorHtml(markdown),
+    editorProps: {
+      attributes: {
+        class: 'wysiwyg-prose',
+        spellcheck: 'false'
+      },
+      handleKeyDown: (view, event) => {
+        const cur = slashRef.current
+        if (cur.state && cur.items.length > 0) {
+          if (event.key === 'ArrowDown') {
+            event.preventDefault()
+            setSlashIndex((i) => (i + 1) % cur.items.length)
+            return true
+          }
+          if (event.key === 'ArrowUp') {
+            event.preventDefault()
+            setSlashIndex((i) => (i - 1 + cur.items.length) % cur.items.length)
+            return true
+          }
+          if (event.key === 'Enter' || event.key === 'Tab') {
+            event.preventDefault()
+            const item = cur.items[cur.index] ?? cur.items[0]
+            if (item && editor) executeSlashItem(editor, item)
+            return true
+          }
+          if (event.key === 'Escape') {
+            event.preventDefault()
+            setSlash(null)
+            return true
+          }
+        }
+        // Let TipTap handle its native history undo/redo first; fall back to store undo if needed
+        if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'z') {
+          if (!event.shiftKey && onUndoLatest.current && editor && !editor.can().undo()) {
+            event.preventDefault()
+            onUndoLatest.current()
+            return true
+          }
+          if (event.shiftKey && onRedoLatest.current && editor && !editor.can().redo()) {
+            event.preventDefault()
+            onRedoLatest.current()
+            return true
+          }
+        }
+        void view
+        return false
+      },
+      handlePaste: (_view, event) => {
+        const files = Array.from(event.clipboardData?.files ?? [])
+        if (files.some((f) => f.type.startsWith('image/'))) {
+          event.preventDefault()
+          if (editor) void uploadAndInsertImages(editor, files)
+          return true
+        }
+        return false
+      },
+      handleDrop: (_view, event) => {
+        const files = Array.from(event.dataTransfer?.files ?? [])
+        if (files.some((f) => f.type.startsWith('image/'))) {
+          event.preventDefault()
+          if (editor) void uploadAndInsertImages(editor, files)
+          return true
+        }
+        return false
+      }
+    },
+    onUpdate: ({ editor: ed }) => {
+      const nextMd = docToMarkdown(ed.getJSON() as ProseNode)
+      if (nextMd !== lastEmittedRef.current) {
+        lastEmittedRef.current = nextMd
+        onChangeLatest.current(nextMd)
+      }
+      updateOverlays(ed)
+    },
+    onSelectionUpdate: ({ editor: ed }) => {
+      updateOverlays(ed)
+    },
+    onFocus: () => onFocusChange?.(true),
+    onBlur: () => {
+      onFocusChange?.(false)
+      // Delay hiding overlays slightly so button clicks inside bubble/slash complete
+      setTimeout(() => {
+        if (!hostRef.current?.contains(document.activeElement)) {
+          setBubble(null)
+          setSlash(null)
+        }
+      }, 140)
+    }
+  }, [noteId])
+
+  // Sync external mutations to `markdown` (e.g. reader capture, AI draft insert, undo, source edits)
+  useEffect(() => {
+    if (!editor) return
+    if (markdown === lastEmittedRef.current) return
+    lastEmittedRef.current = markdown
+    editor.commands.setContent(markdownToEditorHtml(markdown), { emitUpdate: false })
+  }, [editor, markdown])
+
+  const readSelection = useCallback((): WysiwygSelection | null => {
+    if (!editor) return null
+    const { from, to } = editor.state.selection
+    if (from === to) return null
+    let hasCsref = false
+    editor.state.doc.nodesBetween(from, to, (node) => {
+      if (node.type.name === 'csref') hasCsref = true
+    })
+    const text = editor.state.doc.textBetween(from, to, '\n')
+    if (!text.trim()) return null
+    return { from, to, text, hasCsref }
+  }, [editor])
+
+  useImperativeHandle(ref, () => ({
+    focus: () => editor?.commands.focus(),
+    getSelection: readSelection,
+    replaceRange: (from, to, markdownText) => {
+      if (!editor) return
+      const html = markdownToEditorHtml(markdownText)
+      editor.chain().focus().insertContentAt({ from, to }, html).run()
+    },
+    insertImageUrl: (url, alt = '笔记图片') => {
+      editor?.chain().focus().setImage({ src: url, alt }).run()
+    },
+    insertTable: () => {
+      editor?.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run()
+    },
+    insertMathBlock: () => {
+      editor?.chain().focus().insertContent({ type: 'mathBlock', attrs: { latex: '' } }).run()
+    },
+    triggerSlash: () => {
+      if (!editor) return
+      editor.chain().focus().insertContent('/').run()
+    },
+    scrollToText: (snippet: string) => {
+      const host = hostRef.current
+      if (!host || !snippet.trim()) return
+      const needle = snippet.trim().slice(0, 32)
+      const blocks = Array.from(host.querySelectorAll('.wysiwyg-prose > *'))
+      const hit = blocks.find((el) => (el.textContent || '').includes(needle))
+      if (hit) {
+        hit.scrollIntoView({ block: 'center', behavior: 'smooth' })
+        hit.classList.add('wysiwyg-block-flash')
+        setTimeout(() => hit.classList.remove('wysiwyg-block-flash'), 1600)
+      }
+    }
+  }), [editor, readSelection])
+
+  const promptLink = () => {
+    if (!editor) return
+    const prev = String(editor.getAttributes('link').href || '')
+    const url = window.prompt('输入链接地址（https://...）', prev)
+    if (url === null) return
+    if (!url.trim()) {
+      editor.chain().focus().unsetLink().run()
+      return
+    }
+    editor.chain().focus().setLink({ href: url.trim() }).run()
+  }
+
+  return (
+    <div
+      ref={hostRef}
+      className="wysiwyg-host"
+      onScroll={(e) => onScroll?.(e.currentTarget.scrollTop)}
+    >
+      {inTable && editor ? (
+        <div className="wysiwyg-table-bar" role="toolbar" aria-label="表格操作">
+          <button type="button" onClick={() => editor.chain().focus().addRowAfter().run()}>+ 加一行</button>
+          <button type="button" onClick={() => editor.chain().focus().addColumnAfter().run()}>+ 加一列</button>
+          <button type="button" onClick={() => editor.chain().focus().deleteRow().run()}>删行</button>
+          <button type="button" onClick={() => editor.chain().focus().deleteColumn().run()}>删列</button>
+          <button type="button" className="is-danger" onClick={() => editor.chain().focus().deleteTable().run()}>删表</button>
+        </div>
+      ) : null}
+
+      <EditorContent editor={editor} />
+
+      {bubble && editor ? (
+        <div
+          className="wysiwyg-bubble"
+          role="toolbar"
+          aria-label="选中格式"
+          style={{ left: bubble.x, top: bubble.y }}
+          onMouseDown={(e) => e.preventDefault()}
+        >
+          <button
+            type="button"
+            className={editor.isActive('bold') ? 'is-active' : ''}
+            title="加粗"
+            onClick={() => editor.chain().focus().toggleBold().run()}
+          >
+            <strong>B</strong>
+          </button>
+          <button
+            type="button"
+            className={editor.isActive('italic') ? 'is-active' : ''}
+            title="斜体"
+            onClick={() => editor.chain().focus().toggleItalic().run()}
+          >
+            <em>I</em>
+          </button>
+          <button
+            type="button"
+            className={editor.isActive('strike') ? 'is-active' : ''}
+            title="删除线"
+            onClick={() => editor.chain().focus().toggleStrike().run()}
+          >
+            <s>S</s>
+          </button>
+          <button
+            type="button"
+            className={editor.isActive('highlight') ? 'is-active' : ''}
+            title="高亮"
+            onClick={() => editor.chain().focus().toggleHighlight().run()}
+          >
+            高亮
+          </button>
+          <button
+            type="button"
+            className={editor.isActive('code') ? 'is-active' : ''}
+            title="行内代码"
+            onClick={() => editor.chain().focus().toggleCode().run()}
+          >
+            {'</>'}
+          </button>
+          <button
+            type="button"
+            className={editor.isActive('link') ? 'is-active' : ''}
+            title="链接"
+            onClick={promptLink}
+          >
+            链接
+          </button>
+          <button
+            type="button"
+            title="转为行内公式"
+            onClick={() => {
+              const sel = readSelection()
+              if (!sel) return
+              editor.chain().focus().insertContentAt({ from: sel.from, to: sel.to }, {
+                type: 'mathInline',
+                attrs: { latex: sel.text.replace(/^\$+|\$+$/g, '').trim() }
+              }).run()
+            }}
+          >
+            fx
+          </button>
+          <span className="wysiwyg-bubble-sep" />
+          <button
+            type="button"
+            className="is-ai"
+            title="调用 AI 局部改写选中片段"
+            onClick={() => {
+              const sel = readSelection()
+              if (sel) onRequestRewrite(sel)
+            }}
+          >
+            AI 整理
+          </button>
+        </div>
+      ) : null}
+
+      {slash && filteredSlash.length > 0 && editor ? (
+        <div
+          className="wysiwyg-slash"
+          role="listbox"
+          aria-label="插入内容块"
+          style={{ left: slash.x, top: slash.y }}
+          onMouseDown={(e) => e.preventDefault()}
+        >
+          {filteredSlash.map((item, idx) => (
+            <button
+              key={item.id}
+              type="button"
+              role="option"
+              aria-selected={idx === slashIndex}
+              className={`wysiwyg-slash-item${idx === slashIndex ? ' is-active' : ''}`}
+              onMouseEnter={() => setSlashIndex(idx)}
+              onClick={() => executeSlashItem(editor, item)}
+            >
+              <span className="wysiwyg-slash-label">{item.label}</span>
+              <span className="wysiwyg-slash-hint">{item.hint}</span>
+            </button>
+          ))}
+        </div>
+      ) : null}
+    </div>
+  )
+})

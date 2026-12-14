@@ -1,16 +1,23 @@
-import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useStore } from '../store'
 import type { Note } from '../types'
-import { renderNote } from '../lib/markdown'
 import { truncate } from '../lib/format'
 import { CourseSelect } from './CourseSelect'
-import { IconList, IconMore, IconQuote } from './Icons'
+import { IconMore } from './Icons'
 // >>> integration:note-capture-editing
 import { noteSessions } from '../notes/session'
 import { sourceStatus, type SourceStatusInput } from '../notes/sourceStatus'
 import { SourceInsertButton } from '../notes/SourceInsertButton'
 import { useNoteUi } from '../notes/ui'
+import { WysiwygEditor, type WysiwygHandle, type WysiwygSelection } from '../notes/WysiwygEditor'
 // <<< integration:note-capture-editing
+
+interface RewriteRange {
+  mode: 'wysiwyg' | 'source'
+  start: number
+  end: number
+  text: string
+}
 
 export function NoteEditor ({ note, variant }: { note: Note; variant: 'pane' | 'page' }) {
   const updateNote = useStore((s) => s.updateNote)
@@ -41,57 +48,36 @@ export function NoteEditor ({ note, variant }: { note: Note; variant: 'pane' | '
   const caretRequest = useNoteUi((s) => s.caret)
   // <<< integration:note-capture-editing
 
-  const [mode, setMode] = useState<'edit' | 'preview'>(() => (note.body.trim() ? 'preview' : 'edit'))
+  const [sourceMode, setSourceMode] = useState(false)
   const [panel, setPanel] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
   const [instruction, setInstruction] = useState('润色，保持原意')
-  const [range, setRange] = useState<{ start: number; end: number; text: string } | null>(null)
+  const [range, setRange] = useState<RewriteRange | null>(null)
+  const [sourceTriggerTick, setSourceTriggerTick] = useState(0)
+
+  const wysiwygRef = useRef<WysiwygHandle>(null)
   const areaRef = useRef<HTMLTextAreaElement>(null)
-  const previewRef = useRef<HTMLDivElement>(null)
   const menuRef = useRef<HTMLDivElement>(null)
-  // >>> integration:note-capture-editing
-  const bodyRef = useRef<HTMLDivElement>(null)
   const titleRef = useRef<HTMLInputElement>(null)
   const composingRef = useRef(false)
   const lastBodyRef = useRef(note.body)
   const [flash, setFlash] = useState('')
-  // <<< integration:note-capture-editing
 
-  const wrap = (before: string, after = '') => {
-    const area = areaRef.current
-    if (!area) return
-    setMode('edit')
-    const start = area.selectionStart
-    const end = area.selectionEnd
-    const body = note.body
-    const selected = body.slice(start, end)
-    const next = `${body.slice(0, start)}${before}${selected}${after}${body.slice(end)}`
-    updateNote(note.id, { body: next })
-    requestAnimationFrame(() => {
-      area.focus()
-      area.setSelectionRange(start + before.length, start + before.length + selected.length)
-    })
-  }
+  const statusInput: SourceStatusInput = useMemo(
+    () => ({ links, anchors, resources, notes: allNotes, files, refs: note.refs }),
+    [links, anchors, resources, allNotes, files, note.refs]
+  )
 
-  const openRewrite = () => {
-    const area = areaRef.current
-    if (!area) return
-    const start = area.selectionStart
-    const end = area.selectionEnd
-    const text = note.body.slice(start, end)
-    if (!text.trim()) {
-      notify('先在笔记里选中要整理的片段', 'error')
+  const openRef = useCallback(async (refId: string) => {
+    const view = sourceStatus(refId, statusInput)
+    if (view.link) {
+      try {
+        await useStore.getState().navigation.navigateToLink(refId)
+      } catch (error) {
+        notify((error as Error).message || '无法打开来源', 'error')
+      }
       return
     }
-    if (text.includes('csref:')) {
-      notify('选区包含来源锚点，请缩小范围', 'error')
-      return
-    }
-    setRange({ start, end, text })
-    setPanel(true)
-  }
-
-  const openRef = async (refId: string) => {
     const ref = note.refs.find((item) => item.id === refId)
     if (!ref) {
       notify('来源无法定位，摘录已保留', 'error')
@@ -105,25 +91,63 @@ export function NoteEditor ({ note, variant }: { note: Note; variant: 'pane' | '
     await openFile(file.id)
     setPage(file.id, ref.page)
     focusOn(file.id, ref.page, ref.quote)
+  }, [files, focusOn, note.refs, notify, openFile, setPage, statusInput])
+
+  const openRewriteFromSelection = useCallback((sel: WysiwygSelection) => {
+    if (sel.hasCsref) {
+      notify('选区包含来源锚点，请缩小范围以保护引用链接', 'error')
+      return
+    }
+    setRange({ mode: 'wysiwyg', start: sel.from, end: sel.to, text: sel.text })
+    setPanel(true)
+  }, [notify])
+
+  const openRewrite = () => {
+    if (!sourceMode) {
+      const sel = wysiwygRef.current?.getSelection()
+      if (!sel) {
+        notify('先在笔记里选中要整理的片段', 'error')
+        return
+      }
+      openRewriteFromSelection(sel)
+      return
+    }
+    const area = areaRef.current
+    if (!area) return
+    const start = area.selectionStart
+    const end = area.selectionEnd
+    const text = note.body.slice(start, end)
+    if (!text.trim()) {
+      notify('先在笔记里选中要整理的片段', 'error')
+      return
+    }
+    if (text.includes('csref:')) {
+      notify('选区包含来源锚点，请缩小范围', 'error')
+      return
+    }
+    setRange({ mode: 'source', start, end, text })
+    setPanel(true)
   }
 
-  // >>> integration:note-capture-editing
-  const statusInput: SourceStatusInput = useMemo(
-    () => ({ links, anchors, resources, notes: allNotes, files, refs: note.refs }),
-    [links, anchors, resources, allNotes, files, note.refs]
-  )
-
-  const previewHtml = useMemo(
-    () => renderNote(note.body || '_还没有内容_', {
-      csref: (linkId: string) => sourceStatus(linkId, statusInput)
-    }),
-    [note.body, statusInput]
-  )
+  const pickImage = useCallback(async () => {
+    try {
+      const picked = await window.cs?.pickNoteImage?.()
+      if (!picked?.url) return
+      if (sourceMode) {
+        const next = note.body ? `${note.body}\n\n![笔记图片](${picked.url})` : `![笔记图片](${picked.url})`
+        noteSessions.syncBody(note.id, next)
+        updateNote(note.id, { body: next })
+      } else {
+        wysiwygRef.current?.insertImageUrl(picked.url, '笔记图片')
+      }
+    } catch (err) {
+      notify((err as Error).message || '插入图片失败', 'error')
+    }
+  }, [note.body, note.id, notify, sourceMode, updateNote])
 
   const scrollToOffset = (offset: number) => {
     const area = areaRef.current
     if (!area || note.body.length === 0) return
-    // The textarea scrolls internally; .note-body never overflows.
     const total = area.scrollHeight - area.clientHeight
     if (total <= 0) return
     const ratio = Math.max(0, Math.min(1, offset / note.body.length))
@@ -140,12 +164,9 @@ export function NoteEditor ({ note, variant }: { note: Note; variant: 'pane' | '
     if (areaRef.current) noteSessions.setScroll(note.id, areaRef.current.scrollTop)
   }
 
-  // Opening or switching notes restores block, caret and scroll from the session.
   useEffect(() => {
     noteSessions.ensure(note.id, note.body, storedBlocks ?? [])
     if (composingRef.current) return
-    const nextMode = note.body.trim() ? 'preview' : 'edit'
-    setMode(nextMode)
     const restored = noteSessions.restore(note.id, note.body)
     const area = areaRef.current
     if (area) {
@@ -154,19 +175,18 @@ export function NoteEditor ({ note, variant }: { note: Note; variant: 'pane' | '
     }
     lastBodyRef.current = note.body
     setFlash('')
+    setPanel(false)
+    setRange(null)
     noteSessions.flush(note.id)
     return () => noteSessions.flush(note.id)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [note.id])
 
-  // External writes (captures, undo) keep the session body in sync. The caret is
-  // moved only through an explicit request, never from a stale stored offset.
   useEffect(() => {
     if (noteSessions.get(note.id)?.body !== note.body) noteSessions.syncBody(note.id, note.body)
     lastBodyRef.current = note.body
   }, [note.body, note.id])
 
-  // Explicit caret request (after an insert or undo). Never steals focus.
   useEffect(() => {
     const request = caretRequest
     if (!request || request.noteId !== note.id) return
@@ -179,11 +199,9 @@ export function NoteEditor ({ note, variant }: { note: Note; variant: 'pane' | '
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [caretRequest?.nonce])
 
-  // "打开" / "继续写" focuses the title or the caret after an inserted block.
   useEffect(() => {
     if (!uiFocus || uiFocus.noteId !== note.id) return
     if (uiFocus.target === 'title') {
-      setMode('edit')
       requestAnimationFrame(() => {
         titleRef.current?.focus()
         titleRef.current?.select()
@@ -191,15 +209,20 @@ export function NoteEditor ({ note, variant }: { note: Note; variant: 'pane' | '
       return
     }
     const block = uiFocus.blockId ? (storedBlocks ?? []).find((item) => item.blockId === uiFocus.blockId) : undefined
-    // Prefer the stored writing position: it already points at the blank line
-    // after an inserted block instead of the end of the block text.
+    if (!sourceMode) {
+      if (block?.text) {
+        requestAnimationFrame(() => wysiwygRef.current?.scrollToText(block.text))
+      } else {
+        requestAnimationFrame(() => wysiwygRef.current?.focus())
+      }
+      return
+    }
     const stored = useStore.getState().notePositions[note.id]
     const caret = stored?.selection
       ? Math.min(stored.selection.from, note.body.length)
       : block
         ? block.to
         : note.body.length
-    setMode('edit')
     requestAnimationFrame(() => {
       const area = areaRef.current
       if (!area) return
@@ -211,17 +234,19 @@ export function NoteEditor ({ note, variant }: { note: Note; variant: 'pane' | '
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [uiFocus?.nonce])
 
-  // A visible note reveals the inserted block without touching the caret:
-  // selecting the new text would make the next keystroke overwrite it.
   useEffect(() => {
     if (!highlight || highlight.noteId !== note.id) return
-    requestAnimationFrame(() => scrollToOffset(highlight.to))
+    if (sourceMode) {
+      requestAnimationFrame(() => scrollToOffset(highlight.to))
+    } else {
+      const snippet = note.body.slice(highlight.from, highlight.to).trim()
+      if (snippet) requestAnimationFrame(() => wysiwygRef.current?.scrollToText(snippet))
+    }
     setFlash('已在此处插入来源')
     const timer = setTimeout(() => setFlash(''), 2400)
     return () => clearTimeout(timer)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [highlight?.nonce])
-  // <<< integration:note-capture-editing
 
   useEffect(() => {
     if (!menuOpen) return
@@ -239,36 +264,22 @@ export function NoteEditor ({ note, variant }: { note: Note; variant: 'pane' | '
     }
   }, [menuOpen])
 
-  const onPreviewClick = async (event: MouseEvent<HTMLDivElement>) => {
-    const link = (event.target as HTMLElement).closest('a[data-ref]')
-    if (link) {
-      event.preventDefault()
-      const linkId = link.getAttribute('data-ref') || ''
-      // >>> integration:note-capture-editing
-      const view = sourceStatus(linkId, statusInput)
-      if (view.link) {
-        try {
-          await useStore.getState().navigation.navigateToLink(linkId)
-        } catch (error) {
-          notify((error as Error).message || '无法打开来源', 'error')
-        }
-        return
-      }
-      // <<< integration:note-capture-editing
-      void openRef(linkId)
+  const inlineRefIds = new Set((note.body.match(/csref:([^\s)]+)/g) ?? []).map((item) => item.slice(6)))
+  const chipRefs = note.refs.filter((ref) => !inlineRefIds.has(ref.id))
+
+  const handleApplyRewrite = () => {
+    if (!rewrite || rewrite.status !== 'done' || rewrite.noteId !== note.id) return
+    if (range?.mode === 'wysiwyg' && !sourceMode) {
+      wysiwygRef.current?.replaceRange(range.start, range.end, rewrite.text)
+      cancelRewrite()
+      setPanel(false)
+      setRange(null)
       return
     }
-    if ((event.target as HTMLElement).closest('a, button')) return
-    const selected = window.getSelection()?.toString() ?? ''
-    if (selected.length > 0) return
-    setMode('edit')
-    requestAnimationFrame(() => areaRef.current?.focus())
+    applyRewrite()
+    setPanel(false)
+    setRange(null)
   }
-
-  // >>> integration:note-capture-editing
-  const inlineRefIds = new Set((note.body.match(/csref:([^\s)]+)/g) ?? []).map((item) => item.slice(6)))
-  const chipRefs = mode === 'edit' ? note.refs : note.refs.filter((ref) => !inlineRefIds.has(ref.id))
-  // <<< integration:note-capture-editing
 
   return (
     <div className={`note-editor note-editor-${variant}`}>
@@ -278,9 +289,7 @@ export function NoteEditor ({ note, variant }: { note: Note; variant: 'pane' | '
           value={note.title}
           placeholder="笔记标题"
           aria-label="笔记标题"
-          // >>> integration:note-capture-editing
           ref={titleRef}
-          // <<< integration:note-capture-editing
           onChange={(event) => updateNote(note.id, { title: event.target.value })}
         />
         <div className="note-head-meta">
@@ -305,6 +314,17 @@ export function NoteEditor ({ note, variant }: { note: Note; variant: 'pane' | '
               <div className="popover popover-right note-menu-panel" role="menu">
                 <button
                   type="button"
+                  className="menu-item"
+                  onClick={() => {
+                    setMenuOpen(false)
+                    setSourceMode((v) => !v)
+                  }}
+                >
+                  {sourceMode ? '返回排版编辑' : '查看 Markdown 源码'}
+                </button>
+                <div className="menu-sep" />
+                <button
+                  type="button"
                   className="menu-item is-danger"
                   onClick={() => {
                     setMenuOpen(false)
@@ -320,43 +340,34 @@ export function NoteEditor ({ note, variant }: { note: Note; variant: 'pane' | '
       </div>
 
       <div className="note-toolbar">
-        <div className="seg" role="group" aria-label="编辑模式">
-          <button type="button" aria-pressed={mode === 'preview'} onClick={() => setMode('preview')}>
-            阅读
-          </button>
+        {sourceMode ? (
           <button
             type="button"
-            aria-pressed={mode === 'edit'}
-            onClick={() => {
-              setMode('edit')
-              requestAnimationFrame(() => areaRef.current?.focus())
-            }}
+            className="btn btn-small"
+            onClick={() => setSourceMode(false)}
           >
-            编辑
+            返回排版编辑
           </button>
-        </div>
-        {mode === 'edit' ? (
-          <div className="note-tools" aria-label="格式">
-            <button type="button" title="小标题" aria-label="小标题" onClick={() => wrap('\n## ')}>
-              <span className="note-fmt-glyph" aria-hidden="true">H</span>
+        ) : (
+          <div className="note-tools" aria-label="插入块">
+            <button type="button" title="插入内容块（或输入 /）" onClick={() => wysiwygRef.current?.triggerSlash()}>
+              / 插入
             </button>
-            <button type="button" title="加粗" aria-label="加粗" onClick={() => wrap('**', '**')}>
-              <span className="note-fmt-bold" aria-hidden="true">B</span>
+            <button type="button" title="插入表格" onClick={() => wysiwygRef.current?.insertTable()}>
+              表格
             </button>
-            <button type="button" title="列表" aria-label="列表" onClick={() => wrap('\n- ')}>
-              <IconList size={14} />
+            <button type="button" title="插入数学公式" onClick={() => wysiwygRef.current?.insertMathBlock()}>
+              公式
             </button>
-            <button type="button" title="引用" aria-label="引用" onClick={() => wrap('\n> ')}>
-              <IconQuote size={14} />
+            <button type="button" title="插入本地图片（也支持直接粘贴截图）" onClick={() => void pickImage()}>
+              图片
             </button>
           </div>
-        ) : null}
+        )}
         {flash ? <span className="note-flash" role="status">{flash}</span> : null}
         <span className="tool-spacer" />
         <div className="note-aux">
-          {/* >>> integration:note-capture-editing */}
-          <SourceInsertButton label="插入来源" align="right" />
-          {/* <<< integration:note-capture-editing */}
+          <SourceInsertButton label="插入来源" align="right" openSignal={sourceTriggerTick} />
           <button type="button" className="btn btn-ghost btn-small" onClick={openRewrite}>
             AI 整理
           </button>
@@ -402,10 +413,7 @@ export function NoteEditor ({ note, variant }: { note: Note; variant: 'pane' | '
               type="button"
               className="btn btn-small"
               disabled={rewrite?.status !== 'done' || rewrite.noteId !== note.id}
-              onClick={() => {
-                applyRewrite()
-                setPanel(false)
-              }}
+              onClick={handleApplyRewrite}
             >
               应用到原文
             </button>
@@ -415,6 +423,7 @@ export function NoteEditor ({ note, variant }: { note: Note; variant: 'pane' | '
               onClick={() => {
                 cancelRewrite()
                 setPanel(false)
+                setRange(null)
               }}
             >
               取消
@@ -423,15 +432,14 @@ export function NoteEditor ({ note, variant }: { note: Note; variant: 'pane' | '
         </div>
       ) : null}
 
-      <div className="note-body" ref={bodyRef} onScroll={trackScroll}>
-        {mode === 'edit' ? (
+      <div className="note-body">
+        {sourceMode ? (
           <textarea
             ref={areaRef}
             className="note-text"
             value={note.body}
-            placeholder="记录阅读中的概念、疑问和自己的理解…"
+            placeholder="Markdown 源码…"
             spellCheck={false}
-            // >>> integration:note-capture-editing
             onChange={(event) => {
               const value = event.target.value
               noteSessions.syncBody(note.id, value)
@@ -465,19 +473,30 @@ export function NoteEditor ({ note, variant }: { note: Note; variant: 'pane' | '
                 redoNoteEdit(note.id)
               }
             }}
-            // <<< integration:note-capture-editing
           />
         ) : (
-          <div
-            ref={previewRef}
-            className="note-preview"
-            onClick={onPreviewClick}
-            dangerouslySetInnerHTML={{ __html: previewHtml }}
+          <WysiwygEditor
+            ref={wysiwygRef}
+            noteId={note.id}
+            markdown={note.body}
+            statusInput={statusInput}
+            onChangeMarkdown={(nextBody) => {
+              noteSessions.syncBody(note.id, nextBody)
+              updateNote(note.id, { body: nextBody })
+            }}
+            onOpenRef={(id) => void openRef(id)}
+            onRequestRewrite={openRewriteFromSelection}
+            onRequestInsertSource={() => setSourceTriggerTick((t) => t + 1)}
+            onRequestPickImage={() => void pickImage()}
+            onNotify={notify}
+            onFocusChange={(focused) => noteSessions.setFocused(note.id, focused)}
+            onScroll={(top) => noteSessions.setScroll(note.id, top)}
+            onUndo={() => void undoNoteEdit(note.id)}
+            onRedo={() => redoNoteEdit(note.id)}
           />
         )}
       </div>
 
-      {/* >>> integration:note-capture-editing */}
       {chipRefs.length > 0 ? (
         <div className="note-refs">
           <span className="note-refs-label">来源</span>
@@ -498,7 +517,6 @@ export function NoteEditor ({ note, variant }: { note: Note; variant: 'pane' | '
           })}
         </div>
       ) : null}
-      {/* <<< integration:note-capture-editing */}
 
       {selection || (variant === 'page' && saveStatus !== 'saved') ? (
         <div className="note-foot">

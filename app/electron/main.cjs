@@ -194,6 +194,21 @@ function registerIpc () {
   )
 
   ipcMain.handle('files:readDocAsset', (_event, docPath, relPath) => office.readDocAsset(docPath, relPath))
+  ipcMain.handle('notes:saveImage', (_event, bytes, mime) => store.saveNoteImage(bytes, mime))
+  ipcMain.handle('notes:readImage', (_event, assetId) => store.readNoteImage(assetId))
+  ipcMain.handle('notes:pickImage', async () => {
+    const result = await dialog.showOpenDialog(mainWindow, {
+      title: '插入图片到笔记',
+      properties: ['openFile'],
+      filters: [{ name: '图片文件', extensions: ['png', 'jpg', 'jpeg', 'webp', 'gif'] }]
+    })
+    if (result.canceled || !result.filePaths[0]) return null
+    const filePath = result.filePaths[0]
+    const ext = path.extname(filePath).slice(1).toLowerCase()
+    const mime = ext === 'jpg' || ext === 'jpeg' ? 'image/jpeg' : `image/${ext}`
+    const bytes = await fsp.readFile(filePath)
+    return store.saveNoteImage(bytes, mime)
+  })
 
   ipcMain.handle('secret:set', (_event, id, key) => store.setSecret(id, key))
   ipcMain.handle('secret:clear', (_event, id) => store.clearSecret(id))
@@ -306,6 +321,13 @@ if (!app.requestSingleInstanceLock()) {
     protocol.handle('app', (request) => {
       const { pathname } = new URL(request.url)
       const rel = decodeURIComponent(pathname === '/' ? '/index.html' : pathname)
+      if (rel.startsWith('/__note_assets__/')) {
+        const assetId = rel.slice('/__note_assets__/'.length)
+        if (!/^[a-z0-9._-]+$/i.test(assetId)) return new Response('Forbidden', { status: 403 })
+        const assetPath = path.join(store.noteAssetsDir(), assetId)
+        if (!assetPath.startsWith(store.noteAssetsDir())) return new Response('Forbidden', { status: 403 })
+        return net.fetch(pathToFileURL(assetPath).toString())
+      }
       const filePath = path.join(DIST, rel)
       if (!filePath.startsWith(DIST)) return new Response('Forbidden', { status: 403 })
       return net.fetch(pathToFileURL(filePath).toString())

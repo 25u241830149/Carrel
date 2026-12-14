@@ -425,6 +425,9 @@ export interface Bridge {
   officeConverters(): Promise<OfficeConverterStatus>
   convertToPdf(filePath: string, sourceHash: string): Promise<OfficeConvertResult>
   readDocAsset(docPath: string, relPath: string): Promise<{ bytes: Uint8Array; mime: string } | null>
+  saveNoteImage(bytes: Uint8Array, mime: string): Promise<{ assetId: string; url: string }>
+  readNoteImage(assetId: string): Promise<{ bytes: Uint8Array; mime: string } | null>
+  pickNoteImage(): Promise<{ assetId: string; url: string } | null>
   setKey(id: string, key: string): Promise<void>
   clearKey(id: string): Promise<void>
   setOAuthClient(id: string, secret: string): Promise<void>
