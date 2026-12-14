@@ -38,11 +38,17 @@ export interface WysiwygHandle {
   focus: () => void
   getSelection: () => WysiwygSelection | null
   replaceRange: (from: number, to: number, markdownText: string) => void
+  insertCsRef: (linkId: string, label: string) => void
   insertImageUrl: (url: string, alt?: string) => void
   insertTable: () => void
   insertMathBlock: () => void
   triggerSlash: () => void
   scrollToText: (snippet: string) => void
+}
+
+export interface NoteLinkCandidate {
+  id: string
+  title: string
 }
 
 interface SlashItem {
@@ -58,8 +64,10 @@ interface WysiwygEditorProps {
   markdown: string
   placeholder?: string
   statusInput: SourceStatusInput
+  noteCandidates?: NoteLinkCandidate[]
   onChangeMarkdown: (nextMarkdown: string) => void
   onOpenRef: (linkId: string) => void
+  onLinkNote?: (targetNoteId: string) => Promise<{ linkId: string; label: string } | null>
   onRequestRewrite: (sel: WysiwygSelection) => void
   onRequestInsertSource: () => void
   onRequestPickImage: () => void
@@ -87,10 +95,12 @@ export const WysiwygEditor = forwardRef<WysiwygHandle, WysiwygEditorProps>(funct
   {
     noteId,
     markdown,
-    placeholder = '直接开始写作，输入 / 插入标题、清单、表格、公式、图片或来源…',
+    placeholder = '直接开始写作，输入 / 插入块，输入 [[ 互链笔记…',
     statusInput,
+    noteCandidates = [],
     onChangeMarkdown,
     onOpenRef,
+    onLinkNote,
     onRequestRewrite,
     onRequestInsertSource,
     onRequestPickImage,
@@ -120,9 +130,13 @@ export const WysiwygEditor = forwardRef<WysiwygHandle, WysiwygEditorProps>(funct
 
   const [slash, setSlash] = useState<SlashState | null>(null)
   const [slashIndex, setSlashIndex] = useState(0)
+  const [wiki, setWiki] = useState<SlashState | null>(null)
+  const [wikiIndex, setWikiIndex] = useState(0)
   const [bubble, setBubble] = useState<BubbleState | null>(null)
   const [inTable, setInTable] = useState(false)
   const [, setMetaTick] = useState(0)
+  const onLinkNoteLatest = useRef(onLinkNote)
+  onLinkNoteLatest.current = onLinkNote
 
   // Re-render CsRef node views when statusInput (links/anchors/files) updates
   useEffect(() => {
@@ -195,6 +209,10 @@ export const WysiwygEditor = forwardRef<WysiwygHandle, WysiwygEditorProps>(funct
       run: () => onRequestInsertSource()
     },
     {
+      id: 'wikilink', label: '关联笔记（互链）', hint: '[[', keywords: 'note link wikilink 笔记 互链 双链',
+      run: (ed) => ed.chain().focus().insertContent('[[').run()
+    },
+    {
       id: 'hr', label: '分割线', hint: '---', keywords: 'hr divider line 分割线',
       run: (ed) => ed.chain().focus().setHorizontalRule().run()
     }
@@ -209,12 +227,41 @@ export const WysiwygEditor = forwardRef<WysiwygHandle, WysiwygEditorProps>(funct
     )
   }, [slash, slashItems])
 
+  const filteredWiki = useMemo(() => {
+    if (!wiki) return []
+    const q = wiki.query.trim().toLowerCase()
+    const list = noteCandidates.filter((n) => n.id !== noteId)
+    if (!q) return list.slice(0, 10)
+    return list.filter((n) => n.title.toLowerCase().includes(q)).slice(0, 10)
+  }, [wiki, noteCandidates, noteId])
+
   const slashRef = useRef<{ state: SlashState | null; items: SlashItem[]; index: number }>({
     state: null,
     items: [],
     index: 0
   })
   slashRef.current = { state: slash, items: filteredSlash, index: slashIndex }
+
+  const wikiRef = useRef<{ state: SlashState | null; items: NoteLinkCandidate[]; index: number }>({
+    state: null,
+    items: [],
+    index: 0
+  })
+  wikiRef.current = { state: wiki, items: filteredWiki, index: wikiIndex }
+
+  const executeWikiItem = useCallback(async (ed: Editor, candidate: NoteLinkCandidate) => {
+    const st = wikiRef.current.state
+    setWiki(null)
+    try {
+      const created = await onLinkNoteLatest.current?.(candidate.id)
+      if (!created) return
+      const chain = ed.chain().focus()
+      if (st) chain.deleteRange({ from: st.from, to: st.to })
+      chain.insertContent({ type: 'csref', attrs: { linkId: created.linkId, label: created.label } }).run()
+    } catch (err) {
+      onNotifyLatest.current((err as Error).message || '建立笔记互链失败', 'error')
+    }
+  }, [])
 
   const updateOverlays = useCallback((ed: Editor) => {
     const host = hostRef.current
@@ -223,12 +270,26 @@ export const WysiwygEditor = forwardRef<WysiwygHandle, WysiwygEditorProps>(funct
     const { selection } = state
     setInTable(ed.isActive('table'))
 
-    // 1. Slash command detection: `/query` at start of textblock or after whitespace
+    // 1. Slash command & `[[` note interlink detection
     if (selection.empty) {
       setBubble(null)
       const $from = selection.$from
       if ($from.parent.isTextblock && $from.parent.type.name !== 'codeBlock') {
         const textBefore = $from.parent.textBetween(0, $from.parentOffset, undefined, '\ufffc')
+        const wikiMatch = textBefore.match(/\[\[([^\[\]\n]{0,24})$/)
+        if (wikiMatch) {
+          const triggerLen = wikiMatch[1].length + 2
+          const from = selection.from - triggerLen
+          const to = selection.from
+          const coords = view.coordsAtPos(selection.from)
+          const rect = host.getBoundingClientRect()
+          const x = Math.max(8, Math.min(coords.left - rect.left, Math.max(8, rect.width - 244)))
+          const y = coords.bottom - rect.top + host.scrollTop + 6
+          setSlash(null)
+          setWiki({ from, to, query: wikiMatch[1], x, y })
+          setWikiIndex(0)
+          return
+        }
         const match = textBefore.match(/(?:^|\s)\/([^\s/]{0,20})$/)
         if (match) {
           const slashLen = match[1].length + 1
@@ -238,17 +299,20 @@ export const WysiwygEditor = forwardRef<WysiwygHandle, WysiwygEditorProps>(funct
           const rect = host.getBoundingClientRect()
           const x = Math.max(8, Math.min(coords.left - rect.left, Math.max(8, rect.width - 244)))
           const y = coords.bottom - rect.top + host.scrollTop + 6
+          setWiki(null)
           setSlash({ from, to, query: match[1], x, y })
           setSlashIndex(0)
           return
         }
       }
       setSlash(null)
+      setWiki(null)
       return
     }
 
     // 2. Bubble toolbar detection for non-empty text selections
     setSlash(null)
+    setWiki(null)
     if (ed.isActive('codeBlock')) {
       setBubble(null)
       return
@@ -310,6 +374,30 @@ export const WysiwygEditor = forwardRef<WysiwygHandle, WysiwygEditorProps>(funct
         spellcheck: 'false'
       },
       handleKeyDown: (view, event) => {
+        const curWiki = wikiRef.current
+        if (curWiki.state && curWiki.items.length > 0) {
+          if (event.key === 'ArrowDown') {
+            event.preventDefault()
+            setWikiIndex((i) => (i + 1) % curWiki.items.length)
+            return true
+          }
+          if (event.key === 'ArrowUp') {
+            event.preventDefault()
+            setWikiIndex((i) => (i - 1 + curWiki.items.length) % curWiki.items.length)
+            return true
+          }
+          if (event.key === 'Enter' || event.key === 'Tab') {
+            event.preventDefault()
+            const item = curWiki.items[curWiki.index] ?? curWiki.items[0]
+            if (item && editor) void executeWikiItem(editor, item)
+            return true
+          }
+          if (event.key === 'Escape') {
+            event.preventDefault()
+            setWiki(null)
+            return true
+          }
+        }
         const cur = slashRef.current
         if (cur.state && cur.items.length > 0) {
           if (event.key === 'ArrowDown') {
@@ -388,6 +476,7 @@ export const WysiwygEditor = forwardRef<WysiwygHandle, WysiwygEditorProps>(funct
         if (!hostRef.current?.contains(document.activeElement)) {
           setBubble(null)
           setSlash(null)
+          setWiki(null)
         }
       }, 140)
     }
@@ -421,6 +510,9 @@ export const WysiwygEditor = forwardRef<WysiwygHandle, WysiwygEditorProps>(funct
       if (!editor) return
       const html = markdownToEditorHtml(markdownText)
       editor.chain().focus().insertContentAt({ from, to }, html).run()
+    },
+    insertCsRef: (linkId, label) => {
+      editor?.chain().focus().insertContent({ type: 'csref', attrs: { linkId, label } }).run()
     },
     insertImageUrl: (url, alt = '笔记图片') => {
       editor?.chain().focus().setImage({ src: url, alt }).run()
@@ -586,6 +678,35 @@ export const WysiwygEditor = forwardRef<WysiwygHandle, WysiwygEditorProps>(funct
               <span className="wysiwyg-slash-hint">{item.hint}</span>
             </button>
           ))}
+        </div>
+      ) : null}
+
+      {wiki && editor ? (
+        <div
+          className="wysiwyg-slash"
+          role="listbox"
+          aria-label="选择关联笔记"
+          style={{ left: wiki.x, top: wiki.y }}
+          onMouseDown={(e) => e.preventDefault()}
+        >
+          {filteredWiki.length === 0 ? (
+            <div className="wysiwyg-slash-item"><span className="wysiwyg-slash-hint">没有匹配的其他笔记</span></div>
+          ) : (
+            filteredWiki.map((item, idx) => (
+              <button
+                key={item.id}
+                type="button"
+                role="option"
+                aria-selected={idx === wikiIndex}
+                className={`wysiwyg-slash-item${idx === wikiIndex ? ' is-active' : ''}`}
+                onMouseEnter={() => setWikiIndex(idx)}
+                onClick={() => void executeWikiItem(editor, item)}
+              >
+                <span className="wysiwyg-slash-label">{item.title || '未命名笔记'}</span>
+                <span className="wysiwyg-slash-hint">互链</span>
+              </button>
+            ))
+          )}
         </div>
       ) : null}
     </div>

@@ -43,6 +43,7 @@ export function NoteEditor ({ note, variant }: { note: Note; variant: 'pane' | '
   const resources = useStore((s) => s.resources)
   const allNotes = useStore((s) => s.notes)
   const storedBlocks = useStore((s) => s.noteBlocks[note.id])
+  const createNoteLink = useStore((s) => s.createNoteLink)
   const uiFocus = useNoteUi((s) => s.focus)
   const highlight = useNoteUi((s) => s.highlight)
   const caretRequest = useNoteUi((s) => s.caret)
@@ -367,7 +368,21 @@ export function NoteEditor ({ note, variant }: { note: Note; variant: 'pane' | '
         {flash ? <span className="note-flash" role="status">{flash}</span> : null}
         <span className="tool-spacer" />
         <div className="note-aux">
-          <SourceInsertButton label="插入来源" align="right" openSignal={sourceTriggerTick} />
+          <SourceInsertButton
+            label="插入来源"
+            align="right"
+            openSignal={sourceTriggerTick}
+            noteId={note.id}
+            onInsertRef={(linkId, label) => {
+              if (sourceMode) {
+                const next = note.body ? `${note.body}\n\n[${label}](csref:${linkId})` : `[${label}](csref:${linkId})`
+                noteSessions.syncBody(note.id, next)
+                updateNote(note.id, { body: next })
+              } else {
+                wysiwygRef.current?.insertCsRef(linkId, label)
+              }
+            }}
+          />
           <button type="button" className="btn btn-ghost btn-small" onClick={openRewrite}>
             AI 整理
           </button>
@@ -480,11 +495,13 @@ export function NoteEditor ({ note, variant }: { note: Note; variant: 'pane' | '
             noteId={note.id}
             markdown={note.body}
             statusInput={statusInput}
+            noteCandidates={allNotes.map((n) => ({ id: n.id, title: n.title || '未命名笔记' }))}
             onChangeMarkdown={(nextBody) => {
               noteSessions.syncBody(note.id, nextBody)
               updateNote(note.id, { body: nextBody })
             }}
             onOpenRef={(id) => void openRef(id)}
+            onLinkNote={(targetId) => createNoteLink(note.id, targetId)}
             onRequestRewrite={openRewriteFromSelection}
             onRequestInsertSource={() => setSourceTriggerTick((t) => t + 1)}
             onRequestPickImage={() => void pickImage()}

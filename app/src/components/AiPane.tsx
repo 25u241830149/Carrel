@@ -7,6 +7,7 @@ import { renderAnswer } from '../lib/markdown'
 import { Popover } from './Popover'
 import { IconChevronRight, IconPlus } from './Icons'
 import { courseNameOf } from './CourseSelect'
+import { notesLinkedToMessage } from '../shared/services/relations'
 // >>> integration:note-capture-editing
 import { formatTime, uid } from '../lib/format'
 import { capturePlacement, captureTargetNoteId, stripCiteMarkers } from '../notes/capture'
@@ -40,6 +41,7 @@ export function AiPane ({ collapsed, onExpand, onCollapse }: {
   const stopAnswer = useStore((s) => s.stopAnswer)
   const newSession = useStore((s) => s.newSession)
   const selectSession = useStore((s) => s.selectSession)
+  const setSessionScope = useStore((s) => s.setSessionScope)
   const setContextScope = useStore((s) => s.setContextScope)
   const setActiveModel = useStore((s) => s.setActiveModel)
   const setAttachPageImage = useStore((s) => s.setAttachPageImage)
@@ -189,6 +191,46 @@ export function AiPane ({ collapsed, onExpand, onCollapse }: {
         <button type="button" className="icon-btn" title="新建会话" aria-label="新建会话" onClick={() => newSession()}>
           <IconPlus />
         </button>
+        {activeFile && activeSession ? (() => {
+          const sameCourseFiles = files.filter((f) => (f.courseId ?? null) === (activeFile.courseId ?? null))
+          if (sameCourseFiles.length <= 1) return null
+          const scopedCount = activeSession.scopeFileIds.length
+          return (
+            <Popover
+              align="right"
+              width={280}
+              trigger={() => (
+                <span className="multi-src-trigger" title="勾选多份课程资料作为本会话共同上下文">
+                  资料范围 ({scopedCount})
+                </span>
+              )}
+            >
+              <p className="menu-group">勾选参与本会话的课程资料</p>
+              <div className="multi-src-list">
+                {sameCourseFiles.map((f) => {
+                  const checked = activeSession.scopeFileIds.includes(f.id)
+                  const isCurrent = f.id === activeFile.id
+                  return (
+                    <label key={f.id} className="multi-src-row">
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        disabled={isCurrent && checked && scopedCount === 1}
+                        onChange={(e) => {
+                          const next = e.target.checked
+                            ? [...activeSession.scopeFileIds, f.id]
+                            : activeSession.scopeFileIds.filter((id) => id !== f.id)
+                          if (next.length > 0) setSessionScope(activeSession.id, next)
+                        }}
+                      />
+                      <span className="multi-src-name">{f.name}</span>
+                    </label>
+                  )
+                })}
+              </div>
+            </Popover>
+          )
+        })() : null}
       </div>
 
       <div className="chat" ref={listRef}>
@@ -468,7 +510,42 @@ function Message ({ message }: { message: ChatMessage }) {
           {unverified > 0 ? <span className="msg-warn">{unverified} 处引用未能核实</span> : null}
         </div>
       ) : null}
+      {!isUser && message.status === 'done' ? <MessageBacklinks messageId={message.id} /> : null}
     </div>
     // <<< integration:unified-content-index
+  )
+}
+
+function MessageBacklinks ({ messageId }: { messageId: string }) {
+  const files = useStore((s) => s.files)
+  const sessions = useStore((s) => s.sessions)
+  const messages = useStore((s) => s.messages)
+  const notes = useStore((s) => s.notes)
+  const annotations = useStore((s) => s.annotations)
+  const resources = useStore((s) => s.resources)
+  const anchors = useStore((s) => s.anchors)
+  const links = useStore((s) => s.links)
+  const selectNote = useStore((s) => s.selectNote)
+
+  const linked = notesLinkedToMessage(messageId, { files, sessions, messages, notes, annotations, resources, anchors, links })
+  if (linked.length === 0) return null
+
+  return (
+    <div className="msg-note-links">
+      {linked.map((item) => (
+        <button
+          key={item.linkId}
+          type="button"
+          className="msg-note-chip"
+          title="点击定位到关联笔记段落"
+          onClick={() => {
+            selectNote(item.noteId)
+            useNoteUi.getState().requestFocus(item.noteId, item.blockId ? 'block' : 'end', item.blockId)
+          }}
+        >
+          已收入《{item.title}》↗
+        </button>
+      ))}
+    </div>
   )
 }

@@ -6,6 +6,7 @@ import { Popover } from './Popover'
 import { CourseSelect } from './CourseSelect'
 import { DocIcon, TypeBadge } from './TypeBadge'
 import { IconArchive, IconClose, IconMore, IconPenTool, IconRotateCcw, IconStar } from './Icons'
+import { fileRelationSummary } from '../shared/services/relations'
 import '../pages-polish.css'
 
 type Tab = 'files' | 'sessions' | 'notes'
@@ -23,6 +24,10 @@ export function CoursePage () {
   const sessions = useStore((s) => s.sessions)
   const notes = useStore((s) => s.notes)
   const messages = useStore((s) => s.messages)
+  const annotations = useStore((s) => s.annotations)
+  const resources = useStore((s) => s.resources)
+  const anchors = useStore((s) => s.anchors)
+  const links = useStore((s) => s.links)
   const openFile = useStore((s) => s.openFile)
   const newSession = useStore((s) => s.newSession)
   const selectSession = useStore((s) => s.selectSession)
@@ -86,7 +91,9 @@ export function CoursePage () {
     if (!session.scopeFileIds.length) return '无资料'
     const file = files.find((item) => item.id === session.scopeFileIds[0])
     if (!file) return '资料已删除'
-    return file.name
+    return session.scopeFileIds.length > 1
+      ? `${file.name} 等 ${session.scopeFileIds.length} 份`
+      : file.name
   }
 
   const commitRename = (session: Session, value: string) => {
@@ -221,6 +228,7 @@ export function CoursePage () {
               <thead>
                 <tr>
                   <th scope="col">名称</th>
+                  <th scope="col">关联</th>
                   <th scope="col" className="num">页数</th>
                   {courseId ? null : <th scope="col">课程</th>}
                   <th scope="col">最近打开</th>
@@ -228,7 +236,9 @@ export function CoursePage () {
                 </tr>
               </thead>
               <tbody>
-                {courseFiles.map((file) => (
+                {courseFiles.map((file) => {
+                  const rel = fileRelationSummary(file.id, { files, sessions, messages, notes, annotations, resources, anchors, links })
+                  return (
                   <tr key={file.id}>
                     <td>
                       <button type="button" className="name-cell" onClick={() => void openFile(file.id)}>
@@ -237,6 +247,13 @@ export function CoursePage () {
                         <TypeBadge kind={file.kind} ext={file.ext} />
                         {file.missing ? <span className="flag is-error">文件缺失</span> : null}
                       </button>
+                    </td>
+                    <td>
+                      <div className="course-rel-cell">
+                        {rel.sessionCount > 0 ? <span className="course-rel-pill">{rel.sessionCount} 会话</span> : null}
+                        {rel.noteCount > 0 ? <span className="course-rel-pill is-ochre">{rel.noteCount} 笔记</span> : null}
+                        {rel.sessionCount === 0 && rel.noteCount === 0 ? <span className="muted">—</span> : null}
+                      </div>
                     </td>
                     <td className="num muted">{file.pageCount > 0 ? file.pageCount : '—'}</td>
                     {courseId ? null : (
@@ -261,7 +278,8 @@ export function CoursePage () {
                       </button>
                     </td>
                   </tr>
-                ))}
+                  )
+                })}
               </tbody>
             </table>
           )}

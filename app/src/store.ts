@@ -168,6 +168,9 @@ interface Store extends PersistedState {
   closeNoteTab: (id: string) => void
   restoreNote: (id: string) => void
   restoreLastDeleted: () => void
+  createNoteLink: (fromNoteId: string, toNoteId: string) => Promise<{ linkId: string; label: string }>
+  createMessageLink: (fromNoteId: string, sessionId: string, messageId: string, quote: string) => Promise<{ linkId: string; label: string }>
+  setSessionScope: (sessionId: string, fileIds: string[]) => void
   // <<< integration:note-capture-editing
 
   setActiveModel: (connectionId: string, modelId: string) => void
@@ -372,16 +375,24 @@ export const useStore = create<Store>((set, get) => {
   const navigation = createNavigationService(sharedPort, {
     async openDocument (sourceId, location) {
       if (!get().files.some((item) => item.id === sourceId)) throw new Error('来源文件不可访问')
-      if (!get().workspace.tabs.includes(sourceId)) await get().openFile(sourceId)
+      await get().openFile(sourceId)
       if (location?.page) get().setPage(sourceId, location.page)
       if (location?.quote) get().focusOn(sourceId, location.page ?? 1, location.quote)
     },
-    openNote (sourceId) {
+    openNote (sourceId, location) {
+      if (!get().notes.some((item) => item.id === sourceId)) throw new Error('目标笔记不存在')
       get().selectNote(sourceId)
-      set({ view: 'notes' })
+      if (get().view !== 'workspace') set({ view: 'notes' })
+      useNoteUi.getState().requestFocus(sourceId, location?.blockId ? 'block' : 'end', location?.blockId)
     },
-    openConversation () {
-      set({ view: 'workspace' })
+    openConversation (sourceId, messageId) {
+      const session = get().sessions.find((item) => item.id === sourceId)
+      if (session) {
+        void get().selectSession(session.id)
+      } else {
+        set({ view: 'workspace' })
+      }
+      if (messageId) get().focusMessage(messageId)
     }
   })
 
@@ -1551,12 +1562,22 @@ export const useStore = create<Store>((set, get) => {
       const body = stripCiteMarkers(message.content)
       const citations = (message.citations ?? []).filter((citation) => citation.verified)
       const sourceLine = citations.length && file
-        ? `\n\n[来源：${sourceLabel(file.name, citations[0].page)}](csref:NEW)`
-        : ''
+        ? `\n\n[来源：${sourceLabel(file.name, citations[0].page)}](csref:NEW2)`
+        : `\n\n[来源：${session?.title || 'AI 会话'} · 回答](csref:NEW)`
       const placement = capturePlacement(get().notePositions[targetId], get().noteBlocks[targetId] ?? [])
       void (async () => {
         try {
-          const candidates: NoteSourceCandidate[] = []
+          const convResource = await ensureResource({
+            kind: 'conversation',
+            sourceId: message.sessionId,
+            title: session?.title || 'AI 学习会话'
+          })
+          const candidates: NoteSourceCandidate[] = [{
+            resourceId: convResource.id,
+            selector: { type: 'message', messageId: message.id, quote: { exact: body.slice(0, 140) } },
+            relation: 'derived_from',
+            selected: true
+          }]
           for (const citation of citations) {
             if (!file) break
             const resource = await ensureResource({ kind: 'document', sourceId: file.id, title: file.name })
@@ -1855,7 +1876,25 @@ export const useStore = create<Store>((set, get) => {
             updatedAt: now
           }
       const scope = state.workspace.contextScope
-      const { contextText, label } = buildContext({ file, page, pages, scope, selection })
+      const extraFiles = session.scopeFileIds
+        .filter((fid) => fid !== file.id)
+        .map((fid) => state.files.find((f) => f.id === fid))
+        .filter((f): f is FileRec => Boolean(f))
+      // Ensure extracted text is loaded for additional scope files
+      for (const extra of extraFiles) {
+        if (!textCache.has(extra.id)) {
+          const loaded = await window.cs.getText(extra.id).catch(() => null)
+          if (loaded) textCache.set(extra.id, loaded)
+        }
+      }
+      const { contextText, label } = buildContext({
+        file,
+        page,
+        pages,
+        scope,
+        selection,
+        extraFiles: extraFiles.map((ef) => ({ file: ef, pages: textCache.get(ef.id) ?? [] }))
+      })
       const wantsImage = supportsImage(model) && state.workspace.attachPageImage && isPdfMode(file)
       let image: PageImage | null = null
       if (wantsImage) {
@@ -2011,8 +2050,93 @@ export const useStore = create<Store>((set, get) => {
 
     focusComposer: () => set((s) => ({ composerFocus: s.composerFocus + 1 })),
     // >>> integration:unified-content-index
-    focusMessage: (messageId) => set({ messageFocus: { messageId, nonce: Date.now() }, view: 'workspace' })
+    focusMessage: (messageId) => set({ messageFocus: { messageId, nonce: Date.now() }, view: 'workspace' }),
     // <<< integration:unified-content-index
+
+    createNoteLink: async (fromNoteId, toNoteId) => {
+      const fromNote = get().notes.find((n) => n.id === fromNoteId)
+      const toNote = get().notes.find((n) => n.id === toNoteId)
+      if (!fromNote || !toNote) throw new Error('目标笔记不存在')
+      const fromRes = await ensureResource({ kind: 'note', sourceId: fromNote.id, title: fromNote.title || '未命名笔记' })
+      const toRes = await ensureResource({ kind: 'note', sourceId: toNote.id, title: toNote.title || '未命名笔记' })
+      const linkId = uid()
+      const now = Date.now()
+      const fromBlocks = get().noteBlocks[fromNote.id] ?? []
+      const fromBlockId = get().notePositions[fromNote.id]?.blockId ?? fromBlocks[0]?.blockId
+      await transactions.run(uid(), (tx) => {
+        const fromAnchor = anchorService.createOrReuse({
+          id: uid(),
+          resourceId: fromRes.id,
+          revision: fromRes.revision,
+          selector: fromBlockId ? { type: 'note-block', blockId: fromBlockId } : { type: 'resource' }
+        }, tx)
+        const toAnchor = anchorService.createOrReuse({
+          id: uid(),
+          resourceId: toRes.id,
+          revision: toRes.revision,
+          selector: { type: 'resource' },
+          snapshot: { text: toNote.title || '未命名笔记', label: toNote.title || '未命名笔记' }
+        }, tx)
+        linkService.createLink({
+          id: linkId,
+          fromAnchorId: fromAnchor.id,
+          toAnchorId: toAnchor.id,
+          relation: 'references',
+          createdBy: 'user',
+          verification: 'user_confirmed',
+          createdAt: now
+        }, tx)
+      })
+      return { linkId, label: toNote.title || '未命名笔记' }
+    },
+
+    createMessageLink: async (fromNoteId, sessionId, messageId, quote) => {
+      const fromNote = get().notes.find((n) => n.id === fromNoteId)
+      const session = get().sessions.find((s) => s.id === sessionId)
+      if (!fromNote || !session) throw new Error('目标会话或笔记不存在')
+      const fromRes = await ensureResource({ kind: 'note', sourceId: fromNote.id, title: fromNote.title || '未命名笔记' })
+      const convRes = await ensureResource({ kind: 'conversation', sourceId: session.id, title: session.title || 'AI 会话' })
+      const linkId = uid()
+      const now = Date.now()
+      const fromBlocks = get().noteBlocks[fromNote.id] ?? []
+      const fromBlockId = get().notePositions[fromNote.id]?.blockId ?? fromBlocks[0]?.blockId
+      await transactions.run(uid(), (tx) => {
+        const fromAnchor = anchorService.createOrReuse({
+          id: uid(),
+          resourceId: fromRes.id,
+          revision: fromRes.revision,
+          selector: fromBlockId ? { type: 'note-block', blockId: fromBlockId } : { type: 'resource' }
+        }, tx)
+        const toAnchor = anchorService.createOrReuse({
+          id: uid(),
+          resourceId: convRes.id,
+          revision: convRes.revision,
+          selector: { type: 'message', messageId, quote: { exact: quote.slice(0, 140) } },
+          snapshot: { text: quote.slice(0, 140), label: `${session.title} · 回答` }
+        }, tx)
+        linkService.createLink({
+          id: linkId,
+          fromAnchorId: fromAnchor.id,
+          toAnchorId: toAnchor.id,
+          relation: 'derived_from',
+          createdBy: 'user',
+          verification: 'user_confirmed',
+          createdAt: now
+        }, tx)
+      })
+      return { linkId, label: `${session.title} · 回答` }
+    },
+
+    setSessionScope: (sessionId, fileIds) => {
+      const unique = Array.from(new Set(fileIds.filter(Boolean)))
+      if (unique.length === 0) return
+      set((s) => ({
+        sessions: s.sessions.map((item) =>
+          item.id === sessionId ? { ...item, scopeFileIds: unique, updatedAt: Date.now() } : item
+        )
+      }))
+      persist()
+    }
   }
 })
 
@@ -2022,26 +2146,38 @@ function sessionTitle (question: string): string {
   return text.length > 24 ? `${text.slice(0, 24)}…` : text
 }
 
-function buildContext ({ file, page, pages, scope, selection }: {
+function buildContext ({ file, page, pages, scope, selection, extraFiles = [] }: {
   file: FileRec
   page: number
   pages: string[]
   scope: WorkspaceState['contextScope']
   selection: { text: string } | null
+  extraFiles?: Array<{ file: FileRec; pages: string[] }>
 }): { contextText: string; label: string } {
   const pageText = pages[page - 1] || ''
-  const parts: string[] = [`资料：《${file.name}》`]
+  const parts: string[] = [`主资料：《${file.name}》`]
 
   if (scope === 'file') {
     const joined = pages.map((text, i) => `【第 ${i + 1} 页】\n${text}`).join('\n')
-    parts.push(joined.slice(0, 12000))
-    parts.push('（内容较长，已截断）')
+    parts.push(joined.slice(0, 10000))
+    if (joined.length > 10000) parts.push('（内容较长，已截断）')
   } else {
-    parts.push(`【第 ${page} 页】\n${pageText.slice(0, 6000)}`)
+    parts.push(`【第 ${page} 页】\n${pageText.slice(0, 5500)}`)
   }
   if (selection?.text) parts.push(`【选中内容】\n${selection.text}`)
 
-  const label = `${file.name} · 第 ${page} 页${selection ? ' · 选中内容' : scope === 'file' ? ' · 当前文件' : ''}`
+  if (extraFiles.length > 0) {
+    const perExtra = Math.max(1200, Math.floor(6000 / extraFiles.length))
+    for (const extra of extraFiles) {
+      const joined = extra.pages.map((t, i) => `[p${i + 1}] ${t}`).join('\n').slice(0, perExtra)
+      if (joined.trim()) {
+        parts.push(`【附带课程资料：《${extra.file.name}》】\n${joined}`)
+      }
+    }
+  }
+
+  const base = `${file.name} · 第 ${page} 页${selection ? ' · 选中内容' : scope === 'file' ? ' · 当前文件' : ''}`
+  const label = extraFiles.length > 0 ? `${base} + 另 ${extraFiles.length} 份资料` : base
   return { contextText: parts.join('\n\n'), label }
 }
 

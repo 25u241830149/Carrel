@@ -1,14 +1,23 @@
-import { useRef, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { Panel, PanelGroup, PanelResizeHandle, type ImperativePanelHandle } from 'react-resizable-panels'
 import { useStore } from '../store'
 import { ReaderPane } from './ReaderPane'
 import { AiPane } from './AiPane'
 import { NotePane } from './NotePane'
+import { RelationsDrawer } from './RelationsDrawer'
+import { relationsForDocument } from '../shared/services/relations'
 
 export function Workspace () {
   const workspace = useStore((s) => s.workspace)
   const files = useStore((s) => s.files)
   const courses = useStore((s) => s.courses)
+  const sessions = useStore((s) => s.sessions)
+  const messages = useStore((s) => s.messages)
+  const notes = useStore((s) => s.notes)
+  const annotations = useStore((s) => s.annotations)
+  const resources = useStore((s) => s.resources)
+  const anchors = useStore((s) => s.anchors)
+  const links = useStore((s) => s.links)
   const openCourse = useStore((s) => s.openCourse)
   const setView = useStore((s) => s.setView)
   const saveStatus = useStore((s) => s.saveStatus)
@@ -17,6 +26,13 @@ export function Workspace () {
   const file = files.find((f) => f.id === workspace.activeTab)
   const course = courses.find((item) => item.id === file?.courseId)
   const page = file ? workspace.pages[file.id] ?? 1 : 0
+  const [relationsOpen, setRelationsOpen] = useState(false)
+
+  const relationCount = useMemo(() => {
+    if (!file) return 0
+    const rel = relationsForDocument(file.id, { files, sessions, messages, notes, annotations, resources, anchors, links })
+    return rel.sessions.length + rel.notes.length
+  }, [file, files, sessions, messages, notes, annotations, resources, anchors, links])
 
   const readerRef = useRef<ImperativePanelHandle>(null)
   const aiRef = useRef<ImperativePanelHandle>(null)
@@ -59,6 +75,14 @@ export function Workspace () {
               {saveStatus === 'saving' ? '保存中…' : '保存失败'}
             </span>
           ) : null}
+          <button
+            type="button"
+            className={`btn btn-ghost btn-small ws-rel-btn${relationsOpen ? ' is-active' : ''}`}
+            onClick={() => setRelationsOpen((v) => !v)}
+          >
+            关联脉络
+            {relationCount > 0 ? <span className="ws-rel-count">{relationCount}</span> : null}
+          </button>
           <button type="button" className="btn btn-ghost btn-small" onClick={resetLayout}>
             重置布局
           </button>
@@ -105,6 +129,7 @@ export function Workspace () {
           <NotePane collapsed={collapsed.notes} onExpand={() => notesRef.current?.expand()} onCollapse={() => notesRef.current?.collapse()} />
         </Panel>
       </PanelGroup>
+      <RelationsDrawer open={relationsOpen} onClose={() => setRelationsOpen(false)} />
     </div>
   )
 }

@@ -14,7 +14,7 @@ export interface NavigationHost {
     sourceId: string,
     location?: { page?: number; quote?: string }
   ): Promise<void>
-  openNote(sourceId: string): void
+  openNote(sourceId: string, location?: { blockId?: string }): void
   openConversation(sourceId: string, messageId?: string): void
 }
 
@@ -61,7 +61,7 @@ export function createNavigationService(
     if (resource.kind === 'document') {
       await host.openDocument(resource.sourceId, { page: located.page, quote: located.quote })
     } else if (resource.kind === 'note') {
-      host.openNote(resource.sourceId)
+      host.openNote(resource.sourceId, { blockId: located.blockId })
     } else {
       host.openConversation(resource.sourceId, located.messageId)
     }

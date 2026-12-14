@@ -1,9 +1,11 @@
+import { useMemo } from 'react'
 import { useStore } from '../store'
 import { NoteEditor } from './NoteEditor'
 import { IconChevronRight, IconSearch } from './Icons'
 // >>> integration:note-capture-editing
 import { NoteModuleHost, NoteTabs } from '../notes/NoteModuleHost'
 import { useNoteUi } from '../notes/ui'
+import { relationsForDocument } from '../shared/services/relations'
 // <<< integration:note-capture-editing
 
 export function NotePane ({ collapsed, onExpand, onCollapse }: {
@@ -14,6 +16,12 @@ export function NotePane ({ collapsed, onExpand, onCollapse }: {
   const notes = useStore((s) => s.notes)
   const files = useStore((s) => s.files)
   const courses = useStore((s) => s.courses)
+  const sessions = useStore((s) => s.sessions)
+  const messages = useStore((s) => s.messages)
+  const annotations = useStore((s) => s.annotations)
+  const resources = useStore((s) => s.resources)
+  const anchors = useStore((s) => s.anchors)
+  const links = useStore((s) => s.links)
   const activeTab = useStore((s) => s.workspace.activeTab)
   const activeNoteId = useStore((s) => s.workspace.activeNoteId)
   const selectNote = useStore((s) => s.selectNote)
@@ -24,6 +32,12 @@ export function NotePane ({ collapsed, onExpand, onCollapse }: {
   const fileCourse = activeFile?.courseId ? courses.find((item) => item.id === activeFile.courseId) : null
   const noteCourse = note?.courseId ? courses.find((item) => item.id === note.courseId) : null
   const courseMismatch = Boolean(fileCourse && noteCourse && fileCourse.id !== noteCourse.id)
+  const linkedFileNote = useMemo(() => {
+    if (!activeFile) return null
+    const rel = relationsForDocument(activeFile.id, { files, sessions, messages, notes, annotations, resources, anchors, links })
+    const hit = rel.notes.find((entry) => entry.note.id !== note?.id)
+    return hit?.note ?? null
+  }, [activeFile, files, sessions, messages, notes, annotations, resources, anchors, links, note?.id])
   const matchingCourseNote = courseMismatch
     ? notes
         .filter((item) => item.courseId === fileCourse!.id)
@@ -67,7 +81,18 @@ export function NotePane ({ collapsed, onExpand, onCollapse }: {
       />
       {/* <<< integration:note-capture-editing */}
 
-      {courseMismatch && fileCourse ? (
+      {linkedFileNote ? (
+        <div className="note-course-hint" role="status">
+          <span>关联笔记：《{linkedFileNote.title || '未命名笔记'}》</span>
+          <button
+            type="button"
+            className="link"
+            onClick={() => selectNote(linkedFileNote.id)}
+          >
+            切换
+          </button>
+        </div>
+      ) : courseMismatch && fileCourse ? (
         <div className="note-course-hint" role="status">
           <span>当前课件属于「{fileCourse.name}」</span>
           <button
