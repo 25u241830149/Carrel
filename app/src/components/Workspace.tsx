@@ -6,6 +6,7 @@ import { AiPane } from './AiPane'
 import { NotePane } from './NotePane'
 import { RelationsDrawer } from './RelationsDrawer'
 import { relationsForDocument } from '../shared/services/relations'
+import { StudyStudio } from '../studio/StudyStudio'
 
 export function Workspace () {
   const workspace = useStore((s) => s.workspace)
@@ -27,6 +28,7 @@ export function Workspace () {
   const course = courses.find((item) => item.id === file?.courseId)
   const page = file ? workspace.pages[file.id] ?? 1 : 0
   const [relationsOpen, setRelationsOpen] = useState(false)
+  const [studioOpen, setStudioOpen] = useState(false)
 
   const relationCount = useMemo(() => {
     if (!file) return 0
@@ -75,6 +77,13 @@ export function Workspace () {
               {saveStatus === 'saving' ? '保存中…' : '保存失败'}
             </span>
           ) : null}
+          <button
+            type="button"
+            className={`btn btn-ghost btn-small ws-rel-btn${studioOpen ? ' is-active' : ''}`}
+            onClick={() => setStudioOpen(true)}
+          >
+            学习工坊
+          </button>
           <button
             type="button"
             className={`btn btn-ghost btn-small ws-rel-btn${relationsOpen ? ' is-active' : ''}`}
@@ -130,6 +139,16 @@ export function Workspace () {
         </Panel>
       </PanelGroup>
       <RelationsDrawer open={relationsOpen} onClose={() => setRelationsOpen(false)} />
+      {studioOpen ? (
+        <div className="studio-modal-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) setStudioOpen(false) }}>
+          <StudyStudio
+            courseId={file?.courseId ?? null}
+            initialFileId={file?.id ?? null}
+            variant="modal"
+            onClose={() => setStudioOpen(false)}
+          />
+        </div>
+      ) : null}
     </div>
   )
 }

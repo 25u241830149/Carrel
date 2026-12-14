@@ -5,6 +5,7 @@ import type { NoteBlock, WritingPosition } from './notes/contracts'
 // >>> integration:course-reading-annotation
 import type { Annotation as ReaderAnnotation, ReadingState } from './shared/contracts/reader'
 import type { LegacyAnnotationRecord } from './reader/migrate'
+import type { MindMapArtifact, QuizSet } from './studio/types'
 // <<< integration:course-reading-annotation
 
 export type FileKind = 'pdf' | 'docx' | 'pptx' | 'md' | 'image' | 'other'
@@ -397,6 +398,9 @@ export interface PersistedState {
   anchors: Record<string, Anchor>
   /** Explicit relations only; never inferred from similarity. */
   links: Record<string, ContentLink>
+  /** Saved Study Studio quizzes and interactive mind maps. */
+  quizzes?: QuizSet[]
+  mindMaps?: MindMapArtifact[]
   connections: ProviderConnection[]
   activeModel: ActiveModel
   workspace: WorkspaceState

@@ -48,6 +48,7 @@ import { useNoteUi } from './notes/ui'
 import type {
   InsertCaptureCommand, InsertCaptureResult, NoteBlock, NoteSourceCandidate, WritingPosition
 } from './notes/contracts'
+import type { MindMapArtifact, QuizQuestion, QuizSet } from './studio/types'
 // <<< integration:note-capture-editing
 
 export type View = 'home' | 'courses' | 'course' | 'workspace' | 'library' | 'notes'
@@ -171,6 +172,15 @@ interface Store extends PersistedState {
   createNoteLink: (fromNoteId: string, toNoteId: string) => Promise<{ linkId: string; label: string }>
   createMessageLink: (fromNoteId: string, sessionId: string, messageId: string, quote: string) => Promise<{ linkId: string; label: string }>
   setSessionScope: (sessionId: string, fileIds: string[]) => void
+  // Study Studio
+  quizzes: QuizSet[]
+  mindMaps: MindMapArtifact[]
+  runStudioAI: (system: string, prompt: string) => Promise<string>
+  saveQuiz: (quiz: QuizSet) => void
+  updateQuizQuestion: (quizId: string, questionId: string, patch: Partial<QuizQuestion>) => void
+  deleteQuiz: (quizId: string) => void
+  saveMindMap: (map: MindMapArtifact) => void
+  deleteMindMap: (mapId: string) => void
   // <<< integration:note-capture-editing
 
   setActiveModel: (connectionId: string, modelId: string) => void
@@ -275,6 +285,8 @@ function snapshot (state: Store): PersistedState {
     resources: state.resources,
     anchors: state.anchors,
     links: state.links,
+    quizzes: state.quizzes,
+    mindMaps: state.mindMaps,
     connections: state.connections.map(({ hasKey: _hasKey, ...rest }) => rest),
     activeModel: state.activeModel,
     workspace: state.workspace
@@ -452,6 +464,8 @@ export const useStore = create<Store>((set, get) => {
   }
   // <<< integration:note-capture-editing
 
+  const studioPending = new Map<string, { text: string; resolve: (t: string) => void; reject: (e: Error) => void }>()
+
   return {
     files: [],
     notes: [],
@@ -471,6 +485,8 @@ export const useStore = create<Store>((set, get) => {
     resources: {},
     anchors: {},
     links: {},
+    quizzes: [],
+    mindMaps: [],
     connections: DEFAULT_CONNECTIONS,
     activeModel: DEFAULT_ACTIVE_MODEL,
     workspace: {
@@ -565,6 +581,8 @@ export const useStore = create<Store>((set, get) => {
           resources: state.resources ?? {},
           anchors: state.anchors ?? {},
           links: state.links ?? {},
+          quizzes: state.quizzes ?? [],
+          mindMaps: state.mindMaps ?? [],
           workspace: migrated.workspace,
           connections: connections.map((item) => withAuth(item, auth[item.id])),
           activeModel,
@@ -1984,6 +2002,20 @@ export const useStore = create<Store>((set, get) => {
     },
 
     handleAIEvent: (event) => {
+      const studioReq = studioPending.get(event.reqId)
+      if (studioReq) {
+        if (event.type === 'delta') {
+          studioReq.text += event.delta || ''
+          return
+        }
+        studioPending.delete(event.reqId)
+        if (event.type === 'done') {
+          studioReq.resolve(event.text || studioReq.text)
+        } else {
+          studioReq.reject(new Error(event.message || '生成失败'))
+        }
+        return
+      }
       const state = get()
       const rewrite = state.rewrite
       if (rewrite && rewrite.reqId === event.reqId) {
@@ -2135,6 +2167,65 @@ export const useStore = create<Store>((set, get) => {
           item.id === sessionId ? { ...item, scopeFileIds: unique, updatedAt: Date.now() } : item
         )
       }))
+      persist()
+    },
+
+    runStudioAI: async (system, prompt) => {
+      const state = get()
+      const active = activeRoute(state.connections, state.activeModel)
+      if (!active || active.connection.protocol === 'demo' || !authReady(active.connection)) {
+        throw new Error('当前未配置可用模型服务，请先在「模型服务」配置，或体验 HCI 本地演示')
+      }
+      const reqId = uid()
+      return new Promise<string>((resolve, reject) => {
+        studioPending.set(reqId, { text: '', resolve, reject })
+        void window.cs.startAI(reqId, {
+          route: routeOf(active.connection, active.model),
+          system,
+          messages: [{ role: 'user', content: prompt }]
+        }).catch((err) => {
+          studioPending.delete(reqId)
+          reject(err instanceof Error ? err : new Error(String(err)))
+        })
+      })
+    },
+
+    saveQuiz: (quiz) => {
+      set((s) => ({
+        quizzes: [quiz, ...s.quizzes.filter((q) => q.id !== quiz.id)]
+      }))
+      persist()
+    },
+
+    updateQuizQuestion: (quizId, questionId, patch) => {
+      set((s) => ({
+        quizzes: s.quizzes.map((q) =>
+          q.id === quizId
+            ? {
+                ...q,
+                updatedAt: Date.now(),
+                questions: q.questions.map((item) => (item.id === questionId ? { ...item, ...patch } : item))
+              }
+            : q
+        )
+      }))
+      persist()
+    },
+
+    deleteQuiz: (quizId) => {
+      set((s) => ({ quizzes: s.quizzes.filter((q) => q.id !== quizId) }))
+      persist()
+    },
+
+    saveMindMap: (map) => {
+      set((s) => ({
+        mindMaps: [map, ...s.mindMaps.filter((m) => m.id !== map.id)]
+      }))
+      persist()
+    },
+
+    deleteMindMap: (mapId) => {
+      set((s) => ({ mindMaps: s.mindMaps.filter((m) => m.id !== mapId) }))
       persist()
     }
   }

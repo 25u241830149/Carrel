@@ -7,14 +7,16 @@ import { CourseSelect } from './CourseSelect'
 import { DocIcon, TypeBadge } from './TypeBadge'
 import { IconArchive, IconClose, IconMore, IconPenTool, IconRotateCcw, IconStar } from './Icons'
 import { fileRelationSummary } from '../shared/services/relations'
+import { StudyStudio } from '../studio/StudyStudio'
 import '../pages-polish.css'
 
-type Tab = 'files' | 'sessions' | 'notes'
+type Tab = 'files' | 'sessions' | 'notes' | 'studio'
 
 const TABS: { id: Tab; label: string }[] = [
   { id: 'files', label: '资料' },
   { id: 'sessions', label: '会话' },
-  { id: 'notes', label: '笔记' }
+  { id: 'notes', label: '笔记' },
+  { id: 'studio', label: '学习工坊' }
 ]
 
 export function CoursePage () {
@@ -28,6 +30,8 @@ export function CoursePage () {
   const resources = useStore((s) => s.resources)
   const anchors = useStore((s) => s.anchors)
   const links = useStore((s) => s.links)
+  const quizzes = useStore((s) => s.quizzes)
+  const mindMaps = useStore((s) => s.mindMaps)
   const openFile = useStore((s) => s.openFile)
   const newSession = useStore((s) => s.newSession)
   const selectSession = useStore((s) => s.selectSession)
@@ -202,11 +206,24 @@ export function CoursePage () {
           >
             {item.label}
             <span className="page-tab-count">
-              {item.id === 'files' ? courseFiles.length : item.id === 'sessions' ? courseSessions.length : courseNotes.length}
+              {item.id === 'files'
+                ? courseFiles.length
+                : item.id === 'sessions'
+                  ? courseSessions.length
+                  : item.id === 'notes'
+                    ? courseNotes.length
+                    : quizzes.filter((q) => (q.courseId ?? null) === courseId).length +
+                      mindMaps.filter((m) => (m.courseId ?? null) === courseId).length}
             </span>
           </button>
         ))}
       </div>
+
+      {tab === 'studio' ? (
+        <section className="section">
+          <StudyStudio courseId={courseId} variant="page" />
+        </section>
+      ) : null}
 
       {tab === 'files' ? (
         <section className="section">
