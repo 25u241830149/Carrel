@@ -13,6 +13,7 @@ import {
   useState
 } from 'react'
 import { useEditor, EditorContent, type Editor } from '@tiptap/react'
+import { EditorState } from '@tiptap/pm/state'
 import StarterKit from '@tiptap/starter-kit'
 import Placeholder from '@tiptap/extension-placeholder'
 import TaskList from '@tiptap/extension-task-list'
@@ -113,7 +114,10 @@ export const WysiwygEditor = forwardRef<WysiwygHandle, WysiwygEditorProps>(funct
   ref
 ) {
   const hostRef = useRef<HTMLDivElement>(null)
+  const bubbleRef = useRef<HTMLDivElement>(null)
+  const lastNoteIdRef = useRef<string>(noteId)
   const lastEmittedRef = useRef<string>(markdown)
+  const syncingRef = useRef<boolean>(false)
   const statusInputRef = useRef<SourceStatusInput>(statusInput)
   const onOpenRefLatest = useRef(onOpenRef)
   const onChangeLatest = useRef(onChangeMarkdown)
@@ -325,9 +329,16 @@ export const WysiwygEditor = forwardRef<WysiwygHandle, WysiwygEditorProps>(funct
     const startCoords = view.coordsAtPos(selection.from)
     const endCoords = view.coordsAtPos(selection.to)
     const rect = host.getBoundingClientRect()
+    const availableW = Math.max(120, host.clientWidth - 16)
+    const estW = Math.min(bubbleRef.current?.offsetWidth || 306, availableW)
     const midX = (startCoords.left + endCoords.right) / 2 - rect.left
-    const x = Math.max(12, Math.min(midX, Math.max(12, rect.width - 12)))
-    const y = Math.max(8, Math.min(startCoords.top, endCoords.top) - rect.top + host.scrollTop - 44)
+    const x = Math.max(8, Math.min(midX - estW / 2, host.clientWidth - estW - 8))
+    const relTop = Math.min(startCoords.top, endCoords.top) - rect.top
+    const relBottom = Math.max(startCoords.bottom, endCoords.bottom) - rect.top
+    // Flip below the selection when near the top of the viewport so we never cover line 1
+    const y = relTop >= 46
+      ? relTop + host.scrollTop - 42
+      : relBottom + host.scrollTop + 8
     setBubble({ x, y })
   }, [])
 
@@ -458,6 +469,7 @@ export const WysiwygEditor = forwardRef<WysiwygHandle, WysiwygEditorProps>(funct
       }
     },
     onUpdate: ({ editor: ed }) => {
+      if (syncingRef.current || ed.isDestroyed) return
       const nextMd = docToMarkdown(ed.getJSON() as ProseNode)
       if (nextMd !== lastEmittedRef.current) {
         lastEmittedRef.current = nextMd
@@ -466,6 +478,7 @@ export const WysiwygEditor = forwardRef<WysiwygHandle, WysiwygEditorProps>(funct
       updateOverlays(ed)
     },
     onSelectionUpdate: ({ editor: ed }) => {
+      if (syncingRef.current || ed.isDestroyed) return
       updateOverlays(ed)
     },
     onFocus: () => onFocusChange?.(true),
@@ -480,15 +493,36 @@ export const WysiwygEditor = forwardRef<WysiwygHandle, WysiwygEditorProps>(funct
         }
       }, 140)
     }
-  }, [noteId])
+  }, [])
 
-  // Sync external mutations to `markdown` (e.g. reader capture, AI draft insert, undo, source edits)
+  // Switch note cleanly or sync external mutations without tearing down the TipTap instance
   useEffect(() => {
-    if (!editor) return
-    if (markdown === lastEmittedRef.current) return
-    lastEmittedRef.current = markdown
-    editor.commands.setContent(markdownToEditorHtml(markdown), { emitUpdate: false })
-  }, [editor, markdown])
+    if (!editor || editor.isDestroyed) return
+    const switchedNote = lastNoteIdRef.current !== noteId
+    if (!switchedNote && markdown === lastEmittedRef.current) return
+
+    syncingRef.current = true
+    try {
+      lastNoteIdRef.current = noteId
+      lastEmittedRef.current = markdown
+      editor.commands.setContent(markdownToEditorHtml(markdown), { emitUpdate: false })
+      if (switchedNote) {
+        setSlash(null)
+        setWiki(null)
+        setBubble(null)
+        setInTable(false)
+        // Reset ProseMirror undo history so Ctrl+Z never leaks the previous note's text
+        const fresh = EditorState.create({
+          doc: editor.state.doc,
+          plugins: editor.state.plugins
+        })
+        editor.view.updateState(fresh)
+        if (hostRef.current) hostRef.current.scrollTop = 0
+      }
+    } finally {
+      syncingRef.current = false
+    }
+  }, [editor, noteId, markdown])
 
   const readSelection = useCallback((): WysiwygSelection | null => {
     if (!editor) return null
@@ -573,6 +607,7 @@ export const WysiwygEditor = forwardRef<WysiwygHandle, WysiwygEditorProps>(funct
 
       {bubble && editor ? (
         <div
+          ref={bubbleRef}
           className="wysiwyg-bubble"
           role="toolbar"
           aria-label="选中格式"

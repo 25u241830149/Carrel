@@ -50,6 +50,14 @@
   word-break: break-word;
 }
 
+.wysiwyg-prose:focus,
+.wysiwyg-prose:focus-visible,
+.wysiwyg-host .ProseMirror:focus,
+.wysiwyg-host .ProseMirror:focus-visible {
+  outline: none !important;
+  box-shadow: none !important;
+}
+
 .wysiwyg-prose > *:first-child {
   margin-top: 0;
 }
@@ -486,28 +494,29 @@
 /* Floating Bubble selection bar */
 .wysiwyg-bubble {
   position: absolute;
-  transform: translateX(-50%);
   z-index: 20;
   display: inline-flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 2px;
-  padding: 4px 6px;
+  max-width: calc(100% - 16px);
+  padding: 4px 5px;
   background: #232a26;
   color: #f6f4ef;
   border-radius: 10px;
-  box-shadow: 0 10px 24px rgba(24, 30, 26, 0.24);
-  white-space: nowrap;
+  box-shadow: 0 8px 22px rgba(24, 30, 26, 0.22);
 }
 
 .wysiwyg-bubble button {
   border: none;
   background: transparent;
   color: #eae8e1;
-  font-size: 12.5px;
-  padding: 4px 7px;
+  font-size: 12px;
+  padding: 4px 6px;
   border-radius: 6px;
   cursor: pointer;
   line-height: 1.2;
+  white-space: nowrap;
 }
 
 .wysiwyg-bubble button:hover {
