@@ -11,6 +11,7 @@ import { notesLinkedToMessage } from '../shared/services/relations'
 // >>> integration:note-capture-editing
 import { formatTime, uid } from '../lib/format'
 import { capturePlacement, captureTargetNoteId, stripCiteMarkers } from '../notes/capture'
+import { stripCiteLines } from '../lib/verify'
 import { CaptureDraftPanel } from '../notes/CaptureDraftPanel'
 import { useNoteUi } from '../notes/ui'
 import type { NoteSourceCandidate } from '../notes/contracts'
@@ -407,7 +408,7 @@ function Message ({ message }: { message: ChatMessage }) {
   }
 
   const startDraft = async (raw: string) => {
-    const text = stripCiteMarkers(raw)
+    const text = stripCiteLines(raw).trim()
     if (!text) {
       notify('先选择回答中的一段内容', 'error')
       return
@@ -421,7 +422,7 @@ function Message ({ message }: { message: ChatMessage }) {
     const conversation = await state.ensureResource({ kind: 'conversation', sourceId: message.sessionId, title: 'AI 学习会话' })
     const candidates: NoteSourceCandidate[] = [{
       resourceId: conversation.id,
-      selector: { type: 'message', messageId: message.id, quote: { exact: text } },
+      selector: { type: 'message', messageId: message.id, quote: { exact: stripCiteMarkers(text) } },
       relation: 'derived_from',
       selected: true
     }]

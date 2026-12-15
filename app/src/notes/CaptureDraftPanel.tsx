@@ -3,7 +3,7 @@
 
 import { useState } from 'react'
 import { useStore } from '../store'
-import { capturePlacement } from './capture'
+import { buildAnswerCaptureMarkdown, capturePlacement } from './capture'
 import { useNoteUi } from './ui'
 import './notes.css'
 import { useModalA11y } from '../lib/useModalA11y'
@@ -28,17 +28,14 @@ export function CaptureDraftPanel () {
 
   if (!draft) return null
 
-  const selected = draft.sourceCandidates.filter((candidate) => candidate.selected)
-  const sourceLines = selected
-    .map((candidate, index) => {
-      if (candidate.selector.type !== 'document-text') return ''
-      const resource = resources[candidate.resourceId]
-      return `[来源：${resource?.title ?? '资料'} · 第 ${candidate.selector.page} 页](csref:NEW${index + 1})`
-    })
-    .filter(Boolean)
-    .join('\n')
   const content = draft.content.trim()
-  const markdown = sourceLines ? `${content}\n\n${sourceLines}` : content
+  const resourceTitles: Record<string, string | undefined> = {}
+  for (const [id, resource] of Object.entries(resources)) resourceTitles[id] = resource.title
+  const markdown = buildAnswerCaptureMarkdown({
+    content,
+    candidates: draft.sourceCandidates,
+    resourceTitles
+  })
   const target = notes.find((note) => note.id === draft.targetNoteId)
   const placementAtPosition = capturePlacement(positions[draft.targetNoteId], blocks[draft.targetNoteId] ?? [])
 
@@ -128,7 +125,7 @@ export function CaptureDraftPanel () {
               draft.sourceCandidates.map((candidate, index) => {
                 const resource = resources[candidate.resourceId]
                 const label = candidate.selector.type === 'document-text'
-                  ? `${resource?.title ?? '资料'} · 第 ${candidate.selector.page} 页`
+                  ? `${resource?.title ?? '资料'} · 第 ${candidate.selector.page} 页${candidate.selector.quote.exact ? `（${candidate.selector.quote.exact.slice(0, 18)}${candidate.selector.quote.exact.length > 18 ? '…' : ''}）` : ''}`
                   : candidate.selector.type === 'message'
                     ? `${resource?.title ?? 'AI 学习助手'} · 回答原文`
                     : resource?.title ?? '来源'

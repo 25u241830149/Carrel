@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { parseBlocks, reconcileBlocks, revisionOf, blockAtOffset } from '../src/notes/blocks.ts'
 import { computeInsertion, placementFromPosition } from '../src/notes/placement.ts'
 import { createNoteInsertService } from '../src/notes/insertService.ts'
-import { buildCaptureMarkdown, captureTargetNoteId } from '../src/notes/capture.ts'
+import { buildAnswerCaptureMarkdown, buildCaptureMarkdown, captureTargetNoteId } from '../src/notes/capture.ts'
 import { sourceStatus } from '../src/notes/sourceStatus.ts'
 import { createNoteSessionManager } from '../src/notes/session.ts'
 
@@ -369,6 +369,91 @@ test('buildCaptureMarkdown keeps the quote block and optional source line', () =
 
   const plain = buildCaptureMarkdown({ quote: '只有原文', withSource: false })
   assert.equal(plain, '> 只有原文')
+})
+
+test('buildAnswerCaptureMarkdown replaces inline [[pN]] in place, drops unverified, and avoids trailing duplicates', () => {
+  const candidates = [
+    { resourceId: 'r-conv', selector: { type: 'message', messageId: 'm1', quote: { exact: '回答' } }, relation: 'derived_from', selected: true },
+    { resourceId: 'r-doc', selector: { type: 'document-text', page: 12, quote: { exact: '摘录一' } }, relation: 'derived_from', selected: true },
+    { resourceId: 'r-doc', selector: { type: 'document-text', page: 12, quote: { exact: '摘录二' } }, relation: 'derived_from', selected: true },
+    { resourceId: 'r-doc', selector: { type: 'document-text', page: 44, quote: { exact: '摘录三' } }, relation: 'derived_from', selected: true }
+  ]
+  const raw = [
+    '“高效性”是可用性目标之一 [[p8]]，衡量生产力水平 [[p12]]。',
+    '',
+    '1. 学会之后的稳定状态 [[p12]]。',
+    '2. 启发式原则 [[p44]]。',
+    '3. 补充说明 [[p12]]。',
+    '@cite 12 | 摘录一',
+    '@cite 44 | 摘录三'
+  ].join('\n')
+
+  const md = buildAnswerCaptureMarkdown({
+    content: raw,
+    candidates,
+    resourceTitles: { 'r-doc': '3 交互设计原则与目标.pdf' }
+  })
+
+  // Unverified [[p8]] and its leading space are stripped cleanly.
+  assert.ok(md.includes('可用性目标之一，衡量生产力水平 [第 12 页](csref:NEW2)。'))
+  // Second and third mentions of p12 consume the second verified p12 quote then reuse it.
+  assert.ok(md.includes('1. 学会之后的稳定状态 [第 12 页](csref:NEW3)。'))
+  assert.ok(md.includes('2. 启发式原则 [第 44 页](csref:NEW4)。'))
+  assert.ok(md.includes('3. 补充说明 [第 12 页](csref:NEW3)。'))
+  // No @cite ledger and no trailing stacked source chips.
+  assert.ok(!md.includes('@cite'))
+  assert.ok(!md.includes('来源：3 交互设计原则与目标.pdf'))
+})
+
+test('buildAnswerCaptureMarkdown falls back to deduplicated trailing sources when content has no [[pN]]', () => {
+  const candidates = [
+    { resourceId: 'r-conv', selector: { type: 'message', messageId: 'm1', quote: { exact: '回答' } }, relation: 'derived_from', selected: true },
+    { resourceId: 'r-doc', selector: { type: 'document-text', page: 12, quote: { exact: '摘录一' } }, relation: 'derived_from', selected: true },
+    { resourceId: 'r-doc', selector: { type: 'document-text', page: 12, quote: { exact: '摘录二' } }, relation: 'derived_from', selected: true },
+    { resourceId: 'r-doc', selector: { type: 'document-text', page: 44, quote: { exact: '摘录三' } }, relation: 'derived_from', selected: true }
+  ]
+  const md = buildAnswerCaptureMarkdown({
+    content: '用户手动拖选的一段正文',
+    candidates,
+    resourceTitles: { 'r-doc': '3 交互设计原则与目标.pdf' }
+  })
+  assert.equal(
+    md,
+    '用户手动拖选的一段正文\n\n[来源：3 交互设计原则与目标.pdf · 第 12 页](csref:NEW2)\n[来源：3 交互设计原则与目标.pdf · 第 44 页](csref:NEW4)'
+  )
+
+  const msgOnly = buildAnswerCaptureMarkdown({
+    content: '无页码引用的回答',
+    candidates: [candidates[0]],
+    fallbackMessageLabel: 'AI 会话 · 回答'
+  })
+  assert.equal(msgOnly, '无页码引用的回答\n\n[来源：AI 会话 · 回答](csref:NEW1)')
+})
+
+test('insertCapture resolves repeated inline csref placeholders to real created link ids', async () => {
+  const harness = fakeInsertDeps()
+  const service = createNoteInsertService(harness.deps)
+  const candidates = [
+    { resourceId: 'r-doc', selector: { type: 'document-text', page: 12, quote: { exact: '摘录一' } }, relation: 'derived_from', selected: true },
+    { resourceId: 'r-doc', selector: { type: 'document-text', page: 44, quote: { exact: '摘录二' } }, relation: 'derived_from', selected: true }
+  ]
+  const contentMarkdown = buildAnswerCaptureMarkdown({
+    content: '第一句 [[p12]]，第二句 [[p44]]，第三句 [[p12]]。',
+    candidates,
+    resourceTitles: { 'r-doc': '讲义.pdf' }
+  })
+  const result = await service.insertCapture({
+    targetNoteId: 'note-1',
+    placement: { kind: 'append' },
+    contentMarkdown,
+    sourceCandidates: candidates,
+    operationId: 'op-inline-cite'
+  }, {})
+  harness.applyStaged()
+  assert.equal(result.createdLinkIds.length, 2)
+  const [link12, link44] = result.createdLinkIds
+  assert.ok(harness.note.body.includes(`第一句 [第 12 页](csref:${link12})，第二句 [第 44 页](csref:${link44})，第三句 [第 12 页](csref:${link12})。`))
+  assert.ok(!harness.note.body.includes('csref:NEW'))
 })
 
 test('captureTargetNoteId falls back when the remembered note is gone', () => {

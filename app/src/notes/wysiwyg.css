@@ -284,9 +284,9 @@
   display: inline-flex;
   align-items: center;
   max-width: 100%;
-  vertical-align: baseline;
+  vertical-align: 1px;
   margin: 0 2px;
-  border-radius: 7px;
+  border-radius: 5px;
   background: #f4eee1;
   border: 1px solid #dfcca4;
   transition: background 120ms ease, border-color 120ms ease;
@@ -301,16 +301,16 @@
 .wysiwyg-csref {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: 3px;
   max-width: 300px;
   border: none;
   background: transparent;
   color: #6f501e;
-  font-size: 12.5px;
+  font-size: 12px;
   font-weight: 500;
-  padding: 2px 7px;
+  padding: 1px 6px;
   cursor: pointer;
-  line-height: 1.4;
+  line-height: 1.35;
 }
 
 .wysiwyg-csref.is-missing,
@@ -321,7 +321,7 @@
 
 .wysiwyg-csref-arrow {
   flex-shrink: 0;
-  font-size: 11.5px;
+  font-size: 11px;
   opacity: 0.85;
 }
 
@@ -337,14 +337,18 @@
   color: #8d7448;
   font-size: 13px;
   line-height: 1;
-  padding: 2px 5px 2px 1px;
+  width: 0;
+  padding: 0;
+  overflow: hidden;
   cursor: pointer;
   opacity: 0;
-  transition: opacity 120ms ease;
+  transition: opacity 120ms ease, width 120ms ease, padding 120ms ease;
 }
 
 .wysiwyg-csref-wrap:hover .wysiwyg-csref-del,
 .wysiwyg-csref-wrap.is-selected .wysiwyg-csref-del {
+  width: 16px;
+  padding: 1px 4px 1px 0;
   opacity: 1;
 }
 

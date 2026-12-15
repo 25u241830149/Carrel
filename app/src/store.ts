@@ -42,8 +42,9 @@ import { ensureNoteState } from './notes/migrate'
 import { migrateCourseState } from './courses/migrate'
 import { revisionOf } from './notes/blocks'
 import {
-  buildCaptureMarkdown, capturePlacement, captureTargetNoteId, sourceLabel, stripCiteMarkers
+  buildAnswerCaptureMarkdown, buildCaptureMarkdown, capturePlacement, captureTargetNoteId, sourceLabel, stripCiteMarkers
 } from './notes/capture'
+import { stripCiteLines } from './lib/verify'
 import { useNoteUi } from './notes/ui'
 import type {
   InsertCaptureCommand, InsertCaptureResult, NoteBlock, NoteSourceCandidate, WritingPosition
@@ -1577,11 +1578,9 @@ export const useStore = create<Store>((set, get) => {
         }))
         persist()
       }
-      const body = stripCiteMarkers(message.content)
+      const rawBody = stripCiteLines(message.content).trim()
+      const plainBody = stripCiteMarkers(message.content)
       const citations = (message.citations ?? []).filter((citation) => citation.verified)
-      const sourceLine = citations.length && file
-        ? `\n\n[来源：${sourceLabel(file.name, citations[0].page)}](csref:NEW2)`
-        : `\n\n[来源：${session?.title || 'AI 会话'} · 回答](csref:NEW)`
       const placement = capturePlacement(get().notePositions[targetId], get().noteBlocks[targetId] ?? [])
       void (async () => {
         try {
@@ -1592,13 +1591,15 @@ export const useStore = create<Store>((set, get) => {
           })
           const candidates: NoteSourceCandidate[] = [{
             resourceId: convResource.id,
-            selector: { type: 'message', messageId: message.id, quote: { exact: body.slice(0, 140) } },
+            selector: { type: 'message', messageId: message.id, quote: { exact: plainBody.slice(0, 140) } },
             relation: 'derived_from',
             selected: true
           }]
+          const resourceTitles: Record<string, string | undefined> = { [convResource.id]: convResource.title }
           for (const citation of citations) {
             if (!file) break
             const resource = await ensureResource({ kind: 'document', sourceId: file.id, title: file.name })
+            resourceTitles[resource.id] = resource.title
             candidates.push({
               resourceId: resource.id,
               selector: { type: 'document-text', page: citation.page, quote: { exact: citation.quote } },
@@ -1606,10 +1607,16 @@ export const useStore = create<Store>((set, get) => {
               selected: true
             })
           }
+          const contentMarkdown = buildAnswerCaptureMarkdown({
+            content: rawBody,
+            candidates,
+            resourceTitles,
+            fallbackMessageLabel: `${session?.title || 'AI 会话'} · 回答`
+          })
           await get().insertCapture({
             targetNoteId: targetId,
             placement,
-            contentMarkdown: `${body}${sourceLine}`,
+            contentMarkdown,
             sourceCandidates: candidates,
             operationId: uid()
           })

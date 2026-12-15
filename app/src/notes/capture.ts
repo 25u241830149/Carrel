@@ -14,7 +14,79 @@ export interface CaptureSource {
 
 /** Removes the `@cite` ledger and the inline `[[pN]]` markers from an AI answer. */
 export function stripCiteMarkers (text: string): string {
-  return stripCiteLines(text).replace(/\[\[\s*p\s*\d+\s*\]\]/gi, '').trim()
+  return stripCiteLines(text).replace(/[ \t]*\[\[\s*p\s*\d+\s*\]\]/gi, '').trim()
+}
+
+/**
+ * Converts inline `[[pN]]` markers in an AI answer into inline `[第 N 页](csref:NEWk)`
+ * chips aligned with `selected` candidates (1-based placeholders consumed by
+ * `insertService.resolvePlaceholders`). Unverified or unchecked pages are stripped.
+ * Only selected document sources that never appeared inline are appended at the end
+ * (deduplicated per resource + page), avoiding stacked duplicate chips at the bottom.
+ */
+export function buildAnswerCaptureMarkdown (input: {
+  content: string
+  candidates: NoteSourceCandidate[]
+  resourceTitles?: Record<string, string | undefined>
+  fallbackMessageLabel?: string
+}): string {
+  const cleaned = stripCiteLines(input.content).trim()
+  if (!cleaned) return ''
+
+  const selected = input.candidates.filter((candidate) => candidate.selected)
+  const docIndicesByPage = new Map<number, number[]>()
+  selected.forEach((candidate, index) => {
+    if (candidate.selector.type !== 'document-text') return
+    const page = candidate.selector.page
+    const list = docIndicesByPage.get(page) ?? []
+    list.push(index + 1)
+    docIndicesByPage.set(page, list)
+  })
+
+  const pageCursor = new Map<number, number>()
+  const usedPages = new Set<number>()
+  let inlineCount = 0
+
+  const withInline = cleaned.replace(/([ \t]*)\[\[\s*p\s*(\d+)\s*\]\]/gi, (_match, leadingSpace: string, rawPage: string) => {
+    const page = Number(rawPage)
+    const list = docIndicesByPage.get(page)
+    if (!list || list.length === 0) return ''
+    const pos = pageCursor.get(page) ?? 0
+    const placeholderIndex = list[Math.min(pos, list.length - 1)]
+    pageCursor.set(page, pos + 1)
+    usedPages.add(page)
+    inlineCount += 1
+    const space = leadingSpace ? ' ' : ''
+    return `${space}[第 ${page} 页](csref:NEW${placeholderIndex})`
+  }).trim()
+
+  // Append only selected document sources whose pages did not appear inline (deduplicated).
+  const fallbackSeen = new Set<string>()
+  const fallbackLines: string[] = []
+  selected.forEach((candidate, index) => {
+    if (candidate.selector.type !== 'document-text') return
+    const page = candidate.selector.page
+    if (usedPages.has(page)) return
+    const key = `${candidate.resourceId}:${page}`
+    if (fallbackSeen.has(key)) return
+    fallbackSeen.add(key)
+    const title = input.resourceTitles?.[candidate.resourceId] ?? '资料'
+    fallbackLines.push(`[来源：${title} · 第 ${page} 页](csref:NEW${index + 1})`)
+  })
+
+  if (fallbackLines.length > 0) {
+    return `${withInline}\n\n${fallbackLines.join('\n')}`
+  }
+
+  // When no document citation was placed inline or appended, optionally attach the message link.
+  if (inlineCount === 0 && input.fallbackMessageLabel) {
+    const msgIndex = selected.findIndex((candidate) => candidate.selector.type === 'message')
+    if (msgIndex >= 0) {
+      return `${withInline}\n\n[来源：${input.fallbackMessageLabel}](csref:NEW${msgIndex + 1})`
+    }
+  }
+
+  return withInline
 }
 
 export function sourceLabel (fileName: string, page: number): string {
