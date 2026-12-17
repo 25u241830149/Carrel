@@ -1,4 +1,5 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import '../motion.css'
 
 export function Popover ({ trigger, children, align = 'left', width = 240, dismissOnClick = false }: {
@@ -10,6 +11,7 @@ export function Popover ({ trigger, children, align = 'left', width = 240, dismi
   dismissOnClick?: boolean
 }) {
   const [open, setOpen] = useState(false)
+  const [pos, setPos] = useState<{ style: CSSProperties; isUp: boolean } | null>(null)
   const ref = useRef<HTMLDivElement>(null)
   const triggerRef = useRef<HTMLButtonElement>(null)
   const menuRef = useRef<HTMLDivElement>(null)
@@ -27,12 +29,12 @@ export function Popover ({ trigger, children, align = 'left', width = 240, dismi
       })
     }
     const onDown = (event: MouseEvent) => {
-      if (ref.current && !ref.current.contains(event.target as Node)) {
-        setOpen(false)
-        const target = event.target as HTMLElement | null
-        const clickedFocusable = target?.closest('button, a[href], input, textarea, select, [tabindex]:not([tabindex="-1"])')
-        if (!clickedFocusable) restoreTriggerFocus()
-      }
+      const node = event.target as Node
+      if (ref.current?.contains(node) || menuRef.current?.contains(node)) return
+      setOpen(false)
+      const target = event.target as HTMLElement | null
+      const clickedFocusable = target?.closest('button, a[href], input, textarea, select, [tabindex]:not([tabindex="-1"])')
+      if (!clickedFocusable) restoreTriggerFocus()
     }
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
@@ -49,18 +51,52 @@ export function Popover ({ trigger, children, align = 'left', width = 240, dismi
     }
   }, [open])
 
-  // Flip above the trigger when the menu would fall outside the window; the
-  // composer sits at the bottom edge, so a downward menu is otherwise clipped.
+  // Position in viewport via fixed portal so pane overflow:hidden never clips popovers.
   useLayoutEffect(() => {
-    if (!open) return
-    const wrap = ref.current
-    const menu = menuRef.current
-    if (!wrap || !menu) return
-    const rect = wrap.getBoundingClientRect()
-    const spaceBelow = window.innerHeight - rect.bottom
-    const spaceAbove = rect.top
-    menu.classList.toggle('is-up', spaceBelow < menu.offsetHeight + 12 && spaceAbove > spaceBelow)
-  }, [open])
+    if (!open) {
+      setPos(null)
+      return
+    }
+    const updatePosition = () => {
+      const wrap = ref.current
+      const menu = menuRef.current
+      if (!wrap || !menu) return
+      const rect = wrap.getBoundingClientRect()
+      const vw = window.innerWidth
+      const vh = window.innerHeight
+      const pad = 10
+      const effectiveWidth = Math.min(width, Math.max(180, vw - pad * 2))
+      const menuHeight = menu.offsetHeight || 260
+      const spaceBelow = vh - rect.bottom
+      const spaceAbove = rect.top
+      const isUp = spaceBelow < menuHeight + 12 && spaceAbove > spaceBelow
+
+      let left = align === 'right' ? rect.right - effectiveWidth : rect.left
+      left = Math.max(pad, Math.min(vw - effectiveWidth - pad, left))
+
+      const maxHeight = Math.min(440, Math.max(160, (isUp ? spaceAbove : spaceBelow) - 14))
+      const style: CSSProperties = {
+        width: effectiveWidth,
+        left,
+        maxHeight,
+        ...(isUp
+          ? { top: 'auto', bottom: Math.max(pad, vh - rect.top + 6) }
+          : { top: Math.max(pad, rect.bottom + 6), bottom: 'auto' })
+      }
+      setPos({ style, isUp })
+    }
+    const onScroll = (event: Event) => {
+      if (event.target instanceof Node && menuRef.current?.contains(event.target)) return
+      updatePosition()
+    }
+    updatePosition()
+    window.addEventListener('resize', updatePosition)
+    window.addEventListener('scroll', onScroll, true)
+    return () => {
+      window.removeEventListener('resize', updatePosition)
+      window.removeEventListener('scroll', onScroll, true)
+    }
+  }, [open, align, width])
 
   return (
     <div className="popover-wrap" ref={ref}>
@@ -73,11 +109,11 @@ export function Popover ({ trigger, children, align = 'left', width = 240, dismi
       >
         {trigger(open)}
       </button>
-      {open && (
+      {open && createPortal(
         <div
           ref={menuRef}
-          className={`popover popover-${align}`}
-          style={{ width }}
+          className={`popover popover-portal popover-${align}${pos?.isUp ? ' is-up' : ''}`}
+          style={pos ? pos.style : { width, visibility: 'hidden' }}
           role="menu"
           onClick={(event) => {
             if (!dismissOnClick) return
@@ -88,7 +124,8 @@ export function Popover ({ trigger, children, align = 'left', width = 240, dismi
           }}
         >
           {children}
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   )
