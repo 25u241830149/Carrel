@@ -34,7 +34,8 @@ export function CaptureDraftPanel () {
   const markdown = buildAnswerCaptureMarkdown({
     content,
     candidates: draft.sourceCandidates,
-    resourceTitles
+    resourceTitles,
+    docKeyToResourceId: draft.docKeyToResourceId
   })
   const target = notes.find((note) => note.id === draft.targetNoteId)
   const placementAtPosition = capturePlacement(positions[draft.targetNoteId], blocks[draft.targetNoteId] ?? [])

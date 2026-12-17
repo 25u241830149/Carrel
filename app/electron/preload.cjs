@@ -37,10 +37,12 @@ contextBridge.exposeInMainWorld('cs', {
   onAI: (callback) => {
     const handler = (_event, payload) => callback(payload)
     ipcRenderer.on('ai:delta', (_e, p) => handler(_e, { type: 'delta', ...p }))
+    ipcRenderer.on('ai:tool', (_e, p) => handler(_e, { type: 'tool', ...p }))
     ipcRenderer.on('ai:done', (_e, p) => handler(_e, { type: 'done', ...p }))
     ipcRenderer.on('ai:error', (_e, p) => handler(_e, { type: 'error', ...p }))
     return () => {
       ipcRenderer.removeAllListeners('ai:delta')
+      ipcRenderer.removeAllListeners('ai:tool')
       ipcRenderer.removeAllListeners('ai:done')
       ipcRenderer.removeAllListeners('ai:error')
     }

@@ -197,7 +197,7 @@ export function serializeStudioSources (sources: StudioSourceInput, maxChars = 1
   return blocks.join('\n\n')
 }
 
-export function buildQuizPrompt (sources: StudioSourceInput, cfg: QuizGenerationConfig): string {
+export function buildQuizPrompt (sources: StudioSourceInput, cfg: QuizGenerationConfig, maxChars = 14000): string {
   const { choice, concept, scenario } = cfg.counts
   const focus = cfg.focusTopic?.trim() ? `本次出题请重点聚焦主题：「${cfg.focusTopic.trim()}」。\n` : ''
   return [
@@ -210,11 +210,11 @@ export function buildQuizPrompt (sources: StudioSourceInput, cfg: QuizGeneration
     '3. 只输出合法 JSON，不要输出任何额外说明文字。格式如下：',
     '{"title":"题库标题","questions":[{"type":"choice","prompt":"题干","options":["A","B","C","D"],"answerIndex":0,"referenceAnswer":"解析","keyPoints":["要点1"],"source":{"kind":"file","title":"文件名","page":1,"quote":"原文"}}]}',
     '',
-    serializeStudioSources(sources)
+    serializeStudioSources(sources, maxChars)
   ].join('\n')
 }
 
-export function buildMindMapPrompt (sources: StudioSourceInput, focusTopic?: string): string {
+export function buildMindMapPrompt (sources: StudioSourceInput, focusTopic?: string, maxChars = 14000): string {
   const focus = focusTopic?.trim() ? `请重点围绕「${focusTopic.trim()}」构建知识脉络。\n` : ''
   return [
     '你是一位擅长梳理课程知识体系的大学助教。请严格基于下方资料与笔记，生成一份层级清晰（3层：根节点 → 3~5个一级主题 → 每个主题 2~4 个关键概念/方法子节点）的中文知识脉络导图 JSON。',
@@ -223,7 +223,7 @@ export function buildMindMapPrompt (sources: StudioSourceInput, focusTopic?: str
     '只输出合法 JSON，不要附加解释。格式：',
     '{"title":"导图标题","root":{"label":"核心主题","summary":"总体概括","children":[{"label":"分支1","summary":"说明","source":{"kind":"file","title":"文件名","page":1,"quote":"摘录"},"children":[]}]}}',
     '',
-    serializeStudioSources(sources)
+    serializeStudioSources(sources, maxChars)
   ].join('\n')
 }
 

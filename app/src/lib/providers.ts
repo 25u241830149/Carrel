@@ -226,6 +226,13 @@ export function supportsImage (model: ModelDescriptor | null | undefined): boole
   return Boolean(model?.input.includes('image'))
 }
 
+export function supportsTools (model: ModelDescriptor | null | undefined): boolean {
+  if (!model) return false
+  if (model.capabilities.includes('tools')) return true
+  // Discovered and custom models lack catalog capability tags; assume tool support.
+  return model.provenance !== 'preset'
+}
+
 interface LegacyProvider {
   id: string
   name: string

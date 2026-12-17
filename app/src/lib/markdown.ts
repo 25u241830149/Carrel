@@ -1,5 +1,5 @@
 import MarkdownIt from 'markdown-it'
-import type { Citation } from '../types'
+import type { Citation, DocManifestEntry } from '../types'
 import { stripCiteLines } from './verify.ts'
 
 export const md = new MarkdownIt({ html: false, linkify: true, breaks: true })
@@ -34,18 +34,53 @@ export function escapeHtml (value: string): string {
   return value.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c] as string))
 }
 
-function chip (page: number, citation: Citation | undefined): string {
-  if (citation?.verified) {
-    return `<button class="cite is-verified" data-page="${page}" title="${escapeHtml(citation.quote)}">第 ${page} 页</button>`
-  }
-  return `<button class="cite is-unverified" data-page="${page}" title="回答提到了第 ${page} 页，但没有可核实的原文摘录">第 ${page} 页</button>`
+function shortDocName (name: string): string {
+  const base = name.replace(/\.[^.]+$/, '').trim()
+  return base.length > 10 ? `${base.slice(0, 10)}…` : base
 }
 
-export function renderAnswer (text: string, citations: Citation[] = []): string {
+function chip (
+  page: number,
+  citation: Citation | undefined,
+  docKey?: string,
+  docEntry?: DocManifestEntry
+): string {
+  const fileId = citation?.fileId ?? docEntry?.fileId ?? ''
+  const docLabel = docEntry
+    ? `${shortDocName(docEntry.fileName)} · 第 ${page} 页`
+    : docKey
+      ? `${docKey} · 第 ${page} 页`
+      : `第 ${page} 页`
+  const attrs = [
+    `data-page="${page}"`,
+    docKey ? `data-doc="${escapeHtml(docKey)}"` : '',
+    fileId ? `data-file-id="${escapeHtml(fileId)}"` : ''
+  ].filter(Boolean).join(' ')
+
+  if (citation?.verified) {
+    const tip = docEntry ? `《${docEntry.fileName}》第 ${page} 页：${citation.quote}` : citation.quote
+    return `<button class="cite is-verified" ${attrs} title="${escapeHtml(tip)}">${escapeHtml(docLabel)}</button>`
+  }
+  return `<button class="cite is-unverified" ${attrs} title="回答提到了${escapeHtml(docLabel)}，但没有可核实的原文摘录">${escapeHtml(docLabel)}</button>`
+}
+
+export function renderAnswer (
+  text: string,
+  citations: Citation[] = [],
+  docRegistry: DocManifestEntry[] = []
+): string {
   const html = md.render(stripCiteLines(text))
-  return html.replace(/\[\[\s*p\s*(\d+)\s*\]\]/gi, (_match, raw) => {
-    const page = Number(raw)
-    return chip(page, citations.find((c) => c.page === page))
+  const byKey = new Map(docRegistry.map((d) => [d.docKey.toUpperCase(), d]))
+  const showDocPrefix = docRegistry.length > 1
+
+  return html.replace(/\[\[\s*(?:([dD]\d+)\s*[:：]\s*)?p\s*(\d+)\s*\]\]/gi, (_match, rawKey: string | undefined, rawPage: string) => {
+    const page = Number(rawPage)
+    const docKey = rawKey?.toUpperCase()
+    const docEntry = docKey ? byKey.get(docKey) : undefined
+    const matched = docKey
+      ? citations.find((c) => c.page === page && (c.docKey?.toUpperCase() === docKey || (docEntry && c.fileId === docEntry.fileId)))
+      : citations.find((c) => c.page === page)
+    return chip(page, matched, showDocPrefix ? docKey : undefined, showDocPrefix ? docEntry : undefined)
   })
 }
 

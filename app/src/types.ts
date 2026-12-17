@@ -51,6 +51,18 @@ export interface Session {
   id: string
   courseId: string | null
   scopeFileIds: string[]
+  /** Personal notes explicitly attached to this session's context. */
+  scopeNoteIds?: string[]
+  /** Whether current-page reader annotations are injected into context. */
+  includeAnnotations?: boolean
+  /** Rolling structured summary of compacted earlier turns. */
+  summary?: string
+  /** Last message id covered by `summary`. */
+  summaryUpToId?: string
+  /** Timestamp of the latest compaction. */
+  summaryUpdatedAt?: number
+  /** In-session "new context" divider: messages at or before this id are excluded from prompts. */
+  contextResetAfterId?: string
   /** Document to reopen when the session is selected. */
   lastFileId: string | null
   title: string
@@ -126,6 +138,58 @@ export interface Citation {
   quote: string
   verified: boolean
   corrected: boolean
+  /** Target document id when citing across multi-file sessions. */
+  fileId?: string
+  /** Short manifest key such as `D1`, `D2` in multi-file sessions. */
+  docKey?: string
+}
+
+export interface TokenUsage {
+  inputTokens?: number
+  outputTokens?: number
+  cachedInputTokens?: number
+}
+
+export interface ContextReceipt {
+  mode: 'selection' | 'page' | 'full' | 'retrieved'
+  contextWindow: number
+  estimatedInputTokens: number
+  sourceTokens: number
+  historyTokens: number
+  systemTokens: number
+  fileCount: number
+  noteCount: number
+  annotationCount: number
+  pagesIncluded: number
+  pagesTotal: number
+  historyMessages: number
+  historyDropped: number
+  hasSummary: boolean
+  prefixCached: boolean
+  toolsEnabled: boolean
+  toolsRecommended: boolean
+  webSearchEnabled?: boolean
+  utilization: number
+}
+
+export interface WebSource {
+  title: string
+  url: string
+  snippet?: string
+  siteName?: string
+}
+
+export interface ToolTraceItem {
+  tool: string
+  label: string
+  summary?: string
+  status: 'running' | 'done' | 'error'
+}
+
+export interface DocManifestEntry {
+  docKey: string
+  fileId: string
+  fileName: string
 }
 
 export type MessageStatus = 'streaming' | 'done' | 'stopped' | 'error'
@@ -146,6 +210,16 @@ export interface ChatMessage {
   error?: string
   /** True when the request carried a rendered page image. */
   withImage?: boolean
+  /** Real provider token usage reported at the end of the turn. */
+  usage?: TokenUsage
+  /** Context assembly receipt for transparency in the context popover. */
+  contextReceipt?: ContextReceipt
+  /** Multi-file manifest snapshot used to resolve `[[D2:p12]]` citations. */
+  docRegistry?: DocManifestEntry[]
+  /** Read-only study tool invocations performed while answering. */
+  toolTrace?: ToolTraceItem[]
+  /** Web pages consulted while answering. */
+  webSources?: WebSource[]
 }
 
 // ─── provider configuration ────────────────────────────────────────────────
@@ -269,6 +343,26 @@ export type MessagePart =
 export interface AIMessage {
   role: 'user' | 'assistant'
   content: string | MessagePart[]
+  /** Hint for providers supporting explicit prompt-cache breakpoints (e.g. Anthropic). */
+  cacheControl?: 'ephemeral'
+}
+
+export interface ToolScopeDoc {
+  docKey: string
+  fileId: string
+  name: string
+  pageCount: number
+}
+
+export interface ToolScopeNote {
+  id: string
+  title: string
+  body: string
+}
+
+export interface ToolScope {
+  docs: ToolScopeDoc[]
+  notes: ToolScopeNote[]
 }
 
 export interface AIPayload {
@@ -276,6 +370,14 @@ export interface AIPayload {
   system: string
   messages: AIMessage[]
   demoText?: string
+  /** Hint to attach ephemeral cache control on the system prompt when supported. */
+  cacheSystem?: boolean
+  /** Enable read-only local study tools for this turn. */
+  enableTools?: boolean
+  /** Explicit whitelist of session materials readable by study tools in main. */
+  toolScope?: ToolScope
+  /** Enable web search tools for this turn. */
+  enableWebSearch?: boolean
 }
 
 export interface TestPayload {
@@ -355,6 +457,12 @@ export interface WorkspaceState {
   readerPanel: 'doc' | 'ann'
   /** Send a rendered page image along with the text when the model accepts it. */
   attachPageImage: boolean
+  /** Automatically compact earlier session messages in background when over history budget (default false). */
+  autoCompact?: boolean
+  /** Allow read-only autonomous page search/reading when full/multi-file sources exceed budget (default true). */
+  enableStudyTools?: boolean
+  /** Allow AI to search the web when needed. */
+  enableWebSearch?: boolean
   /** null while composing a new session; set once the first message is sent. */
   activeSessionId: string | null
   // >>> integration:note-capture-editing
@@ -407,12 +515,20 @@ export interface PersistedState {
 }
 
 export interface AIEvent {
-  type: 'delta' | 'done' | 'error'
+  type: 'delta' | 'done' | 'error' | 'tool'
   reqId: string
   delta?: string
   text?: string
   message?: string
   stopped?: boolean
+  usage?: TokenUsage
+  webSources?: WebSource[]
+  toolEvent?: {
+    phase: 'start' | 'finish' | 'error'
+    tool: string
+    label: string
+    summary?: string
+  }
 }
 
 export interface Bridge {

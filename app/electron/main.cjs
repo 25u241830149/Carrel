@@ -298,7 +298,7 @@ function registerIpc () {
     const emit = (channel, data) => {
       if (!event.sender.isDestroyed()) event.sender.send(channel, data)
     }
-    ai.start(reqId, payload, authFor, emit)
+    ai.start(reqId, payload, authFor, emit, (fileId) => store.loadText(fileId))
     return true
   })
   ipcMain.handle('ai:cancel', (_event, reqId) => ai.cancel(reqId))

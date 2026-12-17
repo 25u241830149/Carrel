@@ -1,0 +1,199 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import {
+  allocateBudget,
+  assembleContext,
+  buildCompactionPrompt,
+  estimateSourceFootprint,
+  estimateTokens,
+  microCompactTurn,
+  selectHistoryWindow
+} from '../src/lib/contextEngine.ts'
+
+test('allocateBudget scales with model contextWindow and clamps extremes', () => {
+  const def = allocateBudget(undefined)
+  assert.equal(def.contextWindow, 32000)
+  assert.ok(def.sourceBudget > def.historyBudget)
+
+  const large = allocateBudget(128000)
+  assert.equal(large.contextWindow, 128000)
+  assert.ok(large.sourceBudget > def.sourceBudget * 3)
+  assert.ok(large.studioMaxChars > 40000)
+
+  const huge = allocateBudget(1000000)
+  assert.equal(huge.contextWindow, 200000)
+
+  const tiny = allocateBudget(2000)
+  assert.equal(tiny.contextWindow, 8000)
+})
+
+test('full mode maintains strict byte-identical prefix across page turns for prompt caching', () => {
+  const doc = {
+    id: 'f1',
+    name: '交互设计原则.pdf',
+    pages: [
+      '第1页：可用性目标包括有效性、高效率、安全性、通用性、易学性、易记性。',
+      '第2页：高效率指用户学会产品后能够达到的稳定生产力水平。',
+      '第3页：尼尔森十大启发式原则包括系统状态可见性、匹配真实世界等。',
+      '第4页：防错原则强调在设计阶段就防止用户出错。'
+    ]
+  }
+  const common = {
+    activeFile: doc,
+    scope: 'file',
+    scopedFiles: [doc],
+    history: [],
+    contextWindow: 64000,
+    toolsCapable: true,
+    enableStudyTools: true
+  }
+
+  const turn1 = assembleContext({ ...common, page: 1, question: '什么是可用性目标？' })
+  const turn2 = assembleContext({
+    ...common,
+    page: 3,
+    selection: { text: '尼尔森十大启发式原则' },
+    pageAnnotations: [{ kind: 'note', quote: '启发式原则', body: '期末必考' }],
+    question: '展开解释这个原则'
+  })
+
+  assert.equal(turn1.receipt.mode, 'full')
+  assert.equal(turn2.receipt.mode, 'full')
+  assert.equal(turn1.cacheSystem, true)
+  assert.equal(turn1.receipt.prefixCached, true)
+  assert.equal(turn1.toolsEnabled, false)
+  // Strict prefix invariance: system prompt and cached source prefix stay byte-identical across turns.
+  assert.equal(turn1.system, turn2.system)
+  assert.equal(turn1.messages[0].cacheControl, 'ephemeral')
+  assert.equal(turn1.messages[0].content, turn2.messages[0].content)
+  // Volatile focus (page 3, selection, annotation) lives only in the final turn user message.
+  const lastContent = String(turn2.messages[turn2.messages.length - 1].content)
+  assert.ok(lastContent.includes('第 3 页'))
+  assert.ok(lastContent.includes('期末必考'))
+})
+
+test('oversized 80-page document auto-switches to BM25 retrieval, recalls late relevant pages, and honors tool toggle', () => {
+  const filler = '本页介绍一般性的课程背景材料与日常案例分析内容，用于说明基础流程。'.repeat(28)
+  const pages = Array.from({ length: 80 }, (_, idx) => {
+    if (idx === 67) {
+      return '第68页核心定理：菲茨定律（Fitts Law）指出指向目标所需时间与距离和目标宽度之比的对数呈线性关系。'
+    }
+    return `第${idx + 1}页：${filler}`
+  })
+  const doc = { id: 'f-big', name: '人机交互完整教材.pdf', pages }
+
+  const resWithTools = assembleContext({
+    activeFile: doc,
+    page: 2,
+    scope: 'file',
+    scopedFiles: [doc],
+    scopedNotes: [{ id: 'n1', title: '复习笔记', body: '菲茨定律常用于分析移动端按钮大小与边缘吸附。' }],
+    pageAnnotations: [{ kind: 'highlight', quote: '第2页重点' }],
+    history: [],
+    question: '菲茨定律（Fitts Law）的公式含义是什么？',
+    contextWindow: 16000,
+    toolsCapable: true,
+    enableStudyTools: true
+  })
+
+  assert.equal(resWithTools.receipt.mode, 'retrieved')
+  assert.equal(resWithTools.toolsRecommended, true)
+  assert.equal(resWithTools.toolsEnabled, true)
+  assert.ok(resWithTools.receipt.pagesIncluded < 80)
+  const finalTurn = String(resWithTools.messages[resWithTools.messages.length - 1].content)
+  // Recalled late page 68 + anchored current page 2 + relevant personal note.
+  assert.ok(finalTurn.includes('第 68 页'))
+  assert.ok(finalTurn.includes('菲茨定律'))
+  assert.ok(finalTurn.includes('第 2 页'))
+  assert.ok(finalTurn.includes('复习笔记'))
+
+  // Respects user toggle disabling study tools.
+  const resToolsOff = assembleContext({
+    activeFile: doc,
+    page: 2,
+    scope: 'file',
+    scopedFiles: [doc],
+    history: [],
+    question: '菲茨定律是什么？',
+    contextWindow: 16000,
+    toolsCapable: true,
+    enableStudyTools: false
+  })
+  assert.equal(resToolsOff.toolsRecommended, true)
+  assert.equal(resToolsOff.toolsEnabled, false)
+})
+
+test('microCompactTurn strips @cite ledger lines and trims huge turns safely', () => {
+  const cleaned = microCompactTurn({
+    id: 'm1',
+    role: 'assistant',
+    content: '结论是高效率指熟练后的表现。[[p12]]\n\n@cite 12 | 高效率指熟练后的表现'
+  })
+  assert.ok(cleaned.includes('[[p12]]'))
+  assert.ok(!cleaned.includes('@cite'))
+
+  const huge = '很长的解释段落。'.repeat(600)
+  const trimmed = microCompactTurn({ id: 'm2', role: 'assistant', content: huge }, 300)
+  assert.ok(trimmed.includes('早期长内容已精简'))
+  assert.ok(estimateTokens(trimmed) < estimateTokens(huge))
+})
+
+test('selectHistoryWindow respects contextResetAfterId, rolling summary, and auto-compact threshold', () => {
+  const history = Array.from({ length: 12 }, (_, idx) => ({
+    id: `m${idx + 1}`,
+    role: idx % 2 === 0 ? 'user' : 'assistant',
+    content: `第 ${idx + 1} 条讨论：${'关于交互设计启发式评估与可用性工程的详细分析内容。'.repeat(16)}`,
+    status: 'done'
+  }))
+
+  // 1. Tight budget drops early turns and flags shouldAutoCompact.
+  const tight = selectHistoryWindow({ history, historyBudget: 900 })
+  assert.ok(tight.droppedCount > 0)
+  assert.equal(tight.shouldAutoCompact, true)
+  assert.equal(tight.compactCandidateCount, 8)
+
+  // 2. Summary up to m8 injects summary block and starts raw turns at m9.
+  const withSummary = selectHistoryWindow({
+    history,
+    historyBudget: 2400,
+    summary: '1. 当前学习主题与目标：启发式评估',
+    summaryUpToId: 'm8'
+  })
+  assert.equal(withSummary.hasSummary, true)
+  assert.equal(withSummary.includedCount, 4)
+  assert.ok(String(withSummary.messages[0].content).includes('早期对话结构化摘要'))
+
+  // 3. New context divider after m10 excludes everything <= m10 and ignores older summary.
+  const afterReset = selectHistoryWindow({
+    history,
+    historyBudget: 2400,
+    summary: '旧摘要',
+    summaryUpToId: 'm8',
+    contextResetAfterId: 'm10'
+  })
+  assert.equal(afterReset.hasSummary, false)
+  assert.equal(afterReset.includedCount, 2)
+})
+
+test('buildCompactionPrompt outputs structured 5-section instructions and merges prior summary', () => {
+  const { system, prompt } = buildCompactionPrompt({
+    previousSummary: '旧摘要内容',
+    turns: [{ id: 'u1', role: 'user', content: '什么是 Norman 行动七阶段？' }],
+    docNames: ['第2讲_认知模型.pdf']
+  })
+  assert.ok(system.includes('压缩器'))
+  assert.ok(prompt.includes('已有早期摘要'))
+  assert.ok(prompt.includes('当前学习主题与目标'))
+  assert.ok(prompt.includes('已涉及的资料与页码锚点'))
+})
+
+test('estimateSourceFootprint predicts full vs retrieved mode accurately', () => {
+  const small = estimateSourceFootprint({
+    files: [{ id: 'f1', name: '短课件.pdf', pages: ['短内容'] }],
+    notes: [{ id: 'n1', title: '笔记', body: '少量笔记' }],
+    contextWindow: 32000
+  })
+  assert.equal(small.willRetrieve, false)
+  assert.ok(small.perFile.f1 > 0)
+  assert.ok(small.perNote.n1 > 0)
+})

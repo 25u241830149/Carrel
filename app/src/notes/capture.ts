@@ -12,14 +12,20 @@ export interface CaptureSource {
   text: string
 }
 
-/** Removes the `@cite` ledger and the inline `[[pN]]` markers from an AI answer. */
+/** Removes the `@cite` ledger and the inline `[[pN]]` / `[[D2:pN]]` markers from an AI answer. */
 export function stripCiteMarkers (text: string): string {
-  return stripCiteLines(text).replace(/[ \t]*\[\[\s*p\s*\d+\s*\]\]/gi, '').trim()
+  return stripCiteLines(text).replace(/[ \t]*\[\[\s*(?:[dD]\d+\s*[:：]\s*)?p\s*\d+\s*\]\]/gi, '').trim()
+}
+
+function shortTitle (name: string): string {
+  const base = name.replace(/\.[^.]+$/, '').trim()
+  return base.length > 10 ? `${base.slice(0, 10)}…` : base
 }
 
 /**
- * Converts inline `[[pN]]` markers in an AI answer into inline `[第 N 页](csref:NEWk)`
- * chips aligned with `selected` candidates (1-based placeholders consumed by
+ * Converts inline `[[pN]]` and multi-doc `[[D2:pN]]` markers in an AI answer into
+ * inline `[第 N 页](csref:NEWk)` / `[简称 · 第 N 页](csref:NEWk)` chips aligned
+ * with `selected` candidates (1-based placeholders consumed by
  * `insertService.resolvePlaceholders`). Unverified or unchecked pages are stripped.
  * Only selected document sources that never appeared inline are appended at the end
  * (deduplicated per resource + page), avoiding stacked duplicate chips at the bottom.
@@ -28,6 +34,8 @@ export function buildAnswerCaptureMarkdown (input: {
   content: string
   candidates: NoteSourceCandidate[]
   resourceTitles?: Record<string, string | undefined>
+  /** Optional mapping from uppercase docKey (e.g. `D2`) to document resourceId. */
+  docKeyToResourceId?: Record<string, string | undefined>
   fallbackMessageLabel?: string
 }): string {
   const cleaned = stripCiteLines(input.content).trim()
@@ -35,39 +43,60 @@ export function buildAnswerCaptureMarkdown (input: {
 
   const selected = input.candidates.filter((candidate) => candidate.selected)
   const docIndicesByPage = new Map<number, number[]>()
+  const docIndicesByResPage = new Map<string, number[]>()
   selected.forEach((candidate, index) => {
     if (candidate.selector.type !== 'document-text') return
     const page = candidate.selector.page
     const list = docIndicesByPage.get(page) ?? []
     list.push(index + 1)
     docIndicesByPage.set(page, list)
+
+    const rpKey = `${candidate.resourceId}:${page}`
+    const rpList = docIndicesByResPage.get(rpKey) ?? []
+    rpList.push(index + 1)
+    docIndicesByResPage.set(rpKey, rpList)
   })
 
-  const pageCursor = new Map<number, number>()
+  const keyCursor = new Map<string, number>()
+  const usedResPages = new Set<string>()
   const usedPages = new Set<number>()
   let inlineCount = 0
 
-  const withInline = cleaned.replace(/([ \t]*)\[\[\s*p\s*(\d+)\s*\]\]/gi, (_match, leadingSpace: string, rawPage: string) => {
-    const page = Number(rawPage)
-    const list = docIndicesByPage.get(page)
-    if (!list || list.length === 0) return ''
-    const pos = pageCursor.get(page) ?? 0
-    const placeholderIndex = list[Math.min(pos, list.length - 1)]
-    pageCursor.set(page, pos + 1)
-    usedPages.add(page)
-    inlineCount += 1
-    const space = leadingSpace ? ' ' : ''
-    return `${space}[第 ${page} 页](csref:NEW${placeholderIndex})`
-  }).trim()
+  const withInline = cleaned.replace(
+    /([ \t]*)\[\[\s*(?:([dD]\d+)\s*[:：]\s*)?p\s*(\d+)\s*\]\]/gi,
+    (_match, leadingSpace: string, rawKey: string | undefined, rawPage: string) => {
+      const page = Number(rawPage)
+      const docKey = rawKey?.toUpperCase()
+      const mappedResId = docKey ? input.docKeyToResourceId?.[docKey] : undefined
+      const bucketKey = mappedResId ? `${mappedResId}:${page}` : `p:${page}`
+      const list = mappedResId
+        ? (docIndicesByResPage.get(bucketKey) ?? docIndicesByPage.get(page))
+        : docIndicesByPage.get(page)
+      if (!list || list.length === 0) return ''
+      const pos = keyCursor.get(bucketKey) ?? 0
+      const placeholderIndex = list[Math.min(pos, list.length - 1)]
+      keyCursor.set(bucketKey, pos + 1)
 
-  // Append only selected document sources whose pages did not appear inline (deduplicated).
+      const matchedCand = selected[placeholderIndex - 1]
+      if (matchedCand) usedResPages.add(`${matchedCand.resourceId}:${page}`)
+      usedPages.add(page)
+      inlineCount += 1
+
+      const space = leadingSpace ? ' ' : ''
+      const title = docKey && mappedResId ? input.resourceTitles?.[mappedResId] : undefined
+      const chipText = title ? `${shortTitle(title)} · 第 ${page} 页` : `第 ${page} 页`
+      return `${space}[${chipText}](csref:NEW${placeholderIndex})`
+    }
+  ).trim()
+
+  // Append only selected document sources whose (resource, page) did not appear inline (deduplicated).
   const fallbackSeen = new Set<string>()
   const fallbackLines: string[] = []
   selected.forEach((candidate, index) => {
     if (candidate.selector.type !== 'document-text') return
     const page = candidate.selector.page
-    if (usedPages.has(page)) return
     const key = `${candidate.resourceId}:${page}`
+    if (usedResPages.has(key) || (!input.docKeyToResourceId && usedPages.has(page))) return
     if (fallbackSeen.has(key)) return
     fallbackSeen.add(key)
     const title = input.resourceTitles?.[candidate.resourceId] ?? '资料'

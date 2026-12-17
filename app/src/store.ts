@@ -1,8 +1,8 @@
 import { create } from 'zustand'
 import type {
-  ActiveModel, AIMessage, ChatMessage, Course, CredentialSource, DeviceCode, FileKind, FileRec,
+  ActiveModel, AIEvent, AIMessage, ChatMessage, Course, CredentialSource, DeviceCode, FileKind, FileRec,
   Note, NoteRef, OfficeConverterStatus, PersistedState, ProviderAuthState, ProviderConnection, Rect, RewriteState, Session,
-  SourceDetection, WorkspaceState
+  SourceDetection, ToolScope, WorkspaceState
 } from './types'
 // >>> integration:course-reading-annotation
 import type {
@@ -21,11 +21,12 @@ import type { ReadingStatePatch } from './reader/readingState'
 import {
   CUSTOM_PRESET, CUSTOM_PRESET_ID, DEFAULT_ACTIVE_MODEL, DEFAULT_CONNECTIONS,
   activeRoute, adoptSaved, authReady, connectionFromPreset, mergeDiscovered, presetOf,
-  reconcileEnabled, routeOf, supportsImage
+  reconcileEnabled, routeOf, supportsImage, supportsTools
 } from './lib/providers'
 import { extractPageTexts, dropPdf, loadPdf, renderPageImage, type PageImage } from './lib/pdf'
 import { isOfficeDocument, isPdfMode } from './lib/office'
-import { parseAnswer } from './lib/verify'
+import { parseAnswerMulti, stripCiteLines } from './lib/verify'
+import { assembleContext, buildCompactionPrompt, type PageAnnotationInput } from './lib/contextEngine'
 import { uid } from './lib/format'
 import type {
   AnchorService, LinkService, NavigationService, Resource, ResourceRef, ResourceRegistry,
@@ -44,7 +45,6 @@ import { revisionOf } from './notes/blocks'
 import {
   buildAnswerCaptureMarkdown, buildCaptureMarkdown, capturePlacement, captureTargetNoteId, sourceLabel, stripCiteMarkers
 } from './notes/capture'
-import { stripCiteLines } from './lib/verify'
 import { useNoteUi } from './notes/ui'
 import type {
   InsertCaptureCommand, InsertCaptureResult, NoteBlock, NoteSourceCandidate, WritingPosition
@@ -173,6 +173,15 @@ interface Store extends PersistedState {
   createNoteLink: (fromNoteId: string, toNoteId: string) => Promise<{ linkId: string; label: string }>
   createMessageLink: (fromNoteId: string, sessionId: string, messageId: string, quote: string) => Promise<{ linkId: string; label: string }>
   setSessionScope: (sessionId: string, fileIds: string[]) => void
+  setSessionNoteScope: (sessionId: string, noteIds: string[]) => void
+  setSessionIncludeAnnotations: (sessionId: string, value: boolean) => void
+  compactingSessionId: string | null
+  compactSession: (sessionId: string, opts?: { silent?: boolean }) => Promise<boolean>
+  clearSessionSummary: (sessionId: string) => void
+  resetSessionContext: (sessionId: string, afterMessageId?: string | null) => void
+  setAutoCompact: (value: boolean) => void
+  setEnableStudyTools: (value: boolean) => void
+  setEnableWebSearch: (value: boolean) => void
   // Study Studio
   quizzes: QuizSet[]
   mindMaps: MindMapArtifact[]
@@ -212,7 +221,7 @@ interface Store extends PersistedState {
 
   sendQuestion: (question: string) => Promise<void>
   stopAnswer: () => void
-  handleAIEvent: (event: { type: string; reqId: string; delta?: string; text?: string; message?: string; stopped?: boolean }) => void
+  handleAIEvent: (event: AIEvent) => void
   focusComposer: () => void
   // >>> integration:unified-content-index
   /** Search hit target: the AI pane scrolls this message into view. */
@@ -220,15 +229,6 @@ interface Store extends PersistedState {
   focusMessage: (messageId: string) => void
   // <<< integration:unified-content-index
 }
-
-const SYSTEM_PROMPT = `你是 Carrel 的学习助手，服务对象是正在阅读课程资料的大学生。
-规则：
-1. 只依据用户消息里提供的资料内容作答；资料不足时直接说明缺少什么，不要编造。
-2. 引用资料时，在对应句子末尾写 [[p页码]]，页码必须是资料中真实存在的页。
-3. 回答结束后另起一行，为每处引用输出一行：@cite 页码 | 原文摘录
-   原文摘录必须是资料原文中连续、逐字存在的 10 到 40 个字，不得改写、概括或翻译。
-4. 用简体中文回答，先给结论再展开，数学表达用纯文本或简单 LaTeX。
-5. 不要输出“引用清单”这类标题，@cite 行由应用解析。`
 
 function kindOf (ext: string): FileKind {
   if (ext === 'pdf') return 'pdf'
@@ -466,6 +466,7 @@ export const useStore = create<Store>((set, get) => {
   // <<< integration:note-capture-editing
 
   const studioPending = new Map<string, { text: string; resolve: (t: string) => void; reject: (e: Error) => void }>()
+  const pendingAutoCompact = new Map<string, { sessionId: string; shouldAutoCompact: boolean }>()
 
   return {
     files: [],
@@ -499,6 +500,9 @@ export const useStore = create<Store>((set, get) => {
       contextScope: 'selection',
       readerPanel: 'doc',
       attachPageImage: false,
+      autoCompact: false,
+      enableStudyTools: true,
+      enableWebSearch: true,
       activeSessionId: null
     },
     resourceRegistry,
@@ -523,6 +527,7 @@ export const useStore = create<Store>((set, get) => {
     settingsOpen: false,
     settingsConnection: null,
     rewrite: null,
+    compactingSessionId: null,
     // >>> integration:unified-content-index
     messageFocus: null,
     // <<< integration:unified-content-index
@@ -547,6 +552,9 @@ export const useStore = create<Store>((set, get) => {
           contextScope: 'selection',
           readerPanel: 'doc',
           attachPageImage: false,
+          autoCompact: false,
+          enableStudyTools: true,
+          enableWebSearch: true,
           activeSessionId: null
         }
         const saved = state as unknown as { courses?: Course[]; sessions?: Session[] }
@@ -640,7 +648,20 @@ export const useStore = create<Store>((set, get) => {
           notes: [note],
           courses: [],
           sessions: [],
-          workspace: { tabs: [], activeTab: null, pages: {}, zoom: 1, activeNoteId: note.id, contextScope: 'selection', readerPanel: 'doc', attachPageImage: false, activeSessionId: null },
+          workspace: {
+            tabs: [],
+            activeTab: null,
+            pages: {},
+            zoom: 1,
+            activeNoteId: note.id,
+            contextScope: 'selection',
+            readerPanel: 'doc',
+            attachPageImage: false,
+            autoCompact: false,
+            enableStudyTools: true,
+            enableWebSearch: true,
+            activeSessionId: null
+          },
           hydrated: true
         })
       }
@@ -1596,10 +1617,15 @@ export const useStore = create<Store>((set, get) => {
             selected: true
           }]
           const resourceTitles: Record<string, string | undefined> = { [convResource.id]: convResource.title }
+          const docKeyToResourceId: Record<string, string | undefined> = {}
+          const registryByFile = new Map((message.docRegistry ?? []).map((entry) => [entry.fileId, entry.docKey]))
           for (const citation of citations) {
-            if (!file) break
-            const resource = await ensureResource({ kind: 'document', sourceId: file.id, title: file.name })
+            const targetFile = (citation.fileId ? get().files.find((f) => f.id === citation.fileId) : undefined) ?? file
+            if (!targetFile) continue
+            const resource = await ensureResource({ kind: 'document', sourceId: targetFile.id, title: targetFile.name })
             resourceTitles[resource.id] = resource.title
+            const key = citation.docKey?.toUpperCase() ?? registryByFile.get(targetFile.id)?.toUpperCase()
+            if (key) docKeyToResourceId[key] = resource.id
             candidates.push({
               resourceId: resource.id,
               selector: { type: 'document-text', page: citation.page, quote: { exact: citation.quote } },
@@ -1611,6 +1637,7 @@ export const useStore = create<Store>((set, get) => {
             content: rawBody,
             candidates,
             resourceTitles,
+            docKeyToResourceId: Object.keys(docKeyToResourceId).length > 0 ? docKeyToResourceId : undefined,
             fallbackMessageLabel: `${session?.title || 'AI 会话'} · 回答`
           })
           await get().insertCapture({
@@ -1901,25 +1928,29 @@ export const useStore = create<Store>((set, get) => {
             updatedAt: now
           }
       const scope = state.workspace.contextScope
-      const extraFiles = session.scopeFileIds
-        .filter((fid) => fid !== file.id)
+      const scopedFilesRec = session.scopeFileIds
         .map((fid) => state.files.find((f) => f.id === fid))
         .filter((f): f is FileRec => Boolean(f))
-      // Ensure extracted text is loaded for additional scope files
-      for (const extra of extraFiles) {
-        if (!textCache.has(extra.id)) {
-          const loaded = await window.cs.getText(extra.id).catch(() => null)
-          if (loaded) textCache.set(extra.id, loaded)
+      if (!scopedFilesRec.some((f) => f.id === file.id)) scopedFilesRec.unshift(file)
+
+      // Ensure extracted text is loaded for all scoped files before assembling context.
+      for (const scopedFile of scopedFilesRec) {
+        if (!textCache.has(scopedFile.id)) {
+          const loaded = await window.cs.getText(scopedFile.id).catch(() => null)
+          if (loaded) textCache.set(scopedFile.id, loaded)
         }
       }
-      const { contextText, label } = buildContext({
-        file,
-        page,
-        pages,
-        scope,
-        selection,
-        extraFiles: extraFiles.map((ef) => ({ file: ef, pages: textCache.get(ef.id) ?? [] }))
-      })
+      const activePages = textCache.get(file.id) ?? pages
+      const scopedNotes = (session.scopeNoteIds ?? [])
+        .map((nid) => state.notes.find((n) => n.id === nid))
+        .filter((n): n is Note => Boolean(n))
+        .map((n) => ({ id: n.id, title: n.title || '未命名笔记', body: n.body }))
+
+      const includeAnnotations = session.includeAnnotations ?? true
+      const pageAnnotations: PageAnnotationInput[] = includeAnnotations
+        ? collectPageAnnotations(file.id, page, state)
+        : []
+
       const wantsImage = supportsImage(model) && state.workspace.attachPageImage && isPdfMode(file)
       let image: PageImage | null = null
       if (wantsImage) {
@@ -1929,10 +1960,59 @@ export const useStore = create<Store>((set, get) => {
           image = null
         }
       }
-      const history = state.messages
-        .filter((m) => m.sessionId === session.id && m.content.trim() && m.status !== 'error')
-        .slice(-6)
-        .map((m) => ({ role: m.role, content: m.content }))
+
+      const sessionHistory = state.messages
+        .filter((m) => m.sessionId === session.id)
+        .map((m) => ({ id: m.id, role: m.role, content: m.content, status: m.status }))
+
+      const webSearchCapable = connection.protocol !== 'demo'
+
+      const assembled = assembleContext({
+        activeFile: { id: file.id, name: file.name, pages: activePages },
+        page,
+        scope,
+        selection,
+        scopedFiles: scopedFilesRec.map((f) => ({ id: f.id, name: f.name, pages: textCache.get(f.id) ?? [] })),
+        scopedNotes,
+        pageAnnotations,
+        history: sessionHistory,
+        question: trimmed,
+        contextWindow: model.contextWindow,
+        summary: session.summary,
+        summaryUpToId: session.summaryUpToId,
+        contextResetAfterId: session.contextResetAfterId,
+        toolsCapable: supportsTools(model),
+        enableStudyTools: state.workspace.enableStudyTools ?? true,
+        webSearchCapable,
+        enableWebSearch: state.workspace.enableWebSearch ?? true,
+        isDemo: connection.protocol === 'demo',
+        hasImage: Boolean(image)
+      })
+
+      const finalMessages: AIMessage[] = assembled.messages.map((msg, idx) => {
+        if (idx === assembled.messages.length - 1 && image && typeof msg.content === 'string') {
+          return {
+            ...msg,
+            content: [
+              { type: 'text', text: msg.content },
+              { type: 'image', mediaType: image.mediaType, data: image.data }
+            ]
+          }
+        }
+        return msg
+      })
+
+      const toolScope: ToolScope | undefined = assembled.toolsEnabled
+        ? {
+            docs: assembled.docRegistry.map((entry) => ({
+              docKey: entry.docKey,
+              fileId: entry.fileId,
+              name: entry.fileName,
+              pageCount: (textCache.get(entry.fileId) ?? []).length
+            })),
+            notes: scopedNotes
+          }
+        : undefined
 
       const userMessage: ChatMessage = {
         id: uid(),
@@ -1940,7 +2020,7 @@ export const useStore = create<Store>((set, get) => {
         content: trimmed,
         createdAt: Date.now(),
         sessionId: session.id,
-        contextLabel: image ? `${label} · 含本页截图` : label,
+        contextLabel: assembled.label,
         fileId: file.id,
         page
       }
@@ -1955,9 +2035,13 @@ export const useStore = create<Store>((set, get) => {
         model: model.modelId,
         fileId: file.id,
         page,
-        withImage: Boolean(image)
+        withImage: Boolean(image),
+        contextReceipt: assembled.receipt,
+        docRegistry: assembled.docRegistry,
+        toolTrace: []
       }
       const reqId = uid()
+      pendingAutoCompact.set(reqId, { sessionId: session.id, shouldAutoCompact: assembled.shouldAutoCompact })
       set((s) => ({
         sessions: s.sessions.some((item) => item.id === session.id)
           ? s.sessions.map((item) => (item.id === session.id ? { ...item, updatedAt: now, lastFileId: file.id } : item))
@@ -1969,16 +2053,16 @@ export const useStore = create<Store>((set, get) => {
       }))
       persist()
 
-      const demoText = connection.protocol === 'demo' ? demoAnswer({ file, page, pages, selection, question: trimmed }) : undefined
-      const prompt = `${contextText}\n\n问题：${trimmed}`
-      const content: AIMessage['content'] = image
-        ? [{ type: 'text', text: prompt }, { type: 'image', mediaType: image.mediaType, data: image.data }]
-        : prompt
+      const demoText = connection.protocol === 'demo' ? demoAnswer({ file, page, pages: activePages, selection, question: trimmed }) : undefined
       const started = await window.cs.startAI(reqId, {
         route: routeOf(connection, model),
-        system: SYSTEM_PROMPT,
-        messages: [...history, { role: 'user', content }],
-        demoText
+        system: assembled.system,
+        cacheSystem: assembled.cacheSystem,
+        messages: finalMessages,
+        demoText,
+        enableTools: assembled.toolsEnabled,
+        toolScope,
+        enableWebSearch: assembled.webSearchEnabled
       })
       // >>> integration:course-reading-annotation
       // Only a message that actually started creates the asks_about relation.
@@ -2042,6 +2126,31 @@ export const useStore = create<Store>((set, get) => {
       const streaming = state.streaming
       if (!streaming || streaming.reqId !== event.reqId) return
 
+      if (event.type === 'tool' && event.toolEvent) {
+        const te = event.toolEvent
+        set((s) => ({
+          messages: s.messages.map((m) => {
+            if (m.id !== streaming.messageId) return m
+            const prev = m.toolTrace ?? []
+            if (te.phase === 'start') {
+              return { ...m, toolTrace: [...prev, { tool: te.tool, label: te.label, status: 'running' as const }] }
+            }
+            const nextStatus: 'done' | 'error' = te.phase === 'error' ? 'error' : 'done'
+            let updated = false
+            const nextTrace = prev.map((item, idx) => {
+              if (!updated && idx === prev.length - 1 && item.tool === te.tool && item.status === 'running') {
+                updated = true
+                return { ...item, label: te.label || item.label, summary: te.summary, status: nextStatus }
+              }
+              return item
+            })
+            if (!updated) nextTrace.push({ tool: te.tool, label: te.label, summary: te.summary, status: nextStatus })
+            return { ...m, toolTrace: nextTrace }
+          })
+        }))
+        return
+      }
+
       if (event.type === 'delta') {
         const delta = event.delta || ''
         set((s) => ({
@@ -2051,11 +2160,22 @@ export const useStore = create<Store>((set, get) => {
       }
 
       if (event.type === 'done') {
+        const autoMeta = pendingAutoCompact.get(event.reqId)
+        pendingAutoCompact.delete(event.reqId)
         const message = get().messages.find((m) => m.id === streaming.messageId)
-        const file = get().files.find((f) => f.id === (message?.fileId ?? get().workspace.activeTab))
-        const pages = file ? textCache.get(file.id) ?? [] : []
+        const fallbackFileId = message?.fileId ?? get().workspace.activeTab ?? undefined
+        const registry = message?.docRegistry?.length
+          ? message.docRegistry
+          : (fallbackFileId
+              ? [{ docKey: 'D1', fileId: fallbackFileId, fileName: get().files.find((f) => f.id === fallbackFileId)?.name ?? '' }]
+              : [])
+        const multiDocs = registry.map((entry) => ({
+          docKey: entry.docKey,
+          fileId: entry.fileId,
+          pages: textCache.get(entry.fileId) ?? []
+        }))
         const raw = event.text ?? message?.content ?? ''
-        const parsed = parseAnswer(raw, pages)
+        const parsed = parseAnswerMulti(raw, multiDocs, fallbackFileId)
         set((s) => ({
           streaming: null,
           messages: s.messages.map((m) =>
@@ -2064,16 +2184,22 @@ export const useStore = create<Store>((set, get) => {
                   ...m,
                   content: parsed.content || m.content,
                   citations: parsed.citations,
+                  usage: event.usage ?? m.usage,
+                  webSources: event.webSources?.length ? event.webSources : m.webSources,
                   status: event.stopped ? 'stopped' : 'done'
                 }
               : m
           )
         }))
         persist()
+        if (!event.stopped && autoMeta?.shouldAutoCompact && get().workspace.autoCompact) {
+          void get().compactSession(autoMeta.sessionId, { silent: true })
+        }
         return
       }
 
       if (event.type === 'error') {
+        pendingAutoCompact.delete(event.reqId)
         set((s) => ({
           streaming: null,
           messages: s.messages.map((m) =>
@@ -2177,6 +2303,150 @@ export const useStore = create<Store>((set, get) => {
       persist()
     },
 
+    setSessionNoteScope: (sessionId, noteIds) => {
+      const unique = Array.from(new Set(noteIds.filter(Boolean)))
+      set((s) => ({
+        sessions: s.sessions.map((item) =>
+          item.id === sessionId ? { ...item, scopeNoteIds: unique, updatedAt: Date.now() } : item
+        )
+      }))
+      persist()
+    },
+
+    setSessionIncludeAnnotations: (sessionId, value) => {
+      set((s) => ({
+        sessions: s.sessions.map((item) =>
+          item.id === sessionId ? { ...item, includeAnnotations: value, updatedAt: Date.now() } : item
+        )
+      }))
+      persist()
+    },
+
+    setAutoCompact: (value) => {
+      set((s) => ({ workspace: { ...s.workspace, autoCompact: value } }))
+      persist()
+    },
+
+    setEnableStudyTools: (value) => {
+      set((s) => ({ workspace: { ...s.workspace, enableStudyTools: value } }))
+      persist()
+    },
+
+    setEnableWebSearch: (value) => {
+      set((s) => ({ workspace: { ...s.workspace, enableWebSearch: value } }))
+      persist()
+    },
+
+    clearSessionSummary: (sessionId) => {
+      set((s) => ({
+        sessions: s.sessions.map((item) =>
+          item.id === sessionId
+            ? { ...item, summary: undefined, summaryUpToId: undefined, summaryUpdatedAt: undefined, updatedAt: Date.now() }
+            : item
+        )
+      }))
+      persist()
+      get().notify('已清除早期对话摘要')
+    },
+
+    resetSessionContext: (sessionId, afterMessageId) => {
+      const state = get()
+      const thread = state.messages.filter((m) => m.sessionId === sessionId)
+      const targetId = afterMessageId === undefined ? thread[thread.length - 1]?.id : (afterMessageId || undefined)
+      set((s) => ({
+        sessions: s.sessions.map((item) =>
+          item.id === sessionId
+            ? {
+                ...item,
+                contextResetAfterId: targetId,
+                // Clearing or moving reset past an old summary invalidates stale summary bounds cleanly.
+                ...(targetId ? { summary: undefined, summaryUpToId: undefined, summaryUpdatedAt: undefined } : {}),
+                updatedAt: Date.now()
+              }
+            : item
+        )
+      }))
+      persist()
+      get().notify(targetId ? '已从此处开启新上下文，之前对话仍保留供回看' : '已撤销新上下文分隔线')
+    },
+
+    compactSession: async (sessionId, opts) => {
+      const state = get()
+      if (state.compactingSessionId) return false
+      const session = state.sessions.find((item) => item.id === sessionId)
+      if (!session) return false
+      const valid = state.messages.filter((m) => m.sessionId === sessionId && m.content.trim() && m.status !== 'error')
+      let startIdx = 0
+      if (session.contextResetAfterId) {
+        const resetIdx = valid.findIndex((m) => m.id === session.contextResetAfterId)
+        if (resetIdx >= 0) startIdx = resetIdx + 1
+      }
+      const afterReset = valid.slice(startIdx)
+      let uncompacted = afterReset
+      let previousSummary: string | undefined
+      if (session.summary?.trim() && session.summaryUpToId) {
+        const upToIdx = afterReset.findIndex((m) => m.id === session.summaryUpToId)
+        if (upToIdx >= 0) {
+          previousSummary = session.summary
+          uncompacted = afterReset.slice(upToIdx + 1)
+        }
+      }
+      const preserveTail = 4
+      if (uncompacted.length <= preserveTail) {
+        if (!opts?.silent) get().notify('当前近期对话较短，无需压缩')
+        return false
+      }
+      const toCompact = uncompacted.slice(0, uncompacted.length - preserveTail)
+      const lastCompacted = toCompact[toCompact.length - 1]
+      const docNames = session.scopeFileIds
+        .map((fid) => state.files.find((f) => f.id === fid)?.name)
+        .filter((n): n is string => Boolean(n))
+
+      set({ compactingSessionId: sessionId })
+      try {
+        const active = activeRoute(state.connections, state.activeModel)
+        let summaryText = ''
+        if (!active || active.connection.protocol === 'demo' || !authReady(active.connection)) {
+          // Local deterministic summary fallback for Demo mode.
+          const userQs = toCompact.filter((m) => m.role === 'user').map((m) => m.content.trim().slice(0, 60))
+          summaryText = [
+            `1. 当前学习主题与目标：围绕${docNames.map((n) => `《${n}》`).join('、') || '当前课程资料'}展开了 ${toCompact.length} 条对话。`,
+            `2. 已探讨的主要问题：${userQs.join('；') || '基础概念梳理'}。`,
+            previousSummary ? `3. 承接早期摘要：${previousSummary.slice(0, 180)}` : '3. 其余细节请结合下方最近对话继续追问。'
+          ].join('\n')
+        } else {
+          const { system, prompt } = buildCompactionPrompt({
+            previousSummary,
+            turns: toCompact.map((m) => ({ id: m.id, role: m.role, content: m.content, status: m.status })),
+            docNames
+          })
+          summaryText = (await get().runStudioAI(system, prompt)).trim()
+        }
+        if (!summaryText) throw new Error('未生成有效摘要')
+        set((s) => ({
+          compactingSessionId: null,
+          sessions: s.sessions.map((item) =>
+            item.id === sessionId
+              ? {
+                  ...item,
+                  summary: summaryText,
+                  summaryUpToId: lastCompacted.id,
+                  summaryUpdatedAt: Date.now(),
+                  updatedAt: Date.now()
+                }
+              : item
+          )
+        }))
+        persist()
+        if (!opts?.silent) get().notify(`已压缩 ${toCompact.length} 条早期对话，保留最近 ${preserveTail} 条原话`)
+        return true
+      } catch (err) {
+        set({ compactingSessionId: null })
+        if (!opts?.silent) get().notify((err as Error).message || '压缩对话失败', 'error')
+        return false
+      }
+    },
+
     runStudioAI: async (system, prompt) => {
       const state = get()
       const active = activeRoute(state.connections, state.activeModel)
@@ -2244,39 +2514,28 @@ function sessionTitle (question: string): string {
   return text.length > 24 ? `${text.slice(0, 24)}…` : text
 }
 
-function buildContext ({ file, page, pages, scope, selection, extraFiles = [] }: {
-  file: FileRec
-  page: number
-  pages: string[]
-  scope: WorkspaceState['contextScope']
-  selection: { text: string } | null
-  extraFiles?: Array<{ file: FileRec; pages: string[] }>
-}): { contextText: string; label: string } {
-  const pageText = pages[page - 1] || ''
-  const parts: string[] = [`主资料：《${file.name}》`]
-
-  if (scope === 'file') {
-    const joined = pages.map((text, i) => `【第 ${i + 1} 页】\n${text}`).join('\n')
-    parts.push(joined.slice(0, 10000))
-    if (joined.length > 10000) parts.push('（内容较长，已截断）')
-  } else {
-    parts.push(`【第 ${page} 页】\n${pageText.slice(0, 5500)}`)
+function collectPageAnnotations (
+  fileId: string,
+  page: number,
+  state: Pick<PersistedState, 'annotations' | 'anchors' | 'resources'>
+): PageAnnotationInput[] {
+  const docRes = Object.values(state.resources).find(
+    (res) => res.kind === 'document' && res.sourceId === fileId
+  )
+  if (!docRes) return []
+  const items: PageAnnotationInput[] = []
+  for (const ann of state.annotations) {
+    if (ann.resourceId !== docRes.id) continue
+    const anchor = state.anchors[ann.anchorId]
+    if (!anchor) continue
+    const sel = anchor.accepted?.selector ?? anchor.origin?.selector
+    if (!sel || (sel.type !== 'document-text' && sel.type !== 'document-region')) continue
+    if (sel.page !== page) continue
+    const quote = (sel.type === 'document-text' ? sel.quote?.exact : undefined) ?? anchor.snapshot?.text
+    if (!quote && !ann.body?.trim()) continue
+    items.push({ kind: ann.kind, quote, body: ann.body })
   }
-  if (selection?.text) parts.push(`【选中内容】\n${selection.text}`)
-
-  if (extraFiles.length > 0) {
-    const perExtra = Math.max(1200, Math.floor(6000 / extraFiles.length))
-    for (const extra of extraFiles) {
-      const joined = extra.pages.map((t, i) => `[p${i + 1}] ${t}`).join('\n').slice(0, perExtra)
-      if (joined.trim()) {
-        parts.push(`【附带课程资料：《${extra.file.name}》】\n${joined}`)
-      }
-    }
-  }
-
-  const base = `${file.name} · 第 ${page} 页${selection ? ' · 选中内容' : scope === 'file' ? ' · 当前文件' : ''}`
-  const label = extraFiles.length > 0 ? `${base} + 另 ${extraFiles.length} 份资料` : base
-  return { contextText: parts.join('\n\n'), label }
+  return items
 }
 
 function demoAnswer ({ file, page, pages, selection, question }: {

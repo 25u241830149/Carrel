@@ -25,14 +25,19 @@ function streamDemo ({ text, signal, onDelta }) {
   })
 }
 
-async function start (reqId, payload, authFor, emit) {
+async function start (reqId, payload, authFor, emit, loadText) {
   const controller = new AbortController()
   running.set(reqId, controller)
-  const { route, system, messages, demoText } = payload
+  const { route, system, messages, demoText, cacheSystem, enableTools, toolScope, enableWebSearch } = payload
   let text = ''
+  let usage
+  let webSources
   const onDelta = (delta) => {
     text += delta
     emit('ai:delta', { reqId, delta })
+  }
+  const onTool = (toolEvent) => {
+    emit('ai:tool', { reqId, toolEvent })
   }
   try {
     if (route.protocol === 'demo') {
@@ -43,12 +48,27 @@ async function start (reqId, payload, authFor, emit) {
         throw new Error(route.authMethod === 'api-key' ? '该模型服务尚未配置 API Key' : '该服务尚未授权')
       }
       const { streamChat } = await load()
-      await streamChat({ route, auth, system, messages, signal: controller.signal, onDelta })
+      const outcome = await streamChat({
+        route,
+        auth,
+        system,
+        messages,
+        signal: controller.signal,
+        onDelta,
+        onTool,
+        cacheSystem,
+        enableTools,
+        toolScope,
+        enableWebSearch,
+        loadText
+      })
+      usage = outcome?.usage
+      webSources = outcome?.webSources
     }
-    emit('ai:done', { reqId, text, stopped: controller.signal.aborted })
+    emit('ai:done', { reqId, text, stopped: controller.signal.aborted, usage, webSources })
   } catch (err) {
     if (controller.signal.aborted) {
-      emit('ai:done', { reqId, text, stopped: true })
+      emit('ai:done', { reqId, text, stopped: true, usage, webSources })
     } else {
       emit('ai:error', { reqId, message: err?.message || '请求失败' })
     }

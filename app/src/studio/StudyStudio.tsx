@@ -6,6 +6,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { textCache, useStore } from '../store'
 import { activeRoute, authReady } from '../lib/providers'
+import { allocateBudget } from '../lib/contextEngine'
 import { uid } from '../lib/format'
 import { capturePlacement, captureTargetNoteId } from '../notes/capture'
 import type { NoteSourceCandidate } from '../notes/contracts'
@@ -154,6 +155,7 @@ export function StudyStudio ({
         notify(forceDemo ? '已加载 HCI 自测题库本地演示' : '已基于本地演示模式生成 HCI 自测题库')
         return
       }
+      const maxChars = allocateBudget(route?.model.contextWindow).studioMaxChars
       const prompt = buildQuizPrompt(sources, {
         counts: {
           choice: overrideTopic ? 1 : choiceCount,
@@ -161,7 +163,7 @@ export function StudyStudio ({
           scenario: overrideTopic ? 1 : scenarioCount
         },
         focusTopic: topic
-      })
+      }, maxChars)
       const raw = await runStudioAI('你是一位严谨的大学课程助教，严格输出合法 JSON。', prompt)
       const parsed = parseQuizResponse(raw, sources, uid)
       const now = Date.now()
@@ -198,7 +200,8 @@ export function StudyStudio ({
         notify(forceDemo ? '已加载 HCI 知识脉络导图本地演示' : '已基于本地演示模式生成 HCI 知识导图')
         return
       }
-      const prompt = buildMindMapPrompt(sources, focusTopic)
+      const maxChars = allocateBudget(route?.model.contextWindow).studioMaxChars
+      const prompt = buildMindMapPrompt(sources, focusTopic, maxChars)
       const raw = await runStudioAI('你是一位擅长梳理课程知识体系的大学助教，严格输出合法 JSON。', prompt)
       const parsed = parseMindMapResponse(raw, sources, uid)
       const now = Date.now()
