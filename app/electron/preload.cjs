@@ -18,10 +18,17 @@ contextBridge.exposeInMainWorld('cs', {
   saveNoteImage: (bytes, mime) => ipcRenderer.invoke('notes:saveImage', bytes, mime),
   readNoteImage: (assetId) => ipcRenderer.invoke('notes:readImage', assetId),
   pickNoteImage: () => ipcRenderer.invoke('notes:pickImage'),
-  setKey: (id, key) => ipcRenderer.invoke('secret:set', id, key),
-  clearKey: (id) => ipcRenderer.invoke('secret:clear', id),
+  setKey: (id, key, endpointId) => ipcRenderer.invoke('secret:set', id, key, endpointId),
+  clearKey: (id, endpointId) => ipcRenderer.invoke('secret:clear', id, endpointId),
   setOAuthClient: (id, secret) => ipcRenderer.invoke('oauth:client', id, secret),
   authState: () => ipcRenderer.invoke('auth:state'),
+  getModelCatalog: () => ipcRenderer.invoke('catalog:get'),
+  refreshModelCatalog: () => ipcRenderer.invoke('catalog:refresh'),
+  onModelCatalog: (callback) => {
+    const listener = (_event, catalog) => callback(catalog)
+    ipcRenderer.on('catalog:updated', listener)
+    return () => ipcRenderer.removeListener('catalog:updated', listener)
+  },
   testProvider: (payload) => ipcRenderer.invoke('ai:test', payload),
   listModels: (payload) => ipcRenderer.invoke('models:list', payload),
   oauthBegin: (payload) => ipcRenderer.invoke('oauth:begin', payload),
@@ -30,8 +37,6 @@ contextBridge.exposeInMainWorld('cs', {
   subscriptionImport: (id, source) => ipcRenderer.invoke('subscription:import', id, source),
   subscriptionSignout: (id) => ipcRenderer.invoke('subscription:signout', id),
   subscriptionRefresh: (id) => ipcRenderer.invoke('subscription:refresh', id),
-  copilotBegin: () => ipcRenderer.invoke('copilot:begin'),
-  copilotPoll: (id, deviceCode) => ipcRenderer.invoke('copilot:poll', id, deviceCode),
   startAI: (reqId, payload) => ipcRenderer.invoke('ai:start', reqId, payload),
   cancelAI: (reqId) => ipcRenderer.invoke('ai:cancel', reqId),
   onAI: (callback) => {

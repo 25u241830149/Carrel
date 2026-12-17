@@ -13,19 +13,33 @@ import { createGoogleGenerativeAI } from '@ai-sdk/google'
 const require = createRequire(import.meta.url)
 const { createStudyTools } = require('./studyTools.cjs')
 const { MAX_READ_PAGES_PER_TURN, supportsNativeSearchRoute, runWebSearch, readWebpage } = require('./webSearch.cjs')
+const { appFetch } = require('./http.cjs')
 
 /** The ChatGPT subscription backend, not the public OpenAI API. */
 const CHATGPT_CODEX = /chatgpt\.com\/backend-api\/codex/
 /** Codex CLI version the backend expects in `client_version` and the user agent. */
-const CODEX_VERSION = '0.164.0'
+const CODEX_VERSION = '0.178.0'
 /** OpenCode's plan gateway attributes requests to a project/session. */
 const OPENCODE = /opencode\.ai/
+
+/** Non-chat model id filter for `/models` discovery. */
+const NON_CHAT_MODEL = /(?:^|[-_/])(embed|embedding|rerank|whisper|tts|stt|dall-e|imagen|veo|wanx[\d.]*|wan\d[\d.]*|cogview|seedance|seedream|lyria|nano-banana|moderation|transcribe|realtime|audio|voice|sora|ocr|asr|mt|intent-detect|translation|live|image-01|h3-image|glm-image|gpt-image|grok-imagine|imageedit|image-gen|t2i|i2i|t2v|i2v|babbage|davinci|omni-moderation|healthcare)(?:$|[-_/.])/i
+
+function isChatModelId (id) {
+  return Boolean(id) && !NON_CHAT_MODEL.test(String(id))
+}
 
 function apiBase (baseUrl, protocol) {
   const base = (baseUrl || '').replace(/\/$/, '')
   if (protocol === 'google-generate-content') return /\/v\d/.test(base) ? base : `${base}/v1beta`
   if (protocol === 'anthropic-messages') return /\/v1$/.test(base) ? base : `${base}/v1`
   if (protocol === 'openai-responses') return CHATGPT_CODEX.test(base) || /\/v1$/.test(base) ? base : `${base}/v1`
+  if (protocol === 'openai-chat' && base) {
+    try {
+      const parsed = new URL(base)
+      if (!parsed.pathname || parsed.pathname === '/') return `${base}/v1`
+    } catch {}
+  }
   return base
 }
 
@@ -52,7 +66,7 @@ function authFetch (route, auth) {
     if (OPENCODE.test(route.baseUrl || '')) {
       for (const [key, value] of Object.entries(openCodeHeaders())) headers.set(key, value)
     }
-    return fetch(input, { ...init, headers })
+    return appFetch(input, { ...init, headers })
   }
 }
 
@@ -313,7 +327,7 @@ export async function streamChat ({
   const codex = CHATGPT_CODEX.test(route.baseUrl || '')
   const isAnthropic = route.protocol === 'anthropic-messages'
   const baseProviderOptions = codex
-    ? { openai: { store: false, ...(system ? { instructions: system } : {}) } }
+    ? { openai: { store: false, instructions: system || 'You are a helpful study assistant.' } }
     : undefined
   const reasoningOpts = reasoningProviderOptions(route, reasoningEffort)
   let providerOptions = baseProviderOptions
@@ -438,26 +452,35 @@ function modelsUrl (route, auth) {
 }
 
 async function fetchModels (route, auth) {
-  const response = await fetch(modelsUrl(route, auth), { headers: authHeaders(route, auth) })
+  const response = await appFetch(modelsUrl(route, auth), { headers: authHeaders(route, auth) })
   if (!response.ok) {
     const body = await response.text().catch(() => '')
     throw new Error(`${statusMessage(response.status)}${body ? `：${body.slice(0, 200)}` : ''}`)
   }
   const data = await response.json()
   if (route.protocol === 'google-generate-content') {
-    return (data.models || []).map((item) => ({
-      id: String(item.name || '').replace(/^models\//, ''),
-      name: item.displayName
-    })).filter((item) => item.id)
+    return (data.models || [])
+      .filter((item) => !Array.isArray(item.supportedGenerationMethods) ||
+        item.supportedGenerationMethods.includes('generateContent'))
+      .map((item) => ({
+        id: String(item.name || '').replace(/^models\//, ''),
+        name: item.displayName
+      }))
+      .filter((item) => isChatModelId(item.id))
   }
-  // The ChatGPT Codex backend lists `{ models: [{ slug, displayName }] }`.
+  // The ChatGPT Codex backend lists `{ models: [{ slug, display_name, visibility }] }`.
   if (Array.isArray(data.models)) {
     return data.models
-      .map((item) => ({ id: String(item.slug || item.id || ''), name: item.displayName || item.name }))
-      .filter((item) => item.id)
+      .filter((item) => !item.visibility || item.visibility === 'list')
+      .map((item) => ({
+        id: String(item.slug || item.id || ''),
+        name: item.display_name || item.displayName || item.name
+      }))
+      .filter((item) => isChatModelId(item.id))
   }
-  return (data.data || []).map((item) => ({ id: item.id, name: item.name || item.display_name }))
-    .filter((item) => item.id)
+  return (data.data || [])
+    .map((item) => ({ id: item.id, name: item.name || item.display_name }))
+    .filter((item) => isChatModelId(item.id))
 }
 
 function statusMessage (status) {

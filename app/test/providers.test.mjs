@@ -1,8 +1,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  DEFAULT_ACTIVE_MODEL, PRESETS, activeRoute, adoptSaved, authReady, connectionFromPreset,
-  describeModel, enabledModels, mergeDiscovered, modelOptions, modelRows, reconcileEnabled, routeOf
+  DEFAULT_ACTIVE_MODEL, PRESETS, activeEndpoint, activeRoute, adoptSaved, authReady,
+  connectionFromPreset, describeModel, enabledModels, hasEndpointKey, mergeDiscovered,
+  modelOptions, modelRows, normalizeModelId, reconcileEnabled, routeOf, setRemoteCatalog
 } from '../src/lib/providers.ts'
 
 const presetWithModels = PRESETS.find((preset) => preset.protocol !== 'demo' && preset.models.length)
@@ -17,26 +18,95 @@ test('legacy provider list migrates to connections and keeps the active choice',
     ],
     activeProviderId: 'deepseek'
   })
-  assert.ok(connections.length > 3, 'new presets are appended')
-  assert.deepEqual(connections[0].enabledModelIds, ['demo'])
-  assert.equal(connections[0].authMethod, 'none')
-  assert.deepEqual(connections[1].enabledModelIds, ['deepseek-chat'])
-  assert.equal(connections[1].authMethod, 'api-key')
-  assert.equal(connections[2].protocol, 'anthropic-messages')
+  assert.equal(connections.length, PRESETS.length)
+  const demo = connections.find((c) => c.id === 'demo')
+  const deepseek = connections.find((c) => c.id === 'deepseek')
+  const anthropic = connections.find((c) => c.id === 'anthropic')
+  assert.deepEqual(demo.enabledModelIds, ['demo'])
+  assert.equal(demo.authMethod, 'none')
+  assert.deepEqual(deepseek.enabledModelIds, ['deepseek-chat'])
+  assert.equal(deepseek.authMethod, 'api-key')
+  assert.equal(anthropic.protocol, 'anthropic-messages')
   assert.deepEqual(activeModel, { connectionId: 'deepseek', modelId: 'deepseek-chat' })
 })
 
-test('a saved active model that no longer resolves falls back to an enabled one', () => {
-  const connections = [
-    { id: 'deepseek', presetId: 'deepseek', name: 'DeepSeek', protocol: 'openai-chat', baseUrl: '', authMethod: 'api-key', enabledModelIds: ['deepseek-chat'] },
-    { id: 'openai', presetId: 'openai', name: 'OpenAI', protocol: 'openai-chat', baseUrl: '', authMethod: 'api-key', enabledModelIds: [] }
+test('adoptSaved prunes removed providers, drops custom/gemini oauth, and preserves canonical order', () => {
+  const { connections, activeModel } = adoptSaved({
+    connections: [
+      { id: 'claude-code', presetId: 'claude-code', name: 'Claude 订阅', protocol: 'anthropic-messages', baseUrl: '', authMethod: 'external-cli', enabledModelIds: ['claude-sonnet-5'] },
+      { id: 'copilot', presetId: 'copilot', name: 'Copilot', protocol: 'openai-chat', baseUrl: '', authMethod: 'api-key', enabledModelIds: ['gpt-5'] },
+      { id: 'custom-1234', presetId: 'custom', name: '自定义', protocol: 'openai-chat', baseUrl: 'https://x.test/v1', authMethod: 'api-key', enabledModelIds: ['m1'] },
+      { id: 'gemini', presetId: 'gemini', name: 'Gemini', protocol: 'google-generate-content', baseUrl: '', authMethod: 'oauth', enabledModelIds: [] }
+    ],
+    activeModel: { connectionId: 'claude-code', modelId: 'claude-sonnet-5' }
+  })
+  assert.deepEqual(connections.map((c) => c.id), PRESETS.map((p) => p.id))
+  const gemini = connections.find((c) => c.id === 'gemini')
+  assert.equal(gemini.authMethod, 'api-key')
+  assert.ok(gemini.enabledModelIds.length > 0, 'empty saved picks backfill latest models')
+  assert.deepEqual(activeModel, DEFAULT_ACTIVE_MODEL)
+})
+
+test('exact 14 curated presets ship in required section order with non-empty chat models', () => {
+  const expectedOrder = [
+    ['deepseek', '国内直连'],
+    ['zhipu', '国内直连'],
+    ['moonshot', '国内直连'],
+    ['dashscope', '国内直连'],
+    ['doubao', '国内直连'],
+    ['minimax', '国内直连'],
+    ['openai', '海外直连'],
+    ['anthropic', '海外直连'],
+    ['gemini', '海外直连'],
+    ['grok', '海外直连'],
+    ['openai-codex', '订阅通道'],
+    ['opencode', '聚合/套餐'],
+    ['commandcode', '聚合/套餐'],
+    ['demo', '本地']
   ]
-  const { activeModel } = adoptSaved({ connections, activeModel: { connectionId: 'openai', modelId: 'gpt-4o' } })
-  assert.deepEqual(activeModel, { connectionId: 'deepseek', modelId: 'deepseek-chat' })
-  assert.deepEqual(enabledModels(connections[1]), [])
+  assert.deepEqual(PRESETS.map((p) => [p.id, p.group]), expectedOrder)
+  for (const preset of PRESETS) {
+    assert.ok(preset.models.length > 0, `${preset.id} ships models`)
+    const ids = preset.models.map((m) => m.id)
+    assert.equal(new Set(ids).size, ids.length, `${preset.id} model ids are unique`)
+    for (const model of preset.models) {
+      assert.doesNotMatch(model.id, /embed|image-01|wanx|seedream|cogview|grok-imagine/i, `${preset.id}/${model.id} is chat-capable`)
+    }
+  }
+  const gemini = PRESETS.find((p) => p.id === 'gemini')
+  assert.deepEqual(gemini.auth, ['api-key'])
+  const codex = PRESETS.find((p) => p.id === 'openai-codex')
+  assert.deepEqual(codex.auth, ['oauth', 'external-cli'])
+  assert.deepEqual(codex.sources, ['codex'])
+  assert.equal(codex.oauth?.clientId, 'app_EMoamEEZ73f0CkXaXp7hrann')
+  assert.equal(codex.oauth?.redirectPort, 1455)
+  assert.equal(codex.oauth?.redirectPath, '/auth/callback')
+  assert.equal(codex.modelList, 'api')
 })
 
-test('catalog models keep their metadata, hand-typed ids do not', () => {
+test('domestic direct providers expose Coding Plan endpoints with per-endpoint key readiness', () => {
+  for (const id of ['zhipu', 'moonshot', 'dashscope', 'doubao', 'minimax']) {
+    const preset = PRESETS.find((p) => p.id === id)
+    assert.ok(preset.endpoints && preset.endpoints.length === 2, `${id} has standard + coding endpoints`)
+  }
+  const dashscope = PRESETS.find((p) => p.id === 'dashscope')
+  const conn = {
+    ...connectionFromPreset(dashscope),
+    endpointId: 'standard',
+    endpointKeys: { standard: true, coding: false }
+  }
+  assert.equal(activeEndpoint(conn)?.id, 'standard')
+  assert.equal(hasEndpointKey(conn), true)
+  assert.equal(authReady(conn), true)
+
+  const switched = { ...conn, endpointId: 'coding', baseUrl: dashscope.endpoints[1].baseUrl }
+  assert.equal(activeEndpoint(switched)?.id, 'coding')
+  assert.equal(hasEndpointKey(switched), false)
+  assert.equal(authReady(switched), false)
+  assert.equal(routeOf(switched, describeModel(switched, switched.enabledModelIds[0])).endpointId, 'coding')
+})
+
+test('catalog models keep their metadata, unknown hand-typed ids fall back cleanly', () => {
   const connection = {
     id: presetWithModels.id,
     presetId: presetWithModels.id,
@@ -44,25 +114,75 @@ test('catalog models keep their metadata, hand-typed ids do not', () => {
     protocol: presetWithModels.protocol,
     baseUrl: presetWithModels.baseUrl,
     authMethod: 'api-key',
-    enabledModelIds: [knownModelId, 'my-gateway-model']
+    enabledModelIds: [knownModelId, 'my-completely-unknown-model']
   }
   const known = describeModel(connection, knownModelId)
   assert.equal(known.provenance, 'preset')
   assert.equal(known.displayName, presetWithModels.models[0].name)
 
-  const unknown = describeModel(connection, 'my-gateway-model')
+  const unknown = describeModel(connection, 'my-completely-unknown-model')
   assert.equal(unknown.provenance, 'user')
   assert.deepEqual(unknown.input, ['text'])
 
-  assert.deepEqual(modelOptions([connection]).map((option) => option.model.modelId), [knownModelId, 'my-gateway-model'])
+  assert.deepEqual(modelOptions([connection]).map((option) => option.model.modelId), [knownModelId, 'my-completely-unknown-model'])
   assert.deepEqual(routeOf(connection, unknown), {
     connectionId: connection.id,
-    modelId: 'my-gateway-model',
+    endpointId: undefined,
+    modelId: 'my-completely-unknown-model',
     protocol: presetWithModels.protocol,
     baseUrl: presetWithModels.baseUrl,
     authMethod: 'api-key',
     projectId: undefined
   })
+})
+
+test('remote models.dev catalog enriches discovered and hand-typed ids via normalized matching and hot-updates lists', () => {
+  setRemoteCatalog({
+    version: 1,
+    source: 'models.dev',
+    fetchedAt: Date.now(),
+    providers: {
+      'alibaba-coding-plan-cn': [
+        { id: 'qwen4-coder-max', name: 'Qwen4 Coder Max', contextWindow: 512000, input: ['text', 'image'], capabilities: ['tools', 'reasoning'] }
+      ],
+      openai: [
+        { id: 'gpt-6.5-nova', name: 'GPT-6.5 Nova', contextWindow: 1000000, input: ['text', 'image'], capabilities: ['tools', 'reasoning'] }
+      ]
+    },
+    byNormId: {
+      'gpt-6-5-nova': { name: 'GPT-6.5 Nova', contextWindow: 1000000, input: ['text', 'image'], capabilities: ['tools', 'reasoning'] }
+    }
+  })
+
+  try {
+    assert.equal(normalizeModelId('openai/gpt-6.5-nova-20261215'), 'gpt-6-5-nova')
+
+    // Hand-typed model with vendor prefix + date suffix resolves remote metadata.
+    const openaiConn = connectionFromPreset(PRESETS.find((p) => p.id === 'openai'))
+    const enriched = describeModel(openaiConn, 'openai/gpt-6.5-nova-20261215')
+    assert.equal(enriched.contextWindow, 1000000)
+    assert.deepEqual(enriched.input, ['text', 'image'])
+    assert.ok(enriched.capabilities.includes('reasoning'))
+    assert.ok(enriched.capabilities.includes('tools'))
+
+    // Redundant OpenRouter-style "Vendor: Model" prefixes are stripped from display names.
+    const [cleaned] = mergeDiscovered(openaiConn, [{ id: 'custom-ds', name: 'DeepSeek: DeepSeek V4.1 Flash' }])
+    assert.equal(cleaned.displayName, 'DeepSeek V4.1 Flash')
+
+    // Registry provider (openai-codex) hot-receives newly published GPT models from remote cache.
+    const codexConn = connectionFromPreset(PRESETS.find((p) => p.id === 'openai-codex'))
+    assert.ok(modelRows(codexConn).some((m) => m.modelId === 'gpt-6.5-nova'))
+
+    // Coding Plan endpoint uses its dedicated models.dev Coding Plan lineup when cached.
+    const dashCoding = {
+      ...connectionFromPreset(PRESETS.find((p) => p.id === 'dashscope')),
+      endpointId: 'coding',
+      enabledModelIds: []
+    }
+    assert.deepEqual(modelRows(dashCoding).map((m) => m.modelId), ['qwen4-coder-max'])
+  } finally {
+    setRemoteCatalog(null)
+  }
 })
 
 test('discovered models merge under catalog metadata', () => {
@@ -86,12 +206,12 @@ test('discovered models merge under catalog metadata', () => {
 })
 
 test('auth readiness follows the selected credential method', () => {
-  const base = { id: 'x', presetId: 'custom', name: 'X', protocol: 'openai-chat', baseUrl: '', enabledModelIds: [] }
+  const base = { id: 'x', presetId: 'deepseek', name: 'X', protocol: 'openai-chat', baseUrl: '', enabledModelIds: [] }
   assert.equal(authReady({ ...base, authMethod: 'api-key', hasKey: true }), true)
   assert.equal(authReady({ ...base, authMethod: 'api-key', hasKey: false }), false)
   assert.equal(authReady({ ...base, authMethod: 'oauth', hasOAuth: true }), true)
   assert.equal(authReady({ ...base, authMethod: 'external-cli', hasSubscription: true }), true)
-  assert.equal(authReady({ ...base, authMethod: 'copilot', hasSubscription: false }), false)
+  assert.equal(authReady({ ...base, authMethod: 'none' }), true)
 })
 
 test('activeRoute prefers the requested model, then the default', () => {
@@ -115,38 +235,6 @@ test('a fresh install starts on the demo preset', () => {
   assert.deepEqual(activeModel, DEFAULT_ACTIVE_MODEL)
 })
 
-test('every preset is addressable and carries models and a section', () => {
-  const ids = PRESETS.map((preset) => preset.id)
-  assert.equal(new Set(ids).size, ids.length, 'preset ids are unique')
-  for (const preset of PRESETS) {
-    assert.ok(preset.group, `${preset.id} has a sidebar section`)
-    const modelIds = preset.models.map((model) => model.id)
-    assert.equal(new Set(modelIds).size, modelIds.length, `${preset.id} model ids are unique`)
-    // Providers that list models over the network may start empty; the rest ship a catalog.
-    if (preset.modelList !== 'api') assert.ok(preset.models.length > 0, `${preset.id} ships models`)
-  }
-})
-
-test('the Grok subscription reuses the Grok Build CLI credential file', () => {
-  const preset = PRESETS.find((item) => item.id === 'grok-cli')
-  assert.deepEqual(preset.auth, ['external-cli'])
-  assert.deepEqual(preset.sources, ['grok'])
-  assert.equal(preset.protocol, 'openai-responses')
-  assert.match(preset.baseUrl, /grok\.com/)
-})
-
-test('vendors the Cherry registry lacks come from the GCMP catalog', () => {
-  for (const id of ['antling', 'tencent-token', 'tencent-tokenhub', 'xfyun-coding', 'clinepass', 'commandcode', 'hyper']) {
-    const preset = PRESETS.find((item) => item.id === id)
-    assert.ok(preset, `${id} is offered`)
-    assert.ok(preset.models.length > 0, `${id} ships models`)
-  }
-  const tencentPlan = PRESETS.find((item) => item.id === 'tencent-token')
-  assert.equal(tencentPlan.baseUrl, 'https://api.lkeap.cloud.tencent.com/plan/anthropic')
-  assert.equal(tencentPlan.protocol, 'anthropic-messages')
-  assert.ok(tencentPlan.models.some((model) => model.apiModelId), 'wire ids are kept')
-})
-
 test('a model that needs another protocol routes to it', () => {
   const preset = PRESETS.find((item) => item.models.some((model) => model.protocol))
   assert.ok(preset, 'a catalog model declares its own protocol')
@@ -155,19 +243,6 @@ test('a model that needs another protocol routes to it', () => {
   const route = routeOf(connection, describeModel(connection, model.id))
   assert.equal(route.protocol, model.protocol)
   assert.equal(route.modelId, model.apiModelId ?? model.id)
-})
-
-test('a pulled model id maps back to catalog metadata through its wire id', () => {
-  const preset = PRESETS.find((item) => item.models.some((model) => model.apiModelId && model.apiModelId !== model.id))
-  assert.ok(preset, 'a catalog model is served under a different id')
-  const model = preset.models.find((item) => item.apiModelId && item.apiModelId !== item.id)
-  const connection = connectionFromPreset(preset)
-  const [merged] = mergeDiscovered(connection, [{ id: model.apiModelId }])
-  assert.equal(merged.modelId, model.apiModelId)
-  assert.equal(merged.apiModelId, model.apiModelId)
-  assert.equal(merged.protocol, model.protocol)
-  assert.equal(merged.contextWindow, model.contextWindow)
-  assert.equal(merged.provenance, 'preset')
 })
 
 test('a pulled list replaces the bundled snapshot in the model picker', () => {
@@ -181,7 +256,7 @@ test('a pulled list replaces the bundled snapshot in the model picker', () => {
   assert.deepEqual(modelRows(refreshed).map((row) => row.modelId), ['deepseek-v4.1-flash', 'kimi-k3'])
 })
 
-test('refreshing drops picks the provider no longer serves', () => {
+test('refreshing drops picks the provider no longer serves and matches normalized ids', () => {
   const connection = {
     id: 'opencode',
     presetId: 'opencode',

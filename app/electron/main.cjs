@@ -8,6 +8,7 @@ const store = require('./store.cjs')
 const ai = require('./ai.cjs')
 const oauth = require('./oauth.cjs')
 const subscriptions = require('./subscriptions.cjs')
+const modelCatalog = require('./modelCatalog.cjs')
 const office = require('./office.cjs')
 
 const DIST = path.join(__dirname, '..', 'dist')
@@ -89,17 +90,17 @@ function createWindow () {
 }
 
 function registerIpc () {
+  const secretKey = (connectionId, endpointId) =>
+    !endpointId || endpointId === 'standard' ? connectionId : `${connectionId}::${endpointId}`
+
   const authFor = async (route) => {
     if (route.authMethod === 'oauth') {
-      const credential = await oauth.getAccessToken(route.connectionId)
-      const headers = { authorization: `Bearer ${credential}` }
-      if (route.projectId) headers['x-goog-user-project'] = route.projectId
-      return { credential, headers }
+      return oauth.getAuth(route)
     }
-    if (route.authMethod === 'external-cli' || route.authMethod === 'copilot') {
+    if (route.authMethod === 'external-cli') {
       return subscriptions.getAuth(route)
     }
-    return { credential: await store.getSecret(route.connectionId) }
+    return { credential: await store.getSecret(secretKey(route.connectionId, route.endpointId)) }
   }
 
   const authSnapshot = async () => {
@@ -111,10 +112,15 @@ function registerIpc () {
         oauth.hasClientSecret(item.id),
         subscriptions.status(item.id)
       ])
+      const hasStandard = store.hasSecret(secretKey(item.id, 'standard'))
+      const hasCoding = store.hasSecret(secretKey(item.id, 'coding'))
+      const activeEndpoint = item.endpointId || 'standard'
       auth[item.id] = {
-        hasKey: store.hasSecret(item.id),
+        hasKey: activeEndpoint === 'standard' ? hasStandard : store.hasSecret(secretKey(item.id, activeEndpoint)),
+        endpointKeys: { standard: hasStandard, coding: hasCoding },
         hasOAuth: token.connected,
         hasOAuthClient: hasClient,
+        oauthAccount: token.account,
         oauthExpiresAt: token.expiresAt,
         hasSubscription: subscription.connected,
         subscriptionAccount: subscription.account,
@@ -210,13 +216,29 @@ function registerIpc () {
     return store.saveNoteImage(bytes, mime)
   })
 
-  ipcMain.handle('secret:set', (_event, id, key) => store.setSecret(id, key))
-  ipcMain.handle('secret:clear', (_event, id) => store.clearSecret(id))
+  ipcMain.handle('secret:set', (_event, id, key, endpointId) => store.setSecret(secretKey(id, endpointId), key))
+  ipcMain.handle('secret:clear', (_event, id, endpointId) => store.clearSecret(secretKey(id, endpointId)))
   ipcMain.handle('oauth:client', (_event, id, secret) => oauth.setClientSecret(id, secret))
+
+  ipcMain.handle('catalog:get', () => {
+    return modelCatalog.ensureFresh((catalog) => {
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.send('catalog:updated', catalog)
+      }
+    })
+  })
+  ipcMain.handle('catalog:refresh', async () => {
+    const result = await modelCatalog.refresh()
+    if (result.ok && result.catalog && mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('catalog:updated', result.catalog)
+    }
+    return result
+  })
 
   ipcMain.handle('models:list', async (_event, payload) => {
     const route = {
       connectionId: payload.connectionId,
+      endpointId: payload.endpointId,
       protocol: payload.protocol,
       baseUrl: payload.baseUrl,
       authMethod: payload.authMethod,
@@ -270,20 +292,6 @@ function registerIpc () {
       return await subscriptions.refreshAuth(id)
     } catch (err) {
       return { ok: false, message: err?.message || '刷新凭证失败' }
-    }
-  })
-  ipcMain.handle('copilot:begin', async () => {
-    try {
-      return { ok: true, ...(await subscriptions.copilotBegin()) }
-    } catch (err) {
-      return { ok: false, message: err?.message || '无法开始 GitHub 登录' }
-    }
-  })
-  ipcMain.handle('copilot:poll', async (_event, connectionId, deviceCode) => {
-    try {
-      return await subscriptions.copilotPoll(connectionId, deviceCode)
-    } catch (err) {
-      return { status: 'error', message: err?.message || 'Copilot 授权失败' }
     }
   })
 

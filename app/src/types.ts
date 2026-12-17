@@ -228,15 +228,51 @@ export interface ChatMessage {
 
 export type Protocol = 'openai-chat' | 'openai-responses' | 'anthropic-messages' | 'google-generate-content' | 'demo'
 
-export type AuthMethod = 'api-key' | 'oauth' | 'external-cli' | 'copilot' | 'none'
+export type AuthMethod = 'api-key' | 'oauth' | 'external-cli' | 'none'
 
 /** Local clients whose credential store we can import from. */
-export type CredentialSource = 'claude-code' | 'codex' | 'grok'
+export type CredentialSource = 'codex'
 
 export type InputModality = 'text' | 'image'
 
 /** Capabilities the chat pipeline can actually act on today. */
 export type ModelCapability = 'tools' | 'reasoning' | 'web-search'
+
+export interface EndpointPreset {
+  id: string
+  label: string
+  baseUrl: string
+  protocol?: Protocol
+  /** Matching provider key inside the remote models.dev catalog. */
+  modelsDevId?: string
+  /** Optional guidance shown under the API Key field for this endpoint. */
+  keyHint?: string
+}
+
+export interface RemoteCatalogModel {
+  id: string
+  name: string
+  contextWindow?: number
+  input: InputModality[]
+  capabilities: ModelCapability[]
+  releaseDate?: string
+}
+
+export interface RemoteCatalogMeta {
+  name: string
+  contextWindow?: number
+  input: InputModality[]
+  capabilities: ModelCapability[]
+  releaseDate?: string
+}
+
+export interface RemoteCatalogSnapshot {
+  version: number
+  source: string
+  fetchedAt: number
+  providers: Record<string, RemoteCatalogModel[]>
+  byNormId: Record<string, RemoteCatalogMeta>
+}
 
 export interface ModelPreset {
   id: string
@@ -258,6 +294,10 @@ export interface OAuthPreset {
   scopes: string[]
   /** Shipped public client id; empty means the user supplies their own. */
   clientId?: string
+  /** Fixed local loopback port required by the OAuth provider (e.g. 1455 for OpenAI Codex). */
+  redirectPort?: number
+  /** Callback pathname on the local loopback server (default: '/callback'). */
+  redirectPath?: string
   /** Some providers still require the app secret at the token endpoint. */
   clientSecretRequired?: boolean
   extraAuthParams?: Record<string, string>
@@ -268,26 +308,30 @@ export interface ProviderPreset {
   name: string
   protocol: Protocol
   baseUrl: string
-  /** Sidebar section: 订阅通道 / 国内直连 / 海外直连 / 套餐接入点. */
+  /** Sidebar section: 国内直连 / 海外直连 / 订阅通道 / 聚合/套餐 / 本地. */
   group?: string
   auth: AuthMethod[]
   oauth?: OAuthPreset
   /** CLI credential stores this connection may import from. */
   sources?: CredentialSource[]
-  /** GitHub Copilot device-flow login. */
-  copilot?: boolean
+  /** Optional alternate endpoints (e.g. standard API vs Coding Plan) inside the same card. */
+  endpoints?: EndpointPreset[]
+  /** Matching provider key inside the remote models.dev catalog. */
+  modelsDevId?: string
   /** Where the model list comes from; registry-only providers skip the network. */
   modelList?: 'api' | 'registry'
   models: ModelPreset[]
 }
 
-/** One configured provider instance. The same preset can back several of them. */
+/** One configured provider instance. */
 export interface ProviderConnection {
   id: string
   presetId: string
   name: string
   protocol: Protocol
   baseUrl: string
+  /** Active endpoint id when the preset offers route switching (default: 'standard'). */
+  endpointId?: string
   authMethod: AuthMethod
   oauthClientId?: string
   /** Google Cloud project used for OAuth quota (`x-goog-user-project`). */
@@ -296,8 +340,11 @@ export interface ProviderConnection {
   defaultModelId?: string
   /** Credential state reported by the main process, never the secret itself. */
   hasKey?: boolean
+  /** Per-endpoint key presence reported by the main process (non-persisted). */
+  endpointKeys?: Record<string, boolean>
   hasOAuth?: boolean
   hasOAuthClient?: boolean
+  oauthAccount?: string
   oauthExpiresAt?: number
   hasSubscription?: boolean
   subscriptionAccount?: string
@@ -328,6 +375,7 @@ export interface ActiveModel {
 /** What the main process needs to run one request. */
 export interface ModelRoute {
   connectionId: string
+  endpointId?: string
   modelId: string
   protocol: Protocol
   baseUrl: string
@@ -393,6 +441,7 @@ export interface TestPayload {
 
 export interface ListModelsPayload {
   connectionId: string
+  endpointId?: string
   protocol: Protocol
   baseUrl: string
   authMethod: AuthMethod
@@ -414,8 +463,10 @@ export interface OAuthBeginPayload {
 
 export interface ProviderAuthState {
   hasKey: boolean
+  endpointKeys?: Record<string, boolean>
   hasOAuth: boolean
   hasOAuthClient: boolean
+  oauthAccount?: string
   oauthExpiresAt?: number
   hasSubscription: boolean
   subscriptionAccount?: string
@@ -426,16 +477,6 @@ export interface SourceDetection {
   found: boolean
   account?: string
   expiresAt?: number
-}
-
-export interface DeviceCode {
-  ok: boolean
-  message?: string
-  deviceCode?: string
-  userCode?: string
-  verificationUri?: string
-  interval?: number
-  expiresIn?: number
 }
 
 // ─── note rewrite ──────────────────────────────────────────────────────────
@@ -557,10 +598,13 @@ export interface Bridge {
   saveNoteImage(bytes: Uint8Array, mime: string): Promise<{ assetId: string; url: string }>
   readNoteImage(assetId: string): Promise<{ bytes: Uint8Array; mime: string } | null>
   pickNoteImage(): Promise<{ assetId: string; url: string } | null>
-  setKey(id: string, key: string): Promise<void>
-  clearKey(id: string): Promise<void>
+  setKey(id: string, key: string, endpointId?: string): Promise<void>
+  clearKey(id: string, endpointId?: string): Promise<void>
   setOAuthClient(id: string, secret: string): Promise<void>
   authState(): Promise<Record<string, ProviderAuthState>>
+  getModelCatalog(): Promise<RemoteCatalogSnapshot | null>
+  refreshModelCatalog(): Promise<{ ok: boolean; catalog: RemoteCatalogSnapshot | null; message?: string }>
+  onModelCatalog(cb: (catalog: RemoteCatalogSnapshot) => void): () => void
   testProvider(payload: TestPayload): Promise<{ ok: boolean; message: string }>
   listModels(payload: ListModelsPayload): Promise<{ ok: boolean; models: RemoteModel[]; message: string }>
   oauthBegin(payload: OAuthBeginPayload): Promise<{ ok: boolean; message: string }>
@@ -569,8 +613,6 @@ export interface Bridge {
   subscriptionImport(id: string, source: CredentialSource): Promise<{ ok: boolean; message: string }>
   subscriptionSignout(id: string): Promise<void>
   subscriptionRefresh(id: string): Promise<{ ok: boolean; message: string }>
-  copilotBegin(): Promise<DeviceCode>
-  copilotPoll(id: string, deviceCode: string): Promise<{ status: 'pending' | 'ok' | 'error'; message?: string; account?: string }>
   startAI(reqId: string, payload: AIPayload): Promise<boolean>
   cancelAI(reqId: string): Promise<void>
   onAI(cb: (event: AIEvent) => void): () => void

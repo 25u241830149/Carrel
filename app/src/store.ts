@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import type {
-  ActiveModel, AIEvent, AIMessage, ChatMessage, Course, CredentialSource, DeviceCode, FileKind, FileRec,
+  ActiveModel, AIEvent, AIMessage, ChatMessage, Course, CredentialSource, FileKind, FileRec,
   Note, NoteRef, OfficeConverterStatus, PersistedState, ProviderAuthState, ProviderConnection, ReasoningEffort, Rect, RewriteState, Session,
   SourceDetection, ToolScope, WorkspaceState
 } from './types'
@@ -19,10 +19,11 @@ import { clampReadingState, createReadingState, patchReadingState } from './read
 import type { ReadingStatePatch } from './reader/readingState'
 // <<< integration:course-reading-annotation
 import {
-  CUSTOM_PRESET, CUSTOM_PRESET_ID, DEFAULT_ACTIVE_MODEL, DEFAULT_CONNECTIONS,
-  activeRoute, adoptSaved, authReady, connectionFromPreset, mergeDiscovered, presetOf,
-  reconcileEnabled, routeOf, supportsImage, supportsReasoning, supportsTools
+  DEFAULT_ACTIVE_MODEL, DEFAULT_CONNECTIONS,
+  activeRoute, adoptSaved, authReady, hasEndpointKey, mergeDiscovered, presetOf,
+  reconcileEnabled, routeOf, setRemoteCatalog, supportsImage, supportsReasoning, supportsTools
 } from './lib/providers'
+import { endpointOf, hotPresetModels } from './lib/catalog'
 import { extractPageTexts, dropPdf, loadPdf, renderPageImage, type PageImage } from './lib/pdf'
 import { isOfficeDocument, isPdfMode } from './lib/office'
 import { parseAnswerMulti, stripCiteLines } from './lib/verify'
@@ -194,10 +195,12 @@ interface Store extends PersistedState {
   deleteMindMap: (mapId: string) => void
   // <<< integration:note-capture-editing
 
+  catalogVersion: number
+  remoteCatalogFetchedAt: number | null
+  refreshingModels: boolean
   setActiveModel: (connectionId: string, modelId: string) => void
   updateConnection: (id: string, patch: Partial<ProviderConnection>) => void
-  addConnection: () => string
-  removeConnection: (id: string) => void
+  setConnectionEndpoint: (id: string, endpointId: string) => void
   toggleModel: (connectionId: string, modelId: string, enabled: boolean) => void
   addModel: (connectionId: string, modelId: string) => void
   setDefaultModel: (connectionId: string, modelId: string) => void
@@ -211,9 +214,10 @@ interface Store extends PersistedState {
   detectSources: (sources: CredentialSource[]) => Promise<Record<string, SourceDetection>>
   importSource: (id: string, source: CredentialSource) => Promise<{ ok: boolean; message: string }>
   refreshSubscription: (id: string) => Promise<void>
-  copilotBegin: () => Promise<DeviceCode>
-  copilotPoll: (id: string, deviceCode: string) => Promise<{ status: 'pending' | 'ok' | 'error'; message?: string }>
+  refreshRemoteCatalog: (quiet?: boolean) => Promise<void>
   refreshModels: (id: string, quiet?: boolean) => Promise<void>
+  refreshStaleModels: (targetId?: string) => Promise<void>
+  refreshAllReadyModels: () => Promise<void>
   setAttachPageImage: (value: boolean) => void
 
   startRewrite: (input: { noteId: string; start: number; end: number; text: string; instruction: string }) => Promise<void>
@@ -289,7 +293,7 @@ function snapshot (state: Store): PersistedState {
     links: state.links,
     quizzes: state.quizzes,
     mindMaps: state.mindMaps,
-    connections: state.connections.map(({ hasKey: _hasKey, ...rest }) => rest),
+    connections: state.connections.map(({ hasKey: _hasKey, endpointKeys: _endpointKeys, ...rest }) => rest),
     activeModel: state.activeModel,
     workspace: state.workspace
   }
@@ -306,12 +310,23 @@ function documentResourceId (state: { resources: Store['resources'] }, fileId: s
 }
 // <<< integration:course-reading-annotation
 
+const MODEL_REFRESH_TTL_MS = 24 * 60 * 60 * 1000
+const inflightModelRefresh = new Set<string>()
+let unsubModelCatalog: (() => void) | null = null
+
 function withAuth (connection: ProviderConnection, auth?: ProviderAuthState): ProviderConnection {
+  const endpointKeys = auth?.endpointKeys
+  const activeEp = connection.endpointId || 'standard'
+  const hasKey = endpointKeys && activeEp in endpointKeys
+    ? Boolean(endpointKeys[activeEp])
+    : Boolean(auth?.hasKey)
   return {
     ...connection,
-    hasKey: Boolean(auth?.hasKey),
+    hasKey,
+    endpointKeys,
     hasOAuth: Boolean(auth?.hasOAuth),
     hasOAuthClient: Boolean(auth?.hasOAuthClient),
+    oauthAccount: auth?.oauthAccount,
     oauthExpiresAt: auth?.oauthExpiresAt,
     hasSubscription: Boolean(auth?.hasSubscription),
     subscriptionAccount: auth?.subscriptionAccount,
@@ -528,6 +543,9 @@ export const useStore = create<Store>((set, get) => {
     composerFocus: 0,
     settingsOpen: false,
     settingsConnection: null,
+    catalogVersion: 0,
+    remoteCatalogFetchedAt: null,
+    refreshingModels: false,
     rewrite: null,
     compactingSessionId: null,
     // >>> integration:unified-content-index
@@ -686,13 +704,23 @@ export const useStore = create<Store>((set, get) => {
         }
       })
       // <<< integration:note-capture-editing
-      // Configurations saved before their provider list was ever pulled still point at
-      // catalog ids; one pull replaces them with what the provider actually serves.
-      const active = activeRoute(get().connections, get().activeModel)
-      if (active && presetOf(active.connection)?.modelList === 'api' &&
-        active.connection.hasKey && !active.connection.models?.length) {
-        void get().refreshModels(active.connection.id, true)
+      // Load cached remote models.dev metadata and subscribe to background 24h updates.
+      try {
+        const cachedCatalog = await window.cs.getModelCatalog?.()
+        if (cachedCatalog) {
+          setRemoteCatalog(cachedCatalog)
+          set((s) => ({ catalogVersion: s.catalogVersion + 1, remoteCatalogFetchedAt: cachedCatalog.fetchedAt }))
+        }
+        unsubModelCatalog?.()
+        unsubModelCatalog = window.cs.onModelCatalog?.((catalog) => {
+          setRemoteCatalog(catalog)
+          set((s) => ({ catalogVersion: s.catalogVersion + 1, remoteCatalogFetchedAt: catalog.fetchedAt }))
+        }) ?? null
+      } catch {
+        // Offline or stub preload: bundled registry handles metadata seamlessly.
       }
+      // Silently refresh ready providers whose model list is missing or older than 24h.
+      void get().refreshStaleModels()
     },
 
     setView: (view) => set({ view }),
@@ -1669,25 +1697,38 @@ export const useStore = create<Store>((set, get) => {
       persist()
     },
 
-    addConnection: () => {
-      const id = `custom-${uid().slice(0, 8)}`
-      const connection: ProviderConnection = { ...connectionFromPreset(CUSTOM_PRESET), id, name: '自定义服务' }
-      set((s) => ({ connections: [...s.connections, connection], settingsOpen: true, settingsConnection: id }))
-      persist()
-      return id
-    },
-
-    removeConnection: (id) => {
+    setConnectionEndpoint: (id, endpointId) => {
       const connection = get().connections.find((c) => c.id === id)
-      if (!connection || connection.presetId !== CUSTOM_PRESET_ID) return
-      void window.cs.clearKey(id)
-      set((s) => ({
-        connections: s.connections.filter((c) => c.id !== id),
-        activeModel: s.activeModel.connectionId === id ? DEFAULT_ACTIVE_MODEL : s.activeModel,
-        settingsConnection: null
-      }))
+      const preset = connection ? presetOf(connection) : undefined
+      const endpoint = endpointOf(preset, endpointId)
+      if (!connection || !preset || !endpoint) return
+      const nextModels = hotPresetModels(preset, endpoint.id)
+      const nextIds = nextModels.slice(0, 6).map((m) => m.id)
+      const nextDefault = nextIds[0]
+      const nextHasKey = Boolean(connection.endpointKeys?.[endpoint.id])
+      set((s) => {
+        const connections = s.connections.map((c) => (c.id === id
+          ? {
+              ...c,
+              endpointId: endpoint.id,
+              baseUrl: endpoint.baseUrl,
+              protocol: endpoint.protocol ?? preset.protocol,
+              hasKey: nextHasKey,
+              models: undefined,
+              modelsFetchedAt: undefined,
+              enabledModelIds: nextIds.length ? nextIds : c.enabledModelIds,
+              defaultModelId: nextDefault ?? c.defaultModelId
+            }
+          : c))
+        const activeModel = s.activeModel.connectionId === id && nextDefault
+          ? { connectionId: id, modelId: nextDefault }
+          : s.activeModel
+        return { connections, activeModel }
+      })
       persist()
-      get().notify(`已移除 ${connection.name}`)
+      if (nextHasKey && preset.modelList === 'api') {
+        void get().refreshModels(id, true)
+      }
     },
 
     toggleModel: (connectionId, modelId, enabled) => {
@@ -1730,15 +1771,29 @@ export const useStore = create<Store>((set, get) => {
     },
 
     saveKey: async (id, key) => {
-      await window.cs.setKey(id, key)
-      set((s) => ({ connections: s.connections.map((c) => (c.id === id ? { ...c, hasKey: true } : c)) }))
+      const current = get().connections.find((c) => c.id === id)
+      const endpointId = current?.endpointId
+      const epKey = endpointId || 'standard'
+      await window.cs.setKey(id, key, endpointId)
+      set((s) => ({
+        connections: s.connections.map((c) => (c.id === id
+          ? { ...c, hasKey: true, endpointKeys: { ...(c.endpointKeys ?? {}), [epKey]: true } }
+          : c))
+      }))
       const connection = get().connections.find((c) => c.id === id)
       if (connection && presetOf(connection)?.modelList === 'api') await get().refreshModels(id, true)
     },
 
     clearKey: async (id) => {
-      await window.cs.clearKey(id)
-      set((s) => ({ connections: s.connections.map((c) => (c.id === id ? { ...c, hasKey: false } : c)) }))
+      const current = get().connections.find((c) => c.id === id)
+      const endpointId = current?.endpointId
+      const epKey = endpointId || 'standard'
+      await window.cs.clearKey(id, endpointId)
+      set((s) => ({
+        connections: s.connections.map((c) => (c.id === id
+          ? { ...c, hasKey: false, endpointKeys: { ...(c.endpointKeys ?? {}), [epKey]: false } }
+          : c))
+      }))
     },
 
     setAuthMethod: (id, method) => {
@@ -1763,14 +1818,18 @@ export const useStore = create<Store>((set, get) => {
         get().notify('该服务没有配置 OAuth', 'error')
         return
       }
-      if (!connection.oauthClientId) {
+      const clientId = (connection.oauthClientId || preset.oauth.clientId || '').trim()
+      if (!clientId) {
         get().notify('请先填写 OAuth 客户端 ID', 'error')
         return
       }
       get().notify('已打开浏览器，请完成授权')
-      const result = await window.cs.oauthBegin({ connectionId: id, oauth: preset.oauth, clientId: connection.oauthClientId })
+      const result = await window.cs.oauthBegin({ connectionId: id, oauth: preset.oauth, clientId })
       await get().refreshAuth()
       get().notify(result.message, result.ok ? 'info' : 'error')
+      if (result.ok && preset.modelList === 'api') {
+        void get().refreshModels(id, true)
+      }
     },
 
     signOut: async (id) => {
@@ -1788,6 +1847,10 @@ export const useStore = create<Store>((set, get) => {
       const result = await window.cs.subscriptionImport(id, source)
       await get().refreshAuth()
       get().notify(result.message, result.ok ? 'info' : 'error')
+      const connection = get().connections.find((c) => c.id === id)
+      if (result.ok && connection && presetOf(connection)?.modelList === 'api') {
+        void get().refreshModels(id, true)
+      }
       return result
     },
 
@@ -1797,53 +1860,96 @@ export const useStore = create<Store>((set, get) => {
       get().notify(result.message, result.ok ? 'info' : 'error')
     },
 
-    copilotBegin: () => window.cs.copilotBegin(),
-
-    copilotPoll: async (id, deviceCode) => {
-      const result = await window.cs.copilotPoll(id, deviceCode)
-      if (result.status === 'ok') {
-        await get().refreshAuth()
-        get().notify('Copilot 已授权')
+    refreshRemoteCatalog: async (quiet = false) => {
+      try {
+        const res = await window.cs.refreshModelCatalog?.()
+        if (res?.catalog) {
+          setRemoteCatalog(res.catalog)
+          set((s) => ({ catalogVersion: s.catalogVersion + 1, remoteCatalogFetchedAt: res.catalog!.fetchedAt }))
+        }
+        if (!quiet) {
+          get().notify(res?.ok ? '远程模型目录已更新' : (res?.message || '远程目录更新失败'), res?.ok ? 'info' : 'error')
+        }
+      } catch (err) {
+        if (!quiet) get().notify((err as Error).message || '远程目录更新失败', 'error')
       }
-      return result
     },
 
     refreshModels: async (id, quiet = false) => {
       const connection = get().connections.find((c) => c.id === id)
       if (!connection) return
-      if (presetOf(connection)?.modelList === 'registry') {
-        if (!quiet) get().notify('该服务不提供模型列表，使用内置目录', 'error')
+      const preset = presetOf(connection)
+      if (preset?.modelList === 'registry') {
+        await get().refreshRemoteCatalog(quiet)
         return
       }
-      const result = await window.cs.listModels({
-        connectionId: connection.id,
-        protocol: connection.protocol,
-        baseUrl: connection.baseUrl,
-        authMethod: connection.authMethod,
-        projectId: connection.oauthProjectId
-      })
-      if (!result.ok) {
-        if (!quiet) get().notify(result.message, 'error')
-        return
-      }
-      const models = mergeDiscovered(connection, result.models)
-      const picked = reconcileEnabled(connection, models)
-      set((s) => {
-        const connections = s.connections.map((c) => (c.id === id
-          ? { ...c, models, modelsFetchedAt: Date.now(), ...picked }
-          : c))
-        // The active pick may have been a retired model; follow the reconciled default.
-        const retired = s.activeModel.connectionId === id &&
-          !picked.enabledModelIds.includes(s.activeModel.modelId)
-        return {
-          connections,
-          activeModel: retired && picked.defaultModelId
-            ? { connectionId: id, modelId: picked.defaultModelId }
-            : s.activeModel
+      const lockKey = `${connection.id}::${connection.endpointId || 'standard'}`
+      if (inflightModelRefresh.has(lockKey)) return
+      inflightModelRefresh.add(lockKey)
+      try {
+        const result = await window.cs.listModels({
+          connectionId: connection.id,
+          endpointId: connection.endpointId,
+          protocol: connection.protocol,
+          baseUrl: connection.baseUrl,
+          authMethod: connection.authMethod,
+          projectId: connection.oauthProjectId
+        })
+        if (!result.ok) {
+          if (!quiet) get().notify(result.message, 'error')
+          return
         }
+        const latest = get().connections.find((c) => c.id === id)
+        if (!latest || (latest.endpointId || 'standard') !== (connection.endpointId || 'standard')) return
+        const models = mergeDiscovered(latest, result.models)
+        const picked = reconcileEnabled(latest, models)
+        set((s) => {
+          const connections = s.connections.map((c) => (c.id === id
+            ? { ...c, models, modelsFetchedAt: Date.now(), ...picked }
+            : c))
+          const retired = s.activeModel.connectionId === id &&
+            !picked.enabledModelIds.includes(s.activeModel.modelId)
+          return {
+            connections,
+            activeModel: retired && picked.defaultModelId
+              ? { connectionId: id, modelId: picked.defaultModelId }
+              : s.activeModel
+          }
+        })
+        persist(quiet)
+        if (!quiet) get().notify(result.message)
+      } finally {
+        inflightModelRefresh.delete(lockKey)
+      }
+    },
+
+    refreshStaleModels: async (targetId) => {
+      const now = Date.now()
+      const candidates = get().connections.filter((c) => {
+        if (targetId && c.id !== targetId) return false
+        const preset = presetOf(c)
+        if (!preset || preset.modelList !== 'api') return false
+        if (!authReady(c)) return false
+        if (c.authMethod === 'api-key' && !hasEndpointKey(c)) return false
+        return !c.models?.length || !c.modelsFetchedAt || now - c.modelsFetchedAt > MODEL_REFRESH_TTL_MS
       })
-      persist()
-      get().notify(result.message)
+      if (!candidates.length) return
+      await Promise.allSettled(candidates.map((c) => get().refreshModels(c.id, true)))
+    },
+
+    refreshAllReadyModels: async () => {
+      if (get().refreshingModels) return
+      set({ refreshingModels: true })
+      try {
+        const readyApi = get().connections.filter((c) => presetOf(c)?.modelList === 'api' && authReady(c))
+        await Promise.allSettled([
+          get().refreshRemoteCatalog(true),
+          ...readyApi.map((c) => get().refreshModels(c.id, true))
+        ])
+        get().notify('模型列表已刷新')
+      } finally {
+        set({ refreshingModels: false })
+      }
     },
 
     setAttachPageImage: (value) => {

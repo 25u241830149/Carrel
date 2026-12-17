@@ -4,7 +4,7 @@ import type { ChatMessage, ContextScope, ReasoningEffort } from '../types'
 import { activeRoute, authReady, modelOptions, supportsImage, supportsReasoning, supportsTools } from '../lib/providers'
 import { isPdfMode } from '../lib/office'
 import { renderAnswer } from '../lib/markdown'
-import { allocateBudget, estimateSourceFootprint, formatTokenCount } from '../lib/contextEngine'
+import { allocateBudget, estimateSourceFootprint } from '../lib/contextEngine'
 import { Popover, PopoverSubmenu } from './Popover'
 import { IconChevronRight, IconPlus } from './Icons'
 import { courseNameOf } from './CourseSelect'
@@ -115,6 +115,8 @@ export function AiPane ({ collapsed, onExpand, onCollapse }: {
   const streaming = useStore((s) => s.streaming)
   const connections = useStore((s) => s.connections)
   const activeModel = useStore((s) => s.activeModel)
+  const catalogVersion = useStore((s) => s.catalogVersion)
+  const refreshingModels = useStore((s) => s.refreshingModels)
   const workspace = useStore((s) => s.workspace)
   const files = useStore((s) => s.files)
   const notes = useStore((s) => s.notes)
@@ -142,6 +144,8 @@ export function AiPane ({ collapsed, onExpand, onCollapse }: {
   const setAttachPageImage = useStore((s) => s.setAttachPageImage)
   const setSelection = useStore((s) => s.setSelection)
   const openSettings = useStore((s) => s.openSettings)
+  const refreshStaleModels = useStore((s) => s.refreshStaleModels)
+  const refreshAllReadyModels = useStore((s) => s.refreshAllReadyModels)
 
   const [input, setInput] = useState('')
   const [sessionQuery, setSessionQuery] = useState('')
@@ -162,6 +166,8 @@ export function AiPane ({ collapsed, onExpand, onCollapse }: {
     subCloseTimer.current = setTimeout(() => setPlusSub(null), 150)
   }
 
+  // Touch catalogVersion so hot remote catalog updates refresh labels & capabilities.
+  void catalogVersion
   const activeFile = files.find((file) => file.id === workspace.activeTab)
   const page = activeFile ? workspace.pages[activeFile.id] ?? 1 : 1
   const active = activeRoute(connections, activeModel)
@@ -499,12 +505,9 @@ export function AiPane ({ collapsed, onExpand, onCollapse }: {
                             const isCurrent = f.id === activeFile.id
                             const locked = isCurrent && checked && activeSession.scopeFileIds.length === 1
                             const cachedPages = textCache.get(f.id)
-                            const fileEst = footprint.perFile[f.id]
-                            const sizeLabel = fileEst
-                              ? `~${formatTokenCount(fileEst)}`
-                              : cachedPages?.length
-                                ? `${cachedPages.length} 页`
-                                : f.pageCount ? `${f.pageCount} 页` : ''
+                            const pageLabel = cachedPages?.length
+                              ? `${cachedPages.length} 页`
+                              : f.pageCount ? `${f.pageCount} 页` : ''
                             return (
                               <button
                                 key={f.id}
@@ -520,7 +523,7 @@ export function AiPane ({ collapsed, onExpand, onCollapse }: {
                               >
                                 <span className="cmenu-check-slot">{checked ? <IconCheck /> : null}</span>
                                 <span className="cmenu-name">{f.name}</span>
-                                {sizeLabel ? <span className="multi-src-size">{sizeLabel}</span> : null}
+                                {pageLabel ? <span className="multi-src-size">{pageLabel}</span> : null}
                               </button>
                             )
                           })}
@@ -529,7 +532,6 @@ export function AiPane ({ collapsed, onExpand, onCollapse }: {
                               <p className="menu-group">个人笔记</p>
                               {sameCourseNotes.map((n) => {
                                 const checked = scopedNoteIds.includes(n.id)
-                                const noteEst = footprint.perNote[n.id]
                                 return (
                                   <button
                                     key={n.id}
@@ -544,7 +546,6 @@ export function AiPane ({ collapsed, onExpand, onCollapse }: {
                                   >
                                     <span className="cmenu-check-slot">{checked ? <IconCheck /> : null}</span>
                                     <span className="cmenu-name">{n.title || '未命名笔记'}</span>
-                                    {noteEst ? <span className="multi-src-size">~{formatTokenCount(noteEst)}</span> : null}
                                   </button>
                                 )
                               })}
@@ -598,6 +599,10 @@ export function AiPane ({ collapsed, onExpand, onCollapse }: {
               <Popover
                 align="right"
                 width={308}
+                dismissOnClick
+                onOpenChange={(open) => {
+                  if (open) void refreshStaleModels()
+                }}
                 trigger={() => (
                   <span
                     className="composer-model-btn"
@@ -612,7 +617,7 @@ export function AiPane ({ collapsed, onExpand, onCollapse }: {
                 )}
               >
                 {modelSupportsReasoning ? (
-                  <>
+                  <div data-keep-open="true">
                     <div className="effort-header">
                       <p className="menu-group">思考深度</p>
                       <span className="effort-cur">{EFFORT_OPTIONS.find((item) => item.id === reasoningEffort)?.label}</span>
@@ -630,7 +635,7 @@ export function AiPane ({ collapsed, onExpand, onCollapse }: {
                       ))}
                     </div>
                     <div className="menu-sep" />
-                  </>
+                  </div>
                 ) : null}
                 {options.map(({ connection, model }, index) => {
                   const first = options[index - 1]?.connection.id !== connection.id
@@ -655,18 +660,30 @@ export function AiPane ({ collapsed, onExpand, onCollapse }: {
                   )
                 })}
                 <div className="menu-sep" />
-                <button type="button" className="menu-item" onClick={() => openSettings()}>
-                  管理模型服务…
-                </button>
+                <div className="model-picker-foot">
+                  <button type="button" className="menu-item" onClick={() => openSettings()}>
+                    管理模型服务…
+                  </button>
+                  <button
+                    type="button"
+                    className="model-refresh-btn"
+                    data-keep-open="true"
+                    disabled={refreshingModels}
+                    title="更新模型列表"
+                    onClick={() => void refreshAllReadyModels()}
+                  >
+                    {refreshingModels ? '更新中…' : '↻ 更新'}
+                  </button>
+                </div>
               </Popover>
 
               <Popover
                 align="right"
-                width={300}
+                width={276}
                 trigger={() => (
                   <span
                     className="ctx-ring-btn"
-                    title={`上下文 ${formatTokenCount(liveTokens)} / ${formatTokenCount(liveWindow)}（${Math.round(liveRatio * 100)}%）`}
+                    title={`上下文占用 ${Math.round(liveRatio * 100)}%`}
                     aria-label={`查看上下文详情，当前占用 ${Math.round(liveRatio * 100)}%`}
                   >
                     <ContextRing ratio={liveRatio} warn={liveRatio >= 0.78} />
@@ -675,38 +692,16 @@ export function AiPane ({ collapsed, onExpand, onCollapse }: {
               >
                 <div className="ctx-pop">
                   <div className="ctx-cap-head">
-                    <span>上下文 {formatTokenCount(liveTokens)} / {formatTokenCount(liveWindow)}（{Math.round(liveRatio * 100)}%）</span>
-                    <span className={`ctx-mode-pill${latestReceipt?.mode === 'retrieved' ? ' is-rag' : ''}`}>
-                      {latestReceipt
-                        ? latestReceipt.mode === 'full'
-                          ? (latestReceipt.prefixCached ? '全文缓存' : '全文')
-                          : latestReceipt.mode === 'retrieved'
-                            ? '智能召回'
-                            : latestReceipt.mode === 'selection'
-                              ? '划选聚焦'
-                              : '当前页'
-                        : (scope === 'file' ? (footprint.willRetrieve ? '将智能召回' : '将全文缓存') : SCOPE_LABEL[scope])}
-                    </span>
+                    <span>上下文占用</span>
+                    <strong>{Math.round(liveRatio * 100)}%</strong>
                   </div>
                   <div className="ctx-bar"><span style={{ width: `${Math.round(liveRatio * 100)}%` }} /></div>
                   {latestReceipt ? (
                     <div className="ctx-stats">
-                      <div><span>资料</span><strong>{latestReceipt.pagesIncluded}/{latestReceipt.pagesTotal} 页{latestReceipt.noteCount ? ` · ${latestReceipt.noteCount} 笔记` : ''}</strong></div>
-                      <div><span>历史</span><strong>{latestReceipt.historyMessages} 条{latestReceipt.hasSummary ? ' + 摘要' : ''}{latestReceipt.historyDropped ? `（省 ${latestReceipt.historyDropped} 条）` : ''}</strong></div>
-                      {latestUsage?.inputTokens ? (
-                        <div>
-                          <span>上轮真实用量</span>
-                          <strong>
-                            输入 {formatTokenCount(latestUsage.inputTokens)}
-                            {latestUsage.outputTokens ? ` · 输出 ${formatTokenCount(latestUsage.outputTokens)}` : ''}
-                            {latestUsage.cachedInputTokens ? ` · 缓存 ${formatTokenCount(latestUsage.cachedInputTokens)}` : ''}
-                          </strong>
-                        </div>
-                      ) : null}
+                      <div><span>资料范围</span><strong>{latestReceipt.pagesIncluded}/{latestReceipt.pagesTotal} 页{latestReceipt.noteCount ? ` · ${latestReceipt.noteCount} 篇笔记` : ''}</strong></div>
+                      <div><span>对话记录</span><strong>{latestReceipt.historyMessages} 条{latestReceipt.hasSummary ? ' · 含早期摘要' : ''}</strong></div>
                     </div>
-                  ) : (
-                    <p className="ctx-pop-hint">按当前模型窗口（{formatTokenCount(liveWindow)}）自动分配资料与历史配额。</p>
-                  )}
+                  ) : null}
 
                   <div className="menu-sep" />
                   <div className="ctx-actions">
@@ -716,7 +711,7 @@ export function AiPane ({ collapsed, onExpand, onCollapse }: {
                       disabled={!activeSession || isCompacting || uncompactedCount === 0}
                       onClick={() => activeSession && void compactSession(activeSession.id)}
                     >
-                      {isCompacting ? '正在压缩…' : `压缩早期对话${uncompactedCount > 0 ? ` (${uncompactedCount})` : ''}`}
+                      {isCompacting ? '正在压缩…' : '压缩早期对话'}
                     </button>
                     <button
                       type="button"
@@ -749,27 +744,26 @@ export function AiPane ({ collapsed, onExpand, onCollapse }: {
                   ) : null}
 
                   <div className="menu-sep" />
-                  <label className="multi-src-row">
-                    <input
-                      type="checkbox"
-                      checked={autoCompact}
-                      onChange={(e) => setAutoCompact(e.target.checked)}
-                    />
-                    <span className="multi-src-name">长对话超预算时自动压缩</span>
-                  </label>
-                  <label className="multi-src-row">
-                    <input
-                      type="checkbox"
-                      checked={enableStudyTools}
-                      onChange={(e) => setEnableStudyTools(e.target.checked)}
-                    />
-                    <span className="multi-src-name">超长资料时允许自主翻页查阅</span>
-                  </label>
-                  <p className="ctx-pop-hint">
-                    {modelSupportsTools
-                      ? '仅在整份/多资料超出预算时自动启用只读检索与翻页。'
-                      : '当前模型未启用工具调用能力，超长资料将仅使用本地智能召回。'}
-                  </p>
+                  <div className="cmenu-list">
+                    <button
+                      type="button"
+                      className={`cmenu-check-row is-compact${autoCompact ? ' is-selected' : ''}`}
+                      onClick={() => setAutoCompact(!autoCompact)}
+                    >
+                      <span className="cmenu-check-slot">{autoCompact ? <IconCheck /> : null}</span>
+                      <span className="cmenu-name">长对话自动压缩</span>
+                    </button>
+                    {modelSupportsTools ? (
+                      <button
+                        type="button"
+                        className={`cmenu-check-row is-compact${enableStudyTools ? ' is-selected' : ''}`}
+                        onClick={() => setEnableStudyTools(!enableStudyTools)}
+                      >
+                        <span className="cmenu-check-slot">{enableStudyTools ? <IconCheck /> : null}</span>
+                        <span className="cmenu-name">超长资料自动翻页</span>
+                      </button>
+                    ) : null}
+                  </div>
                 </div>
               </Popover>
 
@@ -789,7 +783,7 @@ export function AiPane ({ collapsed, onExpand, onCollapse }: {
                 <button
                   type="button"
                   className="composer-send-btn"
-                  title="发送（Enter）"
+                  title="发送"
                   aria-label="发送"
                   disabled={!input.trim() || !activeFile}
                   onClick={send}
