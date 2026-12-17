@@ -272,6 +272,26 @@ function withBody (err) {
   })
 }
 
+/** Maps a user reasoning effort preference onto protocol-specific providerOptions. */
+export function reasoningProviderOptions (route, effort) {
+  if (!effort || effort === 'auto') return undefined
+  if (effort !== 'low' && effort !== 'medium' && effort !== 'high') return undefined
+  if (route?.protocol === 'openai-responses') {
+    return { openai: { reasoningEffort: effort } }
+  }
+  if (route?.protocol === 'anthropic-messages') {
+    const budgetTokens = effort === 'low' ? 2048 : effort === 'high' ? 12000 : 6000
+    return { anthropic: { thinking: { type: 'enabled', budgetTokens }, effort } }
+  }
+  if (route?.protocol === 'google-generate-content') {
+    return { google: { thinkingConfig: { thinkingLevel: effort, includeThoughts: true } } }
+  }
+  if (route?.protocol === 'openai-chat') {
+    return { carrel: { reasoningEffort: effort } }
+  }
+  return undefined
+}
+
 export async function streamChat ({
   route,
   auth,
@@ -279,20 +299,33 @@ export async function streamChat ({
   messages,
   signal,
   onDelta,
+  onReasoning,
   onTool,
   cacheSystem,
   enableTools,
   toolScope,
   enableWebSearch,
+  reasoningEffort,
   loadText
 }) {
   // The ChatGPT Codex backend rejects stored responses and takes the system
   // prompt as `instructions` instead of a developer message.
   const codex = CHATGPT_CODEX.test(route.baseUrl || '')
   const isAnthropic = route.protocol === 'anthropic-messages'
-  const providerOptions = codex
+  const baseProviderOptions = codex
     ? { openai: { store: false, ...(system ? { instructions: system } : {}) } }
     : undefined
+  const reasoningOpts = reasoningProviderOptions(route, reasoningEffort)
+  let providerOptions = baseProviderOptions
+  if (reasoningOpts) {
+    providerOptions = {
+      ...(baseProviderOptions || {}),
+      ...reasoningOpts,
+      ...(baseProviderOptions?.openai && reasoningOpts.openai
+        ? { openai: { ...baseProviderOptions.openai, ...reasoningOpts.openai } }
+        : {})
+    }
+  }
 
   const mappedMessages = toMessages(messages, route.protocol)
   const useCachedSystemMsg = !codex && isAnthropic && cacheSystem && Boolean(system)
@@ -331,8 +364,15 @@ export async function streamChat ({
   })
   try {
     for await (const part of result.fullStream) {
-      if (part.type === 'text-delta' && part.text) onDelta(part.text)
-      else if (part.type === 'error') throw part.error
+      if (part.type === 'text-delta') {
+        const chunk = part.text ?? part.delta
+        if (chunk) onDelta(chunk)
+      } else if (part.type === 'reasoning-delta') {
+        const chunk = part.text ?? part.delta
+        if (chunk) onReasoning?.(chunk)
+      } else if (part.type === 'error') {
+        throw part.error
+      }
     }
   } catch (err) {
     throw withBody(err)

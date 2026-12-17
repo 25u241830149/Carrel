@@ -28,13 +28,21 @@ function streamDemo ({ text, signal, onDelta }) {
 async function start (reqId, payload, authFor, emit, loadText) {
   const controller = new AbortController()
   running.set(reqId, controller)
-  const { route, system, messages, demoText, cacheSystem, enableTools, toolScope, enableWebSearch } = payload
+  const {
+    route, system, messages, demoText, cacheSystem,
+    enableTools, toolScope, enableWebSearch, reasoningEffort
+  } = payload
   let text = ''
+  let reasoning = ''
   let usage
   let webSources
   const onDelta = (delta) => {
     text += delta
     emit('ai:delta', { reqId, delta })
+  }
+  const onReasoning = (delta) => {
+    reasoning += delta
+    emit('ai:reasoning', { reqId, delta })
   }
   const onTool = (toolEvent) => {
     emit('ai:tool', { reqId, toolEvent })
@@ -55,20 +63,22 @@ async function start (reqId, payload, authFor, emit, loadText) {
         messages,
         signal: controller.signal,
         onDelta,
+        onReasoning,
         onTool,
         cacheSystem,
         enableTools,
         toolScope,
         enableWebSearch,
+        reasoningEffort,
         loadText
       })
       usage = outcome?.usage
       webSources = outcome?.webSources
     }
-    emit('ai:done', { reqId, text, stopped: controller.signal.aborted, usage, webSources })
+    emit('ai:done', { reqId, text, reasoning: reasoning || undefined, stopped: controller.signal.aborted, usage, webSources })
   } catch (err) {
     if (controller.signal.aborted) {
-      emit('ai:done', { reqId, text, stopped: true, usage, webSources })
+      emit('ai:done', { reqId, text, reasoning: reasoning || undefined, stopped: true, usage, webSources })
     } else {
       emit('ai:error', { reqId, message: err?.message || '请求失败' })
     }

@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import type {
   ActiveModel, AIEvent, AIMessage, ChatMessage, Course, CredentialSource, DeviceCode, FileKind, FileRec,
-  Note, NoteRef, OfficeConverterStatus, PersistedState, ProviderAuthState, ProviderConnection, Rect, RewriteState, Session,
+  Note, NoteRef, OfficeConverterStatus, PersistedState, ProviderAuthState, ProviderConnection, ReasoningEffort, Rect, RewriteState, Session,
   SourceDetection, ToolScope, WorkspaceState
 } from './types'
 // >>> integration:course-reading-annotation
@@ -21,7 +21,7 @@ import type { ReadingStatePatch } from './reader/readingState'
 import {
   CUSTOM_PRESET, CUSTOM_PRESET_ID, DEFAULT_ACTIVE_MODEL, DEFAULT_CONNECTIONS,
   activeRoute, adoptSaved, authReady, connectionFromPreset, mergeDiscovered, presetOf,
-  reconcileEnabled, routeOf, supportsImage, supportsTools
+  reconcileEnabled, routeOf, supportsImage, supportsReasoning, supportsTools
 } from './lib/providers'
 import { extractPageTexts, dropPdf, loadPdf, renderPageImage, type PageImage } from './lib/pdf'
 import { isOfficeDocument, isPdfMode } from './lib/office'
@@ -182,6 +182,7 @@ interface Store extends PersistedState {
   setAutoCompact: (value: boolean) => void
   setEnableStudyTools: (value: boolean) => void
   setEnableWebSearch: (value: boolean) => void
+  setReasoningEffort: (value: ReasoningEffort) => void
   // Study Studio
   quizzes: QuizSet[]
   mindMaps: MindMapArtifact[]
@@ -503,6 +504,7 @@ export const useStore = create<Store>((set, get) => {
       autoCompact: false,
       enableStudyTools: true,
       enableWebSearch: true,
+      reasoningEffort: 'auto',
       activeSessionId: null
     },
     resourceRegistry,
@@ -555,6 +557,7 @@ export const useStore = create<Store>((set, get) => {
           autoCompact: false,
           enableStudyTools: true,
           enableWebSearch: true,
+          reasoningEffort: 'auto',
           activeSessionId: null
         }
         const saved = state as unknown as { courses?: Course[]; sessions?: Session[] }
@@ -660,6 +663,7 @@ export const useStore = create<Store>((set, get) => {
             autoCompact: false,
             enableStudyTools: true,
             enableWebSearch: true,
+            reasoningEffort: 'auto',
             activeSessionId: null
           },
           hydrated: true
@@ -2054,6 +2058,9 @@ export const useStore = create<Store>((set, get) => {
       persist()
 
       const demoText = connection.protocol === 'demo' ? demoAnswer({ file, page, pages: activePages, selection, question: trimmed }) : undefined
+      const reasoningEffort = supportsReasoning(model) && state.workspace.reasoningEffort && state.workspace.reasoningEffort !== 'auto'
+        ? state.workspace.reasoningEffort
+        : undefined
       const started = await window.cs.startAI(reqId, {
         route: routeOf(connection, model),
         system: assembled.system,
@@ -2062,7 +2069,8 @@ export const useStore = create<Store>((set, get) => {
         demoText,
         enableTools: assembled.toolsEnabled,
         toolScope,
-        enableWebSearch: assembled.webSearchEnabled
+        enableWebSearch: assembled.webSearchEnabled,
+        reasoningEffort
       })
       // >>> integration:course-reading-annotation
       // Only a message that actually started creates the asks_about relation.
@@ -2151,6 +2159,14 @@ export const useStore = create<Store>((set, get) => {
         return
       }
 
+      if (event.type === 'reasoning') {
+        const delta = event.delta || ''
+        set((s) => ({
+          messages: s.messages.map((m) => (m.id === streaming.messageId ? { ...m, reasoning: (m.reasoning || '') + delta } : m))
+        }))
+        return
+      }
+
       if (event.type === 'delta') {
         const delta = event.delta || ''
         set((s) => ({
@@ -2183,6 +2199,7 @@ export const useStore = create<Store>((set, get) => {
               ? {
                   ...m,
                   content: parsed.content || m.content,
+                  reasoning: event.reasoning || m.reasoning,
                   citations: parsed.citations,
                   usage: event.usage ?? m.usage,
                   webSources: event.webSources?.length ? event.webSources : m.webSources,
@@ -2334,6 +2351,11 @@ export const useStore = create<Store>((set, get) => {
 
     setEnableWebSearch: (value) => {
       set((s) => ({ workspace: { ...s.workspace, enableWebSearch: value } }))
+      persist()
+    },
+
+    setReasoningEffort: (value) => {
+      set((s) => ({ workspace: { ...s.workspace, reasoningEffort: value } }))
       persist()
     },
 

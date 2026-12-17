@@ -233,6 +233,10 @@ export function supportsTools (model: ModelDescriptor | null | undefined): boole
   return model.provenance !== 'preset'
 }
 
+export function supportsReasoning (model: ModelDescriptor | null | undefined): boolean {
+  return Boolean(model?.capabilities.includes('reasoning'))
+}
+
 interface LegacyProvider {
   id: string
   name: string

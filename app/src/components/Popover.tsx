@@ -2,15 +2,24 @@ import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type 
 import { createPortal } from 'react-dom'
 import '../motion.css'
 
-export function Popover ({ trigger, children, align = 'left', width = 240, dismissOnClick = false }: {
+export function Popover ({ trigger, children, align = 'left', width = 240, dismissOnClick = false, className, onOpenChange }: {
   trigger: (open: boolean) => ReactNode
   children: ReactNode
   align?: 'left' | 'right'
   width?: number
   /** Close after a click inside, except on inputs or elements marked data-keep-open. */
   dismissOnClick?: boolean
+  className?: string
+  onOpenChange?: (open: boolean) => void
 }) {
-  const [open, setOpen] = useState(false)
+  const [open, setOpenState] = useState(false)
+  const setOpen = (next: boolean | ((prev: boolean) => boolean)) => {
+    setOpenState((prev) => {
+      const value = typeof next === 'function' ? next(prev) : next
+      if (value !== prev) onOpenChange?.(value)
+      return value
+    })
+  }
   const [pos, setPos] = useState<{ style: CSSProperties; isUp: boolean } | null>(null)
   const ref = useRef<HTMLDivElement>(null)
   const triggerRef = useRef<HTMLButtonElement>(null)
@@ -31,6 +40,7 @@ export function Popover ({ trigger, children, align = 'left', width = 240, dismi
     const onDown = (event: MouseEvent) => {
       const node = event.target as Node
       if (ref.current?.contains(node) || menuRef.current?.contains(node)) return
+      if (node instanceof Element && node.closest('[data-popover-portal]')) return
       setOpen(false)
       const target = event.target as HTMLElement | null
       const clickedFocusable = target?.closest('button, a[href], input, textarea, select, [tabindex]:not([tabindex="-1"])')
@@ -86,7 +96,7 @@ export function Popover ({ trigger, children, align = 'left', width = 240, dismi
       setPos({ style, isUp })
     }
     const onScroll = (event: Event) => {
-      if (event.target instanceof Node && menuRef.current?.contains(event.target)) return
+      if (event.target instanceof Element && event.target.closest('[data-popover-portal]')) return
       updatePosition()
     }
     updatePosition()
@@ -112,7 +122,8 @@ export function Popover ({ trigger, children, align = 'left', width = 240, dismi
       {open && createPortal(
         <div
           ref={menuRef}
-          className={`popover popover-portal popover-${align}${pos?.isUp ? ' is-up' : ''}`}
+          data-popover-portal="true"
+          className={`popover popover-portal popover-${align}${pos?.isUp ? ' is-up' : ''}${className ? ` ${className}` : ''}`}
           style={pos ? pos.style : { width, visibility: 'hidden' }}
           role="menu"
           onClick={(event) => {
@@ -122,6 +133,88 @@ export function Popover ({ trigger, children, align = 'left', width = 240, dismi
             // Defer so the row's own click handler runs before the menu unmounts.
             setTimeout(() => setOpen(false), 0)
           }}
+        >
+          {children}
+        </div>,
+        document.body
+      )}
+    </div>
+  )
+}
+
+export function PopoverSubmenu ({
+  open,
+  onOpen,
+  onCancelClose,
+  onScheduleClose,
+  width = 248,
+  trigger,
+  children
+}: {
+  open: boolean
+  onOpen: () => void
+  onCancelClose: () => void
+  onScheduleClose: () => void
+  width?: number
+  trigger: ReactNode
+  children: ReactNode
+}) {
+  const rowRef = useRef<HTMLDivElement>(null)
+  const subRef = useRef<HTMLDivElement>(null)
+  const [style, setStyle] = useState<CSSProperties | null>(null)
+
+  useLayoutEffect(() => {
+    if (!open) {
+      setStyle(null)
+      return
+    }
+    const update = () => {
+      const row = rowRef.current
+      const sub = subRef.current
+      if (!row || !sub) return
+      const rect = row.getBoundingClientRect()
+      const vw = window.innerWidth
+      const vh = window.innerHeight
+      const pad = 10
+      const effectiveWidth = Math.min(width, Math.max(180, vw - pad * 2))
+      const subHeight = sub.offsetHeight || 200
+
+      const fitsRight = rect.right + 8 + effectiveWidth <= vw - pad
+      let left = fitsRight ? rect.right + 8 : rect.left - effectiveWidth - 8
+      left = Math.max(pad, Math.min(vw - effectiveWidth - pad, left))
+
+      const maxHeight = Math.min(380, vh - pad * 2)
+      let top = rect.top - 8
+      if (top + Math.min(subHeight, maxHeight) > vh - pad) {
+        top = Math.max(pad, vh - pad - Math.min(subHeight, maxHeight))
+      }
+      setStyle({ width: effectiveWidth, left, top: Math.max(pad, top), maxHeight })
+    }
+    update()
+    window.addEventListener('resize', update)
+    return () => window.removeEventListener('resize', update)
+  }, [open, width])
+
+  return (
+    <div
+      ref={rowRef}
+      className="cmenu-sub-anchor"
+      onMouseEnter={() => {
+        onCancelClose()
+        onOpen()
+      }}
+      onMouseLeave={onScheduleClose}
+    >
+      {trigger}
+      {open && createPortal(
+        <div
+          ref={subRef}
+          data-popover-portal="true"
+          className="popover popover-portal popover-sub cmenu"
+          style={style ?? { width, visibility: 'hidden' }}
+          role="menu"
+          onMouseEnter={onCancelClose}
+          onMouseLeave={onScheduleClose}
         >
           {children}
         </div>,

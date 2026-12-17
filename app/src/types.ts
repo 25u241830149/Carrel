@@ -220,6 +220,8 @@ export interface ChatMessage {
   toolTrace?: ToolTraceItem[]
   /** Web pages consulted while answering. */
   webSources?: WebSource[]
+  /** Streamed model reasoning text when the model emits thoughts. */
+  reasoning?: string
 }
 
 // ─── provider configuration ────────────────────────────────────────────────
@@ -365,6 +367,8 @@ export interface ToolScope {
   notes: ToolScopeNote[]
 }
 
+export type ReasoningEffort = 'auto' | 'low' | 'medium' | 'high'
+
 export interface AIPayload {
   route: ModelRoute
   system: string
@@ -378,6 +382,8 @@ export interface AIPayload {
   toolScope?: ToolScope
   /** Enable web search tools for this turn. */
   enableWebSearch?: boolean
+  /** Optional reasoning depth override for reasoning-capable models. */
+  reasoningEffort?: ReasoningEffort
 }
 
 export interface TestPayload {
@@ -463,6 +469,8 @@ export interface WorkspaceState {
   enableStudyTools?: boolean
   /** Allow AI to search the web when needed. */
   enableWebSearch?: boolean
+  /** Reasoning effort preference for reasoning-capable models. */
+  reasoningEffort?: ReasoningEffort
   /** null while composing a new session; set once the first message is sent. */
   activeSessionId: string | null
   // >>> integration:note-capture-editing
@@ -515,10 +523,11 @@ export interface PersistedState {
 }
 
 export interface AIEvent {
-  type: 'delta' | 'done' | 'error' | 'tool'
+  type: 'delta' | 'reasoning' | 'done' | 'error' | 'tool'
   reqId: string
   delta?: string
   text?: string
+  reasoning?: string
   message?: string
   stopped?: boolean
   usage?: TokenUsage

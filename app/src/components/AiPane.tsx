@@ -1,11 +1,11 @@
 import { Fragment, useEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react'
 import { textCache, useStore } from '../store'
-import type { ChatMessage, ContextScope } from '../types'
-import { activeRoute, authReady, modelOptions, supportsImage, supportsTools } from '../lib/providers'
+import type { ChatMessage, ContextScope, ReasoningEffort } from '../types'
+import { activeRoute, authReady, modelOptions, supportsImage, supportsReasoning, supportsTools } from '../lib/providers'
 import { isPdfMode } from '../lib/office'
 import { renderAnswer } from '../lib/markdown'
 import { allocateBudget, estimateSourceFootprint, formatTokenCount } from '../lib/contextEngine'
-import { Popover } from './Popover'
+import { Popover, PopoverSubmenu } from './Popover'
 import { IconChevronRight, IconPlus } from './Icons'
 import { courseNameOf } from './CourseSelect'
 import { notesLinkedToMessage } from '../shared/services/relations'
@@ -19,9 +19,91 @@ import type { NoteSourceCandidate } from '../notes/contracts'
 // <<< integration:note-capture-editing
 
 const SCOPE_LABEL: Record<ContextScope, string> = {
-  selection: '选中内容 + 当前页',
+  selection: '选中 + 本页',
   page: '当前页',
-  file: '当前文件'
+  file: '整份资料'
+}
+
+const SCOPE_DESC: Record<ContextScope, string> = {
+  selection: '优先围绕划选文字与本页回答',
+  page: '仅读取当前所在页',
+  file: '读取整份资料，超长自动召回'
+}
+
+function IconCheck () {
+  return (
+    <svg className="cmenu-check-icon" width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M3.2 8.4 6.4 11.6 12.8 4.8" />
+    </svg>
+  )
+}
+
+function IconScope () {
+  return (
+    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.45" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <rect x="3" y="2.5" width="10" height="11" rx="1.8" />
+      <path d="M5.5 6h5M5.5 8.8h5M5.5 11.4h3" />
+    </svg>
+  )
+}
+
+function IconStack () {
+  return (
+    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.45" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M8 2.4 2.5 5.4 8 8.4l5.5-3-5.5-3Z" />
+      <path d="M2.5 8.2 8 11.2l5.5-3M2.5 11 8 14l5.5-3" />
+    </svg>
+  )
+}
+
+function IconGlobe () {
+  return (
+    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.45" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <circle cx="8" cy="8" r="5.5" />
+      <path d="M2.6 8h10.8M8 2.5c1.6 1.5 2.4 3.4 2.4 5.5S9.6 12 8 13.5C6.4 12 5.6 10.1 5.6 8S6.4 4 8 2.5Z" />
+    </svg>
+  )
+}
+
+function IconImage () {
+  return (
+    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.45" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <rect x="2.5" y="3" width="11" height="10" rx="1.8" />
+      <circle cx="6" cy="6.4" r="1" fill="currentColor" stroke="none" />
+      <path d="M3 11.2 6.4 8.2l2.4 2.1 1.7-1.5L13 11.2" />
+    </svg>
+  )
+}
+
+const EFFORT_OPTIONS: Array<{ id: ReasoningEffort; label: string; short: string }> = [
+  { id: 'auto', label: '自动', short: '' },
+  { id: 'low', label: '低', short: '低' },
+  { id: 'medium', label: '中', short: '中' },
+  { id: 'high', label: '高', short: '高' }
+]
+
+function ContextRing ({ ratio, warn }: { ratio: number; warn: boolean }) {
+  const r = 8
+  const c = 2 * Math.PI * r
+  const clamped = Math.max(0, Math.min(1, ratio))
+  const visible = clamped > 0 ? Math.max(0.06, clamped) : 0
+  const dashOffset = c * (1 - visible)
+  return (
+    <svg className={`ctx-ring${warn ? ' is-warn' : ''}`} width="20" height="20" viewBox="0 0 22 22" aria-hidden="true">
+      <circle className="ctx-ring-track" cx="11" cy="11" r={r} />
+      {visible > 0 ? (
+        <circle
+          className="ctx-ring-arc"
+          cx="11"
+          cy="11"
+          r={r}
+          strokeDasharray={c}
+          strokeDashoffset={dashOffset}
+          transform="rotate(-90 11 11)"
+        />
+      ) : null}
+    </svg>
+  )
 }
 
 export function AiPane ({ collapsed, onExpand, onCollapse }: {
@@ -54,6 +136,7 @@ export function AiPane ({ collapsed, onExpand, onCollapse }: {
   const setAutoCompact = useStore((s) => s.setAutoCompact)
   const setEnableStudyTools = useStore((s) => s.setEnableStudyTools)
   const setEnableWebSearch = useStore((s) => s.setEnableWebSearch)
+  const setReasoningEffort = useStore((s) => s.setReasoningEffort)
   const setContextScope = useStore((s) => s.setContextScope)
   const setActiveModel = useStore((s) => s.setActiveModel)
   const setAttachPageImage = useStore((s) => s.setAttachPageImage)
@@ -63,8 +146,21 @@ export function AiPane ({ collapsed, onExpand, onCollapse }: {
   const [input, setInput] = useState('')
   const [sessionQuery, setSessionQuery] = useState('')
   const [summaryExpanded, setSummaryExpanded] = useState(false)
+  const [plusSub, setPlusSub] = useState<'scope' | 'sources' | null>(null)
+  const subCloseTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const listRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)
+
+  const cancelSubClose = () => {
+    if (subCloseTimer.current) {
+      clearTimeout(subCloseTimer.current)
+      subCloseTimer.current = null
+    }
+  }
+  const scheduleSubClose = () => {
+    cancelSubClose()
+    subCloseTimer.current = setTimeout(() => setPlusSub(null), 150)
+  }
 
   const activeFile = files.find((file) => file.id === workspace.activeTab)
   const page = activeFile ? workspace.pages[activeFile.id] ?? 1 : 1
@@ -93,8 +189,13 @@ export function AiPane ({ collapsed, onExpand, onCollapse }: {
   const autoCompact = workspace.autoCompact ?? false
   const enableStudyTools = workspace.enableStudyTools ?? true
   const enableWebSearch = workspace.enableWebSearch ?? true
+  const reasoningEffort: ReasoningEffort = workspace.reasoningEffort ?? 'auto'
   const modelSupportsTools = Boolean(active && active.connection.protocol !== 'demo' && supportsTools(active.model))
   const modelSupportsWebSearch = Boolean(active && active.connection.protocol !== 'demo')
+  const modelSupportsReasoning = Boolean(active && active.connection.protocol !== 'demo' && supportsReasoning(active.model))
+  const effortShort = modelSupportsReasoning
+    ? (EFFORT_OPTIONS.find((item) => item.id === reasoningEffort)?.short ?? '')
+    : ''
   const isCompacting = Boolean(activeSession && compactingSessionId === activeSession.id)
 
   const scopedFileIds = activeSession?.scopeFileIds ?? (activeFile ? [activeFile.id] : [])
@@ -138,7 +239,7 @@ export function AiPane ({ collapsed, onExpand, onCollapse }: {
     if (!list) return
     const nearBottom = list.scrollHeight - list.scrollTop - list.clientHeight < 160
     if (nearBottom) list.scrollTop = list.scrollHeight
-  }, [last?.content, thread.length])
+  }, [last?.content, last?.reasoning, thread.length])
 
   const send = () => {
     const question = input.trim()
@@ -160,42 +261,6 @@ export function AiPane ({ collapsed, onExpand, onCollapse }: {
     <section className="pane ai-pane">
       <div className="pane-head">
         <span className="pane-title">AI 学习助手</span>
-        <Popover
-          align="right"
-          width={300}
-          trigger={() => (
-            <span className="model-chip">
-              {active ? `${active.connection.name} · ${active.model.displayName}` : '选择模型'}
-            </span>
-          )}
-        >
-          {options.map(({ connection, model }, index) => {
-            const first = options[index - 1]?.connection.id !== connection.id
-            return (
-              <Fragment key={`${connection.id}/${model.modelId}`}>
-                {first ? <p className="menu-group">{connection.name}</p> : null}
-                <button
-                  type="button"
-                  className={`menu-item${connection.id === active?.connection.id && model.modelId === active.model.modelId ? ' is-active' : ''}`}
-                  onClick={() => {
-                    if (!authReady(connection)) {
-                      openSettings(connection.id)
-                      return
-                    }
-                    setActiveModel(connection.id, model.modelId)
-                  }}
-                >
-                  <span className="menu-name">{model.displayName}</span>
-                  <span className="menu-meta">{authReady(connection) ? '' : '未配置'}</span>
-                </button>
-              </Fragment>
-            )
-          })}
-          <div className="menu-sep" />
-          <button type="button" className="menu-item" onClick={() => openSettings()}>
-            管理模型服务…
-          </button>
-        </Popover>
         <span className="tool-spacer" />
         <button type="button" className="icon-btn" title="收起 AI 区" aria-label="收起 AI 区" onClick={onCollapse}>
           <IconChevronRight />
@@ -246,97 +311,6 @@ export function AiPane ({ collapsed, onExpand, onCollapse }: {
         <button type="button" className="icon-btn" title="新建会话" aria-label="新建会话" onClick={() => newSession()}>
           <IconPlus />
         </button>
-        {activeFile && activeSession ? (() => {
-          const sameCourseFiles = files.filter((f) => (f.courseId ?? null) === (activeFile.courseId ?? null))
-          const sameCourseNotes = notes.filter((n) => (n.courseId ?? null) === (activeFile.courseId ?? null) || n.id === workspace.activeNoteId)
-          const scopedCount = activeSession.scopeFileIds.length + scopedNoteIds.length
-          const includeAnnotations = activeSession.includeAnnotations ?? true
-          const modeHint = footprint.willRetrieve ? '智能召回' : '全文缓存'
-          return (
-            <Popover
-              align="right"
-              width={300}
-              trigger={() => (
-                <span className="multi-src-trigger" title="勾选参与本会话的课程资料、笔记与批注">
-                  资料范围 ({scopedCount})
-                </span>
-              )}
-            >
-              <div className="ctx-cap-head">
-                <span>已选体量 ~{formatTokenCount(footprint.totalTokens)} / {formatTokenCount(footprint.budget.sourceBudget)}</span>
-                <span className={`ctx-mode-pill${footprint.willRetrieve ? ' is-rag' : ''}`}>{modeHint}</span>
-              </div>
-              <div className="ctx-bar"><span style={{ width: `${Math.round(footprint.ratio * 100)}%` }} /></div>
-              <p className="menu-group">课程资料</p>
-              <div className="multi-src-list">
-                {sameCourseFiles.map((f) => {
-                  const checked = activeSession.scopeFileIds.includes(f.id)
-                  const isCurrent = f.id === activeFile.id
-                  const cachedPages = textCache.get(f.id)
-                  const fileEst = footprint.perFile[f.id]
-                  const sizeLabel = fileEst
-                    ? `~${formatTokenCount(fileEst)}`
-                    : cachedPages?.length
-                      ? `${cachedPages.length} 页`
-                      : f.pageCount ? `${f.pageCount} 页` : ''
-                  return (
-                    <label key={f.id} className="multi-src-row">
-                      <input
-                        type="checkbox"
-                        checked={checked}
-                        disabled={isCurrent && checked && activeSession.scopeFileIds.length === 1}
-                        onChange={(e) => {
-                          const next = e.target.checked
-                            ? [...activeSession.scopeFileIds, f.id]
-                            : activeSession.scopeFileIds.filter((id) => id !== f.id)
-                          if (next.length > 0) setSessionScope(activeSession.id, next)
-                        }}
-                      />
-                      <span className="multi-src-name">{f.name}</span>
-                      {sizeLabel ? <span className="multi-src-size">{sizeLabel}</span> : null}
-                    </label>
-                  )
-                })}
-              </div>
-              {sameCourseNotes.length > 0 ? (
-                <>
-                  <p className="menu-group">个人笔记</p>
-                  <div className="multi-src-list">
-                    {sameCourseNotes.map((n) => {
-                      const checked = scopedNoteIds.includes(n.id)
-                      const noteEst = footprint.perNote[n.id]
-                      return (
-                        <label key={n.id} className="multi-src-row">
-                          <input
-                            type="checkbox"
-                            checked={checked}
-                            onChange={(e) => {
-                              const next = e.target.checked
-                                ? [...scopedNoteIds, n.id]
-                                : scopedNoteIds.filter((id) => id !== n.id)
-                              setSessionNoteScope(activeSession.id, next)
-                            }}
-                          />
-                          <span className="multi-src-name">{n.title || '未命名笔记'}</span>
-                          {noteEst ? <span className="multi-src-size">~{formatTokenCount(noteEst)}</span> : null}
-                        </label>
-                      )
-                    })}
-                  </div>
-                </>
-              ) : null}
-              <div className="menu-sep" />
-              <label className="multi-src-row">
-                <input
-                  type="checkbox"
-                  checked={includeAnnotations}
-                  onChange={(e) => setSessionIncludeAnnotations(activeSession.id, e.target.checked)}
-                />
-                <span className="multi-src-name">附带当前页批注与高亮</span>
-              </label>
-            </Popover>
-          )
-        })() : null}
       </div>
 
       <div className="chat" ref={listRef}>
@@ -391,20 +365,30 @@ export function AiPane ({ collapsed, onExpand, onCollapse }: {
       </div>
 
       <div className="composer">
-        {selection && activeFile && selection.fileId === activeFile.id ? (
+        {((selection && activeFile && selection.fileId === activeFile.id) || (workspace.attachPageImage && isPdfMode(activeFile) && supportsImage(active?.model))) ? (
           <div className="ctx-row">
-            <span className="ctx-chip">
-              第 {page} 页 · 选中 {selection.text.length} 字
-              <button type="button" aria-label="移除选中内容" onClick={() => setSelection(null)}>
-                ✕
-              </button>
-            </span>
+            {selection && activeFile && selection.fileId === activeFile.id ? (
+              <span className="ctx-chip">
+                第 {page} 页 · 选中 {selection.text.length} 字
+                <button type="button" aria-label="移除选中内容" onClick={() => setSelection(null)}>
+                  ✕
+                </button>
+              </span>
+            ) : null}
+            {workspace.attachPageImage && isPdfMode(activeFile) && supportsImage(active?.model) ? (
+              <span className="ctx-chip is-subtle">
+                已附第 {page} 页截图
+                <button type="button" aria-label="取消附带截图" onClick={() => setAttachPageImage(false)}>
+                  ✕
+                </button>
+              </span>
+            ) : null}
           </div>
         ) : null}
-        <div className="composer-box">
+        <div className="composer-box composer-capsule">
           <textarea
             ref={inputRef}
-            rows={2}
+            rows={1}
             value={input}
             disabled={!activeFile}
             placeholder={activeFile ? `针对第 ${page} 页提问` : '先打开一份资料'}
@@ -421,68 +405,277 @@ export function AiPane ({ collapsed, onExpand, onCollapse }: {
             }}
           />
           <div className="composer-foot">
-            <div className="composer-meta">
-              {isPdfMode(activeFile) && supportsImage(active?.model) ? (
-                <label className="image-toggle">
-                  <input
-                    type="checkbox"
-                    checked={workspace.attachPageImage}
-                    onChange={(event) => setAttachPageImage(event.target.checked)}
-                  />
-                  附本页截图
-                </label>
-              ) : null}
-              <label
-                className={`image-toggle web-toggle${!modelSupportsWebSearch ? ' is-muted' : ''}`}
-                title={modelSupportsWebSearch ? (enableWebSearch ? '已开启联网搜索' : '已关闭联网搜索') : '当前模型不支持联网搜索'}
-              >
-                <input
-                  type="checkbox"
-                  checked={enableWebSearch}
-                  disabled={!modelSupportsWebSearch}
-                  onChange={(event) => setEnableWebSearch(event.target.checked)}
-                />
-                联网搜索
-              </label>
+            <div className="composer-left">
               <Popover
                 align="left"
-                width={230}
-                trigger={() => (
+                width={232}
+                className="cmenu"
+                onOpenChange={(open) => {
+                  if (!open) {
+                    cancelSubClose()
+                    setPlusSub(null)
+                  }
+                }}
+                trigger={(open) => (
                   <span
-                    className="scope-btn"
-                    title={activeFile ? `当前上下文：${activeFile.name} · 第 ${page} 页` : '选择上下文范围'}
+                    className={`composer-plus-btn${open ? ' is-open' : ''}`}
+                    title="资料范围、附本页截图与联网搜索"
+                    aria-label="更多提问选项"
                   >
-                    {activeFile ? `第 ${page} 页 · ${SCOPE_LABEL[scope]} ▾` : `${SCOPE_LABEL[scope]} ▾`}
+                    <IconPlus size={16} />
                   </span>
                 )}
               >
-                {(['selection', 'page', 'file'] as ContextScope[]).map((item) => (
-                  <button
-                    key={item}
-                    type="button"
-                    className={`menu-item${scope === item ? ' is-active' : ''}`}
-                    onClick={() => setContextScope(item)}
+                <div className="cmenu-list">
+                  <PopoverSubmenu
+                    open={plusSub === 'scope'}
+                    onOpen={() => setPlusSub('scope')}
+                    onCancelClose={cancelSubClose}
+                    onScheduleClose={scheduleSubClose}
+                    width={240}
+                    trigger={
+                      <button
+                        type="button"
+                        className={`cmenu-row${plusSub === 'scope' ? ' is-open' : ''}`}
+                        onClick={() => setPlusSub((v) => (v === 'scope' ? null : 'scope'))}
+                      >
+                        <span className="cmenu-icon"><IconScope /></span>
+                        <span className="cmenu-label">提问范围</span>
+                        <span className="cmenu-meta">{SCOPE_LABEL[scope]}</span>
+                        <span className="cmenu-arrow" aria-hidden="true">›</span>
+                      </button>
+                    }
                   >
-                    <span className="menu-name">{SCOPE_LABEL[item]}</span>
-                    {scope === item ? <span className="menu-check">✓</span> : null}
+                    <div className="cmenu-list">
+                      {(['selection', 'page', 'file'] as ContextScope[]).map((item) => {
+                        const activeItem = scope === item
+                        return (
+                          <button
+                            key={item}
+                            type="button"
+                            className={`cmenu-check-row${activeItem ? ' is-selected' : ''}`}
+                            onClick={() => setContextScope(item)}
+                          >
+                            <span className="cmenu-check-slot">{activeItem ? <IconCheck /> : null}</span>
+                            <span className="cmenu-text">
+                              <span className="cmenu-title">{SCOPE_LABEL[item]}</span>
+                              <span className="cmenu-sub">{SCOPE_DESC[item]}</span>
+                            </span>
+                          </button>
+                        )
+                      })}
+                    </div>
+                  </PopoverSubmenu>
+
+                  {activeFile && activeSession ? (() => {
+                    const sameCourseFiles = files.filter((f) => (f.courseId ?? null) === (activeFile.courseId ?? null))
+                    const sameCourseNotes = notes.filter((n) => (n.courseId ?? null) === (activeFile.courseId ?? null) || n.id === workspace.activeNoteId)
+                    const includeAnnotations = activeSession.includeAnnotations ?? true
+                    const selectedTotal = activeSession.scopeFileIds.length + scopedNoteIds.length
+                    return (
+                      <PopoverSubmenu
+                        open={plusSub === 'sources'}
+                        onOpen={() => setPlusSub('sources')}
+                        onCancelClose={cancelSubClose}
+                        onScheduleClose={scheduleSubClose}
+                        width={276}
+                        trigger={
+                          <button
+                            type="button"
+                            className={`cmenu-row${plusSub === 'sources' ? ' is-open' : ''}`}
+                            onClick={() => setPlusSub((v) => (v === 'sources' ? null : 'sources'))}
+                          >
+                            <span className="cmenu-icon"><IconStack /></span>
+                            <span className="cmenu-label">关联资料与笔记</span>
+                            <span className="cmenu-meta">{selectedTotal}</span>
+                            <span className="cmenu-arrow" aria-hidden="true">›</span>
+                          </button>
+                        }
+                      >
+                        <div className="cmenu-list">
+                          <p className="menu-group">课程资料</p>
+                          {sameCourseFiles.map((f) => {
+                            const checked = activeSession.scopeFileIds.includes(f.id)
+                            const isCurrent = f.id === activeFile.id
+                            const locked = isCurrent && checked && activeSession.scopeFileIds.length === 1
+                            const cachedPages = textCache.get(f.id)
+                            const fileEst = footprint.perFile[f.id]
+                            const sizeLabel = fileEst
+                              ? `~${formatTokenCount(fileEst)}`
+                              : cachedPages?.length
+                                ? `${cachedPages.length} 页`
+                                : f.pageCount ? `${f.pageCount} 页` : ''
+                            return (
+                              <button
+                                key={f.id}
+                                type="button"
+                                disabled={locked}
+                                className={`cmenu-check-row is-compact${checked ? ' is-selected' : ''}`}
+                                onClick={() => {
+                                  const next = checked
+                                    ? activeSession.scopeFileIds.filter((id) => id !== f.id)
+                                    : [...activeSession.scopeFileIds, f.id]
+                                  if (next.length > 0) setSessionScope(activeSession.id, next)
+                                }}
+                              >
+                                <span className="cmenu-check-slot">{checked ? <IconCheck /> : null}</span>
+                                <span className="cmenu-name">{f.name}</span>
+                                {sizeLabel ? <span className="multi-src-size">{sizeLabel}</span> : null}
+                              </button>
+                            )
+                          })}
+                          {sameCourseNotes.length > 0 ? (
+                            <>
+                              <p className="menu-group">个人笔记</p>
+                              {sameCourseNotes.map((n) => {
+                                const checked = scopedNoteIds.includes(n.id)
+                                const noteEst = footprint.perNote[n.id]
+                                return (
+                                  <button
+                                    key={n.id}
+                                    type="button"
+                                    className={`cmenu-check-row is-compact${checked ? ' is-selected' : ''}`}
+                                    onClick={() => {
+                                      const next = checked
+                                        ? scopedNoteIds.filter((id) => id !== n.id)
+                                        : [...scopedNoteIds, n.id]
+                                      setSessionNoteScope(activeSession.id, next)
+                                    }}
+                                  >
+                                    <span className="cmenu-check-slot">{checked ? <IconCheck /> : null}</span>
+                                    <span className="cmenu-name">{n.title || '未命名笔记'}</span>
+                                    {noteEst ? <span className="multi-src-size">~{formatTokenCount(noteEst)}</span> : null}
+                                  </button>
+                                )
+                              })}
+                            </>
+                          ) : null}
+                          <div className="menu-sep" />
+                          <button
+                            type="button"
+                            className={`cmenu-check-row is-compact${includeAnnotations ? ' is-selected' : ''}`}
+                            onClick={() => setSessionIncludeAnnotations(activeSession.id, !includeAnnotations)}
+                          >
+                            <span className="cmenu-check-slot">{includeAnnotations ? <IconCheck /> : null}</span>
+                            <span className="cmenu-name">附带当前页批注</span>
+                          </button>
+                        </div>
+                      </PopoverSubmenu>
+                    )
+                  })() : null}
+
+                  <div className="menu-sep" />
+
+                  <button
+                    type="button"
+                    disabled={!modelSupportsWebSearch}
+                    className={`cmenu-row${enableWebSearch && modelSupportsWebSearch ? ' is-selected' : ''}`}
+                    onMouseEnter={scheduleSubClose}
+                    onClick={() => setEnableWebSearch(!enableWebSearch)}
+                  >
+                    <span className="cmenu-icon"><IconGlobe /></span>
+                    <span className="cmenu-label">联网搜索</span>
+                    <span className="cmenu-right-check">{enableWebSearch && modelSupportsWebSearch ? <IconCheck /> : null}</span>
                   </button>
-                ))}
+
+                  {isPdfMode(activeFile) && supportsImage(active?.model) ? (
+                    <button
+                      type="button"
+                      className={`cmenu-row${workspace.attachPageImage ? ' is-selected' : ''}`}
+                      onMouseEnter={scheduleSubClose}
+                      onClick={() => setAttachPageImage(!workspace.attachPageImage)}
+                    >
+                      <span className="cmenu-icon"><IconImage /></span>
+                      <span className="cmenu-label">附本页截图</span>
+                      <span className="cmenu-right-check">{workspace.attachPageImage ? <IconCheck /> : null}</span>
+                    </button>
+                  ) : null}
+                </div>
               </Popover>
+            </div>
+
+            <div className="composer-right">
+              <Popover
+                align="right"
+                width={308}
+                trigger={() => (
+                  <span
+                    className="composer-model-btn"
+                    title={active ? `${active.connection.name} · ${active.model.displayName}` : '选择模型'}
+                  >
+                    <span className="composer-model-name">
+                      {active ? active.model.displayName : '选择模型'}
+                    </span>
+                    {effortShort ? <span className="composer-model-effort">{effortShort}</span> : null}
+                    <span className="composer-model-caret" aria-hidden="true">▾</span>
+                  </span>
+                )}
+              >
+                {modelSupportsReasoning ? (
+                  <>
+                    <div className="effort-header">
+                      <p className="menu-group">思考深度</p>
+                      <span className="effort-cur">{EFFORT_OPTIONS.find((item) => item.id === reasoningEffort)?.label}</span>
+                    </div>
+                    <div className="seg-group" role="group" aria-label="思考深度">
+                      {EFFORT_OPTIONS.map((item) => (
+                        <button
+                          key={item.id}
+                          type="button"
+                          className={`seg-btn${reasoningEffort === item.id ? ' is-active' : ''}`}
+                          onClick={() => setReasoningEffort(item.id)}
+                        >
+                          {item.label}
+                        </button>
+                      ))}
+                    </div>
+                    <div className="menu-sep" />
+                  </>
+                ) : null}
+                {options.map(({ connection, model }, index) => {
+                  const first = options[index - 1]?.connection.id !== connection.id
+                  return (
+                    <Fragment key={`${connection.id}/${model.modelId}`}>
+                      {first ? <p className="menu-group">{connection.name}</p> : null}
+                      <button
+                        type="button"
+                        className={`menu-item${connection.id === active?.connection.id && model.modelId === active.model.modelId ? ' is-active' : ''}`}
+                        onClick={() => {
+                          if (!authReady(connection)) {
+                            openSettings(connection.id)
+                            return
+                          }
+                          setActiveModel(connection.id, model.modelId)
+                        }}
+                      >
+                        <span className="menu-name">{model.displayName}</span>
+                        <span className="menu-meta">{authReady(connection) ? '' : '未配置'}</span>
+                      </button>
+                    </Fragment>
+                  )
+                })}
+                <div className="menu-sep" />
+                <button type="button" className="menu-item" onClick={() => openSettings()}>
+                  管理模型服务…
+                </button>
+              </Popover>
+
               <Popover
                 align="right"
                 width={300}
                 trigger={() => (
                   <span
-                    className={`ctx-meter-btn${liveRatio >= 0.78 ? ' is-warn' : ''}`}
-                    title="查看上下文用量、对话压缩与自主翻页设置"
+                    className="ctx-ring-btn"
+                    title={`上下文 ${formatTokenCount(liveTokens)} / ${formatTokenCount(liveWindow)}（${Math.round(liveRatio * 100)}%）`}
+                    aria-label={`查看上下文详情，当前占用 ${Math.round(liveRatio * 100)}%`}
                   >
-                    上下文 {formatTokenCount(liveTokens)}/{formatTokenCount(liveWindow)}
+                    <ContextRing ratio={liveRatio} warn={liveRatio >= 0.78} />
                   </span>
                 )}
               >
                 <div className="ctx-pop">
                   <div className="ctx-cap-head">
-                    <span>上下文预算（{Math.round(liveRatio * 100)}%）</span>
+                    <span>上下文 {formatTokenCount(liveTokens)} / {formatTokenCount(liveWindow)}（{Math.round(liveRatio * 100)}%）</span>
                     <span className={`ctx-mode-pill${latestReceipt?.mode === 'retrieved' ? ' is-rag' : ''}`}>
                       {latestReceipt
                         ? latestReceipt.mode === 'full'
@@ -579,16 +772,34 @@ export function AiPane ({ collapsed, onExpand, onCollapse }: {
                   </p>
                 </div>
               </Popover>
+
+              {streaming ? (
+                <button
+                  type="button"
+                  className="composer-send-btn is-stop"
+                  title="停止生成"
+                  aria-label="停止生成"
+                  onClick={stopAnswer}
+                >
+                  <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
+                    <rect x="2" y="2" width="8" height="8" rx="1.5" fill="currentColor" />
+                  </svg>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className="composer-send-btn"
+                  title="发送（Enter）"
+                  aria-label="发送"
+                  disabled={!input.trim() || !activeFile}
+                  onClick={send}
+                >
+                  <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M8 12.5V3.5M4 7.2 8 3.2l4 4" />
+                  </svg>
+                </button>
+              )}
             </div>
-            {streaming ? (
-              <button type="button" className="btn btn-small" onClick={stopAnswer}>
-                停止生成
-              </button>
-            ) : (
-              <button type="button" className="btn btn-primary btn-small" disabled={!input.trim() || !activeFile} onClick={send}>
-                发送
-              </button>
-            )}
           </div>
         </div>
       </div>
@@ -608,6 +819,7 @@ function Message ({ message }: { message: ChatMessage }) {
   // >>> integration:note-capture-editing
   const [selectedText, setSelectedText] = useState('')
   const [traceOpen, setTraceOpen] = useState(false)
+  const [reasoningOpen, setReasoningOpen] = useState(false)
   const [webSourcesOpen, setWebSourcesOpen] = useState(false)
   // <<< integration:note-capture-editing
   const notify = useStore((s) => s.notify)
@@ -731,6 +943,19 @@ function Message ({ message }: { message: ChatMessage }) {
         {isUser ? null : <span className="msg-who">{`${message.providerName ?? 'AI'}${message.model ? ` · ${message.model}` : ''}`}</span>}
         {message.contextLabel ? <span className="msg-context">{message.contextLabel}</span> : null}
       </div>
+      {!isUser && message.reasoning ? (
+        <div className="reasoning-box">
+          <button
+            type="button"
+            className="reasoning-toggle"
+            onClick={() => setReasoningOpen((v) => !v)}
+          >
+            <span>{message.status === 'streaming' && !message.content ? '正在思考…' : '思考过程'}</span>
+            <span aria-hidden="true">{reasoningOpen ? '▴' : '▾'}</span>
+          </button>
+          {reasoningOpen ? <div className="reasoning-body">{message.reasoning}</div> : null}
+        </div>
+      ) : null}
       {!isUser && toolTrace.length > 0 ? (
         <div className="tool-trace">
           <button
