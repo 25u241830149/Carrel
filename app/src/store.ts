@@ -44,6 +44,8 @@ import { noteSessions } from './notes/session'
 import { createNoteInsertService, type NoteDocumentCommit } from './notes/insertService'
 import { ensureNoteState } from './notes/migrate'
 import { migrateCourseState } from './courses/migrate'
+import { restoreTrashedFile, trashFile } from './courses/fileTrash'
+import { fileRelationSummary } from './shared/services/relations'
 import { closeDocumentTab, questionBlockReason, sessionForFile } from './courses/documentTabs'
 import { clearSentDraft, currentDraft, editDraft, type QuestionDraft, type QuestionDrafts } from './courses/questionDrafts'
 import { revisionOf } from './notes/blocks'
@@ -138,6 +140,7 @@ interface Store extends PersistedState {
   setContextScope: (scope: WorkspaceState['contextScope']) => void
   toggleFavorite: (id: string) => void
   removeFile: (id: string) => void
+  restoreFile: (id: string) => Promise<boolean>
   revealFile: (id: string) => void
 
   setSelection: (selection: Store['selection']) => void
@@ -281,6 +284,7 @@ function starterNote (): Note {
 function snapshot (state: Store): PersistedState {
   return {
     files: state.files,
+    fileTrash: state.fileTrash,
     notes: state.notes,
     courses: state.courses,
     sessions: state.sessions,
@@ -482,6 +486,7 @@ export const useStore = create<Store>((set, get) => {
 
   return {
     files: [],
+    fileTrash: [],
     notes: [],
     courses: [],
     sessions: [],
@@ -593,6 +598,7 @@ export const useStore = create<Store>((set, get) => {
         })
         set({
           files: migrated.files,
+          fileTrash: state.fileTrash ?? [],
           notes: migrated.notes,
           courses: migrated.courses,
           sessions: migrated.sessions,
@@ -791,6 +797,8 @@ export const useStore = create<Store>((set, get) => {
       set((s) => ({
         courses: s.courses.filter((item) => item.id !== id),
         files: s.files.map((file) => (file.courseId === id ? { ...file, courseId: null } : file)),
+        fileTrash: s.fileTrash.map((file) => (file.courseId === id ? { ...file, courseId: null } : file)),
+        noteTrash: s.noteTrash.map((note) => (note.courseId === id ? { ...note, courseId: null } : note)),
         sessions: s.sessions.map((session) => (session.courseId === id ? { ...session, courseId: null } : session)),
         notes: s.notes.map((note) => (note.courseId === id ? { ...note, courseId: null } : note)),
         courseId: s.courseId === id ? null : s.courseId,
@@ -861,7 +869,7 @@ export const useStore = create<Store>((set, get) => {
     archiveSession: (id) => {
       set((s) => ({
         sessions: s.sessions.map((session) =>
-          session.id === id ? { ...session, archivedAt: Date.now() } : session
+          session.id === id ? { ...session, archivedAt: Date.now(), archivedByRemoval: undefined } : session
         ),
         workspace: s.workspace.activeSessionId === id ? { ...s.workspace, activeSessionId: null } : s.workspace
       }))
@@ -869,9 +877,14 @@ export const useStore = create<Store>((set, get) => {
     },
 
     restoreSession: (id) => {
+      const session = get().sessions.find((item) => item.id === id)
+      if (session && get().fileTrash.some((f) => session.scopeFileIds.includes(f.id))) {
+        get().notify('请先在资料回收站恢复关联资料。')
+        return
+      }
       set((s) => ({
         sessions: s.sessions.map((session) =>
-          session.id === id ? { ...session, archivedAt: undefined } : session
+          session.id === id ? { ...session, archivedAt: undefined, archivedByRemoval: undefined } : session
         )
       }))
       persist()
@@ -899,6 +912,16 @@ export const useStore = create<Store>((set, get) => {
         }
         try {
           const info = await window.cs.probe(filePath)
+          const trashed = get().fileTrash.find((f) => f.path === filePath && f.hash === info.hash)
+          if (trashed) {
+            const restored = restoreTrashedFile(get(), trashed.id)
+            if (restored) {
+              set(restored)
+              if (courseId && !trashed.courseId) get().setFileCourse(trashed.id, courseId)
+              opened.push(trashed.id)
+            }
+            continue
+          }
           const kind = kindOf(info.ext)
           const rec: FileRec = {
             id: uid(),
@@ -1236,28 +1259,46 @@ export const useStore = create<Store>((set, get) => {
     },
 
     removeFile: (id) => {
-      const archived = get().sessions.filter((session) => session.scopeFileIds.includes(id)).map((session) => session.id)
+      const state = get()
+      const file = state.files.find((item) => item.id === id)
+      if (!file) return
+      const { annotationCount, sessionCount, noteCount } = fileRelationSummary(id, state)
+      if (!window.confirm([
+        `将「${file.name}」移入资料回收站？`,
+        `保留 ${annotationCount} 条标注，归档 ${sessionCount} 个关联会话。`,
+        `${noteCount} 篇关联笔记将保留，恢复资料后可再次跳转原文。`,
+        '原始文件不会被删除。'
+      ].join('\n'))) return
       set((s) => ({
-        questionDrafts: Object.fromEntries(Object.entries(s.questionDrafts).filter(([, draft]) => draft.fileId !== id)),
-        files: s.files.filter((f) => f.id !== id),
-        sessions: s.sessions.map((session) =>
-          session.scopeFileIds.includes(id) ? { ...session, archivedAt: session.archivedAt ?? Date.now() } : session
-        ),
-        // >>> integration:course-reading-annotation
-        annotations: s.annotations.filter((a) => {
-          const resource = s.resources[a.resourceId]
-          return !(resource && resource.kind === 'document' && resource.sourceId === id)
-        }),
-        // <<< integration:course-reading-annotation
-        workspace: {
-          ...s.workspace,
-          activeSessionId: archived.includes(s.workspace.activeSessionId ?? '') ? null : s.workspace.activeSessionId,
-          tabs: s.workspace.tabs.filter((t) => t !== id),
-          activeTab: s.workspace.activeTab === id ? s.workspace.tabs.filter((t) => t !== id).pop() ?? null : s.workspace.activeTab
-        }
+        ...trashFile(s, file, s.questionDrafts, Date.now()),
+        selection: s.selection?.fileId === id ? null : s.selection
       }))
       persist()
-      get().notify('已从资料库移除，原始文件未被删除')
+      get().notify('已移入回收站，可在「资料」中恢复。')
+    },
+
+    restoreFile: async (id) => {
+      const file = get().fileTrash.find((item) => item.id === id)
+      if (!file) return false
+      try {
+        const info = await window.cs.probe(file.path)
+        if (info.hash !== file.hash) {
+          get().notify('同名文件的内容已变化，请将原文件放回原路径后恢复。', 'error')
+          return false
+        }
+      } catch {
+        get().notify('找不到原文件，请放回原路径后重试。', 'error')
+        return false
+      }
+      const restored = restoreTrashedFile(get(), id)
+      if (!restored) {
+        get().notify('资料库中已有相同路径的文件，请先核对文件。', 'error')
+        return false
+      }
+      set(restored)
+      persist()
+      get().notify('已恢复资料和标注。')
+      return true
     },
 
     revealFile: (id) => {
@@ -1432,6 +1473,7 @@ export const useStore = create<Store>((set, get) => {
         noteTrash: s.noteTrash.filter((item) => item.id !== id),
         workspace: { ...s.workspace, activeNoteId: id, noteTabs: nextTabs(s.workspace.noteTabs, id) }
       }))
+      if (useNoteUi.getState().undoBanner?.noteId === id) useNoteUi.getState().showUndo(null)
       persist()
       get().notify('已恢复笔记')
     },

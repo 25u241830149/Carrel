@@ -1887,7 +1887,8 @@ ul { margin: 0; padding: 0; list-style: none; }
 }
 
 .page > * { max-width: 1160px; }
-.page-head .row { margin-left: auto; }
+.page-head .row { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+.boot .row { display: flex; justify-content: center; gap: 8px; }
 .home-head { align-items: flex-start; }
 .home-head .page-sub { margin-top: 6px; }
 

@@ -42,7 +42,7 @@ function validateState (state) {
   if (!record(state?.workspace) || !Array.isArray(state.files) || !Array.isArray(state.notes)) {
     throw new Error('学习存档缺少必要数据')
   }
-  for (const key of ['messages', 'annotations', 'courses', 'sessions', 'noteTrash', 'quizzes', 'mindMaps']) {
+  for (const key of ['messages', 'annotations', 'courses', 'sessions', 'fileTrash', 'noteTrash', 'quizzes', 'mindMaps']) {
     if (key in state && !Array.isArray(state[key])) throw new Error('学习存档格式异常')
   }
   return state

@@ -338,7 +338,7 @@ export function NoteEditor ({ note, variant }: { note: Note; variant: 'pane' | '
                   className="menu-item is-danger"
                   onClick={() => {
                     setMenuOpen(false)
-                    if (confirm(`删除笔记「${note.title || '未命名笔记'}」？可在提示中撤销恢复`)) deleteNote(note.id)
+                    if (confirm(`将「${note.title || '未命名笔记'}」移入回收站？可在「笔记」页恢复。`)) deleteNote(note.id)
                   }}
                 >
                   删除笔记

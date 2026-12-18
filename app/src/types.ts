@@ -65,6 +65,8 @@ export interface Session {
   contextResetAfterId?: string
   /** Document to reopen when the session is selected. */
   lastFileId: string | null
+  /** Only auto-archived conversations reopen when their files are restored. */
+  archivedByRemoval?: boolean
   title: string
   pinned?: boolean
   createdAt: number
@@ -534,6 +536,7 @@ export interface TrashedNote extends Note {
 
 export interface PersistedState {
   files: FileRec[]
+  fileTrash: Array<FileRec & { deletedAt: number }>
   notes: Note[]
   courses: Course[]
   sessions: Session[]

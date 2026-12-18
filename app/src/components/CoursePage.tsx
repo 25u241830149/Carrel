@@ -285,11 +285,9 @@ export function CoursePage () {
                     <td className="row-actions">
                       <button
                         type="button"
-                        title="从资料库移除"
-                        aria-label="从资料库移除"
-                        onClick={() => {
-                          if (confirm(`从资料库移除「${file.name}」？原始文件不会被删除。`)) removeFile(file.id)
-                        }}
+                        title="移入资料回收站"
+                        aria-label="移入资料回收站"
+                        onClick={() => removeFile(file.id)}
                       >
                         <IconClose size={14} />
                       </button>

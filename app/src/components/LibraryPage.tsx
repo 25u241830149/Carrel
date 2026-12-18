@@ -4,6 +4,7 @@ import type { FileKind, FileRec, Note } from '../types'
 import { formatBytes, formatTime } from '../lib/format'
 import { DocIcon, TypeBadge } from './TypeBadge'
 import { FilePreview } from './FilePreview'
+import { RecoveryMenu } from './RecoveryMenu'
 import { CourseSelect, courseNameOf } from './CourseSelect'
 import { IconClose, IconFolderPin, IconSearch, IconStar } from './Icons'
 
@@ -34,6 +35,8 @@ export function LibraryPage () {
   const setView = useStore((s) => s.setView)
   const toggleFavorite = useStore((s) => s.toggleFavorite)
   const removeFile = useStore((s) => s.removeFile)
+  const fileTrash = useStore((s) => s.fileTrash)
+  const restoreFile = useStore((s) => s.restoreFile)
   const revealFile = useStore((s) => s.revealFile)
   const setFileCourse = useStore((s) => s.setFileCourse)
 
@@ -91,9 +94,12 @@ export function LibraryPage () {
         <div>
           <h1>资料</h1>
         </div>
-        <button type="button" className="btn btn-primary" onClick={() => void importDialog()}>
-          导入资料
-        </button>
+        <div className="row">
+          <RecoveryMenu items={fileTrash} restore={restoreFile} />
+          <button type="button" className="btn btn-primary" onClick={() => void importDialog()}>
+            导入资料
+          </button>
+        </div>
       </header>
 
       {files.length === 0 ? (
@@ -195,10 +201,11 @@ export function LibraryPage () {
                           </button>
                           <button
                             type="button"
-                            title="从资料库移除"
-                            aria-label="从资料库移除"
-                            onClick={() => {
-                              if (confirm(`从资料库移除「${file.name}」？原始文件不会被删除。`)) removeFile(file.id)
+                            title="移入回收站"
+                            aria-label="移入回收站"
+                            onClick={(event) => {
+                              event.stopPropagation()
+                              removeFile(file.id)
                             }}
                           >
                             <IconClose size={14} />
