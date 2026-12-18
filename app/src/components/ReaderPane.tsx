@@ -168,17 +168,6 @@ export function ReaderPane ({ collapsed, onExpand, onCollapse }: {
   }, [page])
 
   useEffect(() => {
-    if (!popup) return
-    // pointerdown, not mousedown: the viewer cancels pointerdown to own text
-    // selection, which suppresses the compatibility mousedown event.
-    const close = (event: PointerEvent) => {
-      if (!(event.target as HTMLElement).closest('.selection-pop')) setPopup(null)
-    }
-    document.addEventListener('pointerdown', close)
-    return () => document.removeEventListener('pointerdown', close)
-  }, [popup])
-
-  useEffect(() => {
     if (!selected) return
     const close = (event: PointerEvent) => {
       const target = event.target as HTMLElement

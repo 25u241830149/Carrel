@@ -6,7 +6,6 @@ import { useStore } from '../store'
 import { uid } from '../lib/format'
 import { capturePlacement, captureTargetNoteId, sourceLabel } from './capture'
 import { placementLabel } from './placement'
-import { openNoteAt } from './openNote'
 import { useCaptureInsert } from './useCaptureInsert'
 import { useNoteUi, type CaptureSourceInput } from './ui'
 import './notes.css'
@@ -25,8 +24,6 @@ export function CaptureMenu ({ source, x, y, onClose }: CaptureMenuProps) {
   const blockMap = useStore((s) => s.noteBlocks)
   const files = useStore((s) => s.files)
   const createNote = useStore((s) => s.createNote)
-  const undoInsert = useStore((s) => s.undoInsert)
-  const notify = useStore((s) => s.notify)
   const lastTarget = useNoteUi((s) => s.lastTargetNoteId)
   const insertSource = useCaptureInsert()
 
@@ -34,7 +31,6 @@ export function CaptureMenu ({ source, x, y, onClose }: CaptureMenuProps) {
   const [withSource, setWithSource] = useState(true)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const [feedback, setFeedback] = useState<{ operationId: string; blockId: string; label: string } | null>(null)
   // One operation id per menu: retries must not insert twice.
   const operationId = useRef(uid())
 
@@ -46,41 +42,23 @@ export function CaptureMenu ({ source, x, y, onClose }: CaptureMenuProps) {
   const file = files.find((item) => item.id === source.fileId)
 
   const insert = async () => {
-    if (!targetId) {
-      notify('先新建一份笔记', 'error')
-      return
-    }
+    if (!target || busy) return
     setBusy(true)
     setError('')
     try {
-      const result = await insertSource(source, {
+      await insertSource(source, {
         targetNoteId: targetId,
         withSource,
         placement,
         operationId: operationId.current
       })
-      setFeedback({
-        operationId: operationId.current,
-        blockId: result.insertedBlockId,
-        label: `已加入《${target?.title || '笔记'}》`
-      })
+      // useCaptureInsert already offers Open and Undo in NoteModuleHost.
+      onClose()
     } catch (err) {
       setError((err as Error).message || '插入失败')
     } finally {
       setBusy(false)
     }
-  }
-
-  const undo = async () => {
-    if (!feedback) return
-    const ok = await undoInsert(feedback.operationId)
-    if (!ok) {
-      setError('撤销失败：插入记录已失效')
-      return
-    }
-    setFeedback(null)
-    setError('')
-    notify('已撤销插入')
   }
 
   const left = Math.max(8, Math.min(x, window.innerWidth - 316))
@@ -93,6 +71,7 @@ export function CaptureMenu ({ source, x, y, onClose }: CaptureMenuProps) {
         <select
           value={targetId}
           aria-label="目标笔记"
+          disabled={busy}
           onChange={(event) => setTargetId(event.target.value)}
         >
           {notes.map((note) => (
@@ -104,45 +83,31 @@ export function CaptureMenu ({ source, x, y, onClose }: CaptureMenuProps) {
         <button
           type="button"
           className="btn btn-ghost btn-small"
+          disabled={busy}
           onClick={() => setTargetId(createNote())}
         >
           新建
         </button>
       </div>
 
-      <p className="capture-placement">{placementLabel(placement, blockMap[targetId] ?? [])}</p>
+      <p className="capture-placement">{target ? placementLabel(placement, blockMap[targetId] ?? []) : '请先新建一份笔记'}</p>
       <p className="capture-quote">{source.text}</p>
 
       <label className="capture-source-toggle">
-        <input type="checkbox" checked={withSource} onChange={(event) => setWithSource(event.target.checked)} />
+        <input type="checkbox" disabled={busy} checked={withSource} onChange={(event) => setWithSource(event.target.checked)} />
         附来源链接（{sourceLabel(file?.name ?? source.fileName, source.page)}）
       </label>
 
       {error ? <p className="msg-error" role="alert">{error}</p> : null}
 
-      {feedback ? (
-        <div className="capture-feedback" role="status" aria-live="polite">
-          <span>{feedback.label}</span>
-          <button type="button" className="link" onClick={() => { openNoteAt(targetId, feedback.blockId); onClose() }}>
-            打开
-          </button>
-          <button type="button" className="link" onClick={() => void undo()}>
-            撤销
-          </button>
-          <button type="button" className="link" onClick={onClose}>
-            关闭
-          </button>
-        </div>
-      ) : (
-        <div className="capture-actions">
-          <button type="button" className="btn btn-primary btn-small" disabled={busy} onClick={() => void insert()}>
-            {busy ? '插入中…' : '插入'}
-          </button>
-          <button type="button" className="btn btn-ghost btn-small" onClick={onClose}>
-            取消
-          </button>
-        </div>
-      )}
+      <div className="capture-actions">
+        <button type="button" className="btn btn-primary btn-small" disabled={busy || !target} onClick={() => void insert()}>
+          {busy ? '插入中…' : '插入'}
+        </button>
+        <button type="button" className="btn btn-ghost btn-small" disabled={busy} onClick={onClose}>
+          取消
+        </button>
+      </div>
     </div>
   )
 }
