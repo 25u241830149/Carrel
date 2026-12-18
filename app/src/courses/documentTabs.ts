@@ -1,6 +1,16 @@
 import type { Session, WorkspaceState } from '../types'
 import { draftForFile, type QuestionDrafts } from './questionDrafts.ts'
 
+/** A conversation shown over a different document may be read, never silently forked. */
+export function questionBlockReason (activeId: string | null, session: Session | undefined, fileId: string) {
+  if (!activeId) return null
+  if (session?.archivedAt) return '会话已归档，请先恢复会话或新建会话。'
+  if (session?.id !== activeId || !session.scopeFileIds.includes(fileId)) {
+    return '当前资料不属于此会话，请打开关联资料或新建会话。'
+  }
+  return null
+}
+
 /** Opening a tab and falling back to it after a close use the same conversation. */
 export function sessionForFile (
   sessions: Session[], activeId: string | null, fileId: string | null, drafts: QuestionDrafts = {}

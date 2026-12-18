@@ -2,8 +2,17 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { migrateCourseState } from '../src/courses/migrate.ts'
 import { courseForImport } from '../src/courses/import.ts'
-import { closeDocumentTab, sessionForFile } from '../src/courses/documentTabs.ts'
+import { closeDocumentTab, questionBlockReason, sessionForFile } from '../src/courses/documentTabs.ts'
 import { clearSentDraft, currentDraft, editDraft } from '../src/courses/questionDrafts.ts'
+
+test('only a deliberately new session or a matching active session can send a question', () => {
+  const session = { id: 's', scopeFileIds: ['b'] }
+  assert.equal(questionBlockReason(null, undefined, 'a'), null)
+  assert.equal(questionBlockReason('s', session, 'b'), null)
+  assert.match(questionBlockReason('s', session, 'a'), /关联资料/)
+  assert.match(questionBlockReason('s', undefined, 'a'), /新建会话/)
+  assert.match(questionBlockReason('s', { ...session, archivedAt: 1 }, 'b'), /归档/)
+})
 
 const workspace = {
   tabs: [],

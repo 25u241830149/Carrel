@@ -44,7 +44,7 @@ import { noteSessions } from './notes/session'
 import { createNoteInsertService, type NoteDocumentCommit } from './notes/insertService'
 import { ensureNoteState } from './notes/migrate'
 import { migrateCourseState } from './courses/migrate'
-import { closeDocumentTab, sessionForFile } from './courses/documentTabs'
+import { closeDocumentTab, questionBlockReason, sessionForFile } from './courses/documentTabs'
 import { clearSentDraft, currentDraft, editDraft, type QuestionDraft, type QuestionDrafts } from './courses/questionDrafts'
 import { revisionOf } from './notes/blocks'
 import {
@@ -2028,21 +2028,23 @@ export const useStore = create<Store>((set, get) => {
       // <<< integration:course-reading-annotation
       const now = Date.now()
       const current = state.sessions.find((item) => item.id === state.workspace.activeSessionId)
-      const session: Session = current && !current.archivedAt && current.scopeFileIds.includes(file.id)
-        ? current
-        : {
-            id: uid(),
-            courseId: file.courseId,
-            scopeFileIds: [file.id],
-            lastFileId: file.id,
-            title: sessionTitle(trimmed),
-            createdAt: now,
-            updatedAt: now
-          }
+      const reason = questionBlockReason(state.workspace.activeSessionId, current, file.id)
+      if (reason) {
+        state.notify(reason, 'error')
+        return
+      }
+      const session: Session = current ?? {
+        id: uid(),
+        courseId: file.courseId,
+        scopeFileIds: [file.id],
+        lastFileId: file.id,
+        title: sessionTitle(trimmed),
+        createdAt: now,
+        updatedAt: now
+      }
       const scopedFilesRec = (scope === 'file' ? session.scopeFileIds : [file.id])
         .map((fid) => state.files.find((f) => f.id === fid))
         .filter((f): f is FileRec => Boolean(f))
-      if (!scopedFilesRec.some((f) => f.id === file.id)) scopedFilesRec.unshift(file)
 
       // Ensure extracted text is loaded for all scoped files before assembling context.
       for (const scopedFile of scopedFilesRec) {
@@ -2454,6 +2456,11 @@ export const useStore = create<Store>((set, get) => {
     setSessionScope: (sessionId, fileIds) => {
       const unique = Array.from(new Set(fileIds.filter(Boolean)))
       if (unique.length === 0) return
+      const { activeTab, activeSessionId } = get().workspace
+      if (sessionId === activeSessionId && activeTab && !unique.includes(activeTab)) {
+        get().notify('请先切换到要保留的资料，再取消当前资料的关联。')
+        return
+      }
       set((s) => ({
         sessions: s.sessions.map((item) =>
           item.id === sessionId ? { ...item, scopeFileIds: unique, updatedAt: Date.now() } : item
