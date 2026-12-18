@@ -91,6 +91,7 @@ export function ReaderPane ({ collapsed, onExpand, onCollapse }: {
   const focusOn = useStore((s) => s.focusOn)
   const focusQuote = useStore((s) => s.focusQuote)
   const setSelection = useStore((s) => s.setSelection)
+  const setContextScope = useStore((s) => s.setContextScope)
   const insertSelectionToNote = useStore((s) => s.insertSelectionToNote)
   const sendQuestion = useStore((s) => s.sendQuestion)
   const focusComposer = useStore((s) => s.focusComposer)
@@ -476,6 +477,7 @@ export function ReaderPane ({ collapsed, onExpand, onCollapse }: {
       selector,
       text: selector.quote.exact
     }
+    if (workspace.contextScope === 'page') setContextScope('selection')
     setSelection({
       fileId: file.id,
       page: item.page ?? selector.page,
@@ -856,11 +858,13 @@ export function ReaderPane ({ collapsed, onExpand, onCollapse }: {
                 setPopup(null)
               }}
               onAsk={() => {
+                if (workspace.contextScope === 'page') setContextScope('selection')
                 setSelection({ fileId: file.id, page: popup.page, text: popup.text, draft: popup.draft ?? undefined })
                 setPopup(null)
                 focusComposer()
               }}
               onExplain={() => {
+                if (workspace.contextScope === 'page') setContextScope('selection')
                 setSelection({ fileId: file.id, page: popup.page, text: popup.text, draft: popup.draft ?? undefined })
                 setPopup(null)
                 void sendQuestion('请解释这段内容的含义。')

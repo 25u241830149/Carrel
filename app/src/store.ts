@@ -1223,7 +1223,10 @@ export const useStore = create<Store>((set, get) => {
       }
     },
     setContextScope: (scope) => {
-      set((s) => ({ workspace: { ...s.workspace, contextScope: scope } }))
+      set((s) => ({
+        workspace: { ...s.workspace, contextScope: scope },
+        selection: scope === 'page' ? null : s.selection
+      }))
       persist()
     },
 
@@ -2015,7 +2018,8 @@ export const useStore = create<Store>((set, get) => {
       }
       const page = state.workspace.pages[file.id] ?? 1
       const pages = textCache.get(file.id) ?? []
-      const selection = state.selection && state.selection.fileId === file.id ? state.selection : null
+      const scope = state.workspace.contextScope
+      const selection = scope !== 'page' && state.selection?.fileId === file.id ? state.selection : null
       // >>> integration:course-reading-annotation
       const selectionDraft = selection?.draft ?? null
       // <<< integration:course-reading-annotation
@@ -2032,8 +2036,7 @@ export const useStore = create<Store>((set, get) => {
             createdAt: now,
             updatedAt: now
           }
-      const scope = state.workspace.contextScope
-      const scopedFilesRec = session.scopeFileIds
+      const scopedFilesRec = (scope === 'file' ? session.scopeFileIds : [file.id])
         .map((fid) => state.files.find((f) => f.id === fid))
         .filter((f): f is FileRec => Boolean(f))
       if (!scopedFilesRec.some((f) => f.id === file.id)) scopedFilesRec.unshift(file)
@@ -2046,7 +2049,7 @@ export const useStore = create<Store>((set, get) => {
         }
       }
       const activePages = textCache.get(file.id) ?? pages
-      const scopedNotes = (session.scopeNoteIds ?? [])
+      const scopedNotes = (scope === 'file' ? session.scopeNoteIds ?? [] : [])
         .map((nid) => state.notes.find((n) => n.id === nid))
         .filter((n): n is Note => Boolean(n))
         .map((n) => ({ id: n.id, title: n.title || '未命名笔记', body: n.body }))
@@ -2149,6 +2152,15 @@ export const useStore = create<Store>((set, get) => {
       const latest = get()
       if (latest.streaming || latest.workspace.activeTab !== file.id ||
           latest.workspace.activeSessionId !== state.workspace.activeSessionId) return
+      if (latest.workspace.contextScope !== scope || latest.selection !== state.selection ||
+          latest.workspace.attachPageImage !== state.workspace.attachPageImage ||
+          latest.workspace.enableWebSearch !== state.workspace.enableWebSearch ||
+          latest.workspace.enableStudyTools !== state.workspace.enableStudyTools ||
+          latest.sessions.find((item) => item.id === session.id) !== current ||
+          scopedNotes.some((note) => !latest.notes.some((n) => n.id === note.id && n.body === note.body))) {
+        latest.notify('提问范围或内容已变化，请确认后重新发送。')
+        return
+      }
       const pending = currentDraft(latest.questionDrafts, latest.workspace)
       if (draft && (pending !== draft || draft.text !== question)) return
       const reqId = uid()

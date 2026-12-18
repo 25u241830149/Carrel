@@ -22,13 +22,13 @@ import type { NoteSourceCandidate } from '../notes/contracts'
 const SCOPE_LABEL: Record<ContextScope, string> = {
   selection: '选中 + 本页',
   page: '当前页',
-  file: '整份资料'
+  file: '整份及关联资料'
 }
 
 const SCOPE_DESC: Record<ContextScope, string> = {
-  selection: '优先围绕划选文字与本页回答',
-  page: '仅读取当前所在页',
-  file: '读取整份资料，超长自动召回'
+  selection: '附上选中文字和所在页，保留对话历史',
+  page: '只附当前页，保留对话历史',
+  file: '包含已关联的资料和笔记，过长时按相关性选取'
 }
 
 function IconCheck () {
@@ -209,12 +209,16 @@ export function AiPane ({ collapsed, onExpand, onCollapse }: {
 
   const scopedFileIds = activeSession?.scopeFileIds ?? (activeFile ? [activeFile.id] : [])
   const scopedNoteIds = activeSession?.scopeNoteIds ?? []
+  const extraSources = scopedFileIds.length > 1 || scopedNoteIds.length > 0
   const footprint = estimateSourceFootprint({
-    files: scopedFileIds
+    files: (scope === 'file' ? scopedFileIds : activeFile ? [activeFile.id] : [])
       .map((fid) => files.find((f) => f.id === fid))
       .filter((f): f is NonNullable<typeof f> => Boolean(f))
-      .map((f) => ({ id: f.id, name: f.name, pages: textCache.get(f.id) ?? [] })),
-    notes: scopedNoteIds
+      .map((f) => {
+        const pages = textCache.get(f.id) ?? []
+        return { id: f.id, name: f.name, pages: scope === 'file' ? pages : [pages[page - 1] ?? ''] }
+      }),
+    notes: (scope === 'file' ? scopedNoteIds : [])
       .map((nid) => notes.find((n) => n.id === nid))
       .filter((n): n is NonNullable<typeof n> => Boolean(n))
       .map((n) => ({ id: n.id, title: n.title || '未命名笔记', body: n.body })),
@@ -378,8 +382,15 @@ export function AiPane ({ collapsed, onExpand, onCollapse }: {
       </div>
 
       <div className="composer">
-        {((selection && activeFile && selection.fileId === activeFile.id) || (workspace.attachPageImage && isPdfMode(activeFile) && supportsImage(active?.model))) ? (
+        {(extraSources || (selection && activeFile && selection.fileId === activeFile.id) || (workspace.attachPageImage && isPdfMode(activeFile) && supportsImage(active?.model))) ? (
           <div className="ctx-row">
+            {extraSources ? (
+              <span className="ctx-chip is-subtle">
+                {scope === 'file'
+                  ? `本次参考 ${scopedFileIds.length} 份资料、${scopedNoteIds.length} 篇笔记`
+                  : '本次不附带其他资料和笔记'}
+              </span>
+            ) : null}
             {selection && activeFile && selection.fileId === activeFile.id ? (
               <span className="ctx-chip">
                 第 {page} 页 · 选中 {selection.text.length} 字
@@ -502,6 +513,11 @@ export function AiPane ({ collapsed, onExpand, onCollapse }: {
                         }
                       >
                         <div className="cmenu-list">
+                          {scope !== 'file' ? (
+                            <button type="button" className="cmenu-row" onClick={() => setContextScope('file')}>
+                              切换到「整份及关联资料」以使用下列来源
+                            </button>
+                          ) : null}
                           <p className="menu-group">课程资料</p>
                           {sameCourseFiles.map((f) => {
                             const checked = activeSession.scopeFileIds.includes(f.id)
