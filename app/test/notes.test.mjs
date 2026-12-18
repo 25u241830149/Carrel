@@ -6,6 +6,31 @@ import { createNoteInsertService } from '../src/notes/insertService.ts'
 import { buildAnswerCaptureMarkdown, buildCaptureMarkdown, captureTargetNoteId } from '../src/notes/capture.ts'
 import { sourceStatus } from '../src/notes/sourceStatus.ts'
 import { createNoteSessionManager } from '../src/notes/session.ts'
+import { matchesRewriteTarget, touchesSourceLink } from '../src/notes/rewrite.ts'
+
+test('rewrite preview is bound to the note, editor mode, exact body and selected source text', () => {
+  const note = { id: 'a', body: '111222333' }
+  const target = { noteId: 'a', mode: 'source', bodySnapshot: note.body, start: 6, end: 9, original: '333' }
+  assert.equal(matchesRewriteTarget(target, note, 'source'), true)
+  assert.equal(matchesRewriteTarget(target, note, 'wysiwyg'), false)
+  assert.equal(matchesRewriteTarget(target, { ...note, id: 'b' }, 'source'), false)
+  for (const body of ['000111222333', '000222333', '111222333333', '111222']) {
+    assert.equal(matchesRewriteTarget(target, { ...note, body }, 'source'), false)
+  }
+  assert.equal(matchesRewriteTarget({ ...target, start: 3 }, note, 'source'), false)
+  assert.equal(matchesRewriteTarget({ ...target, end: 10 }, note, 'source'), false)
+  const rich = { ...target, mode: 'wysiwyg', start: 7, end: 10 }
+  assert.equal(matchesRewriteTarget(rich, note, 'wysiwyg'), true)
+  assert.equal(matchesRewriteTarget(rich, { ...note, body: '000111222333' }, 'wysiwyg'), false)
+})
+
+test('rewrite rejects partial source chips without blocking adjacent text', () => {
+  const body = '正文[来源](csref:ref1)末尾'
+  assert.equal(touchesSourceLink(body, 0, 2), false)
+  assert.equal(touchesSourceLink(body, 3, 5), true)
+  assert.equal(touchesSourceLink(body, 14, 15), true)
+  assert.equal(touchesSourceLink(body, body.length - 2, body.length), false)
+})
 
 let blockSeq = 0
 const nextBlockId = () => `b${++blockSeq}`

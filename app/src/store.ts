@@ -1,8 +1,9 @@
 import { create } from 'zustand'
+import { matchesRewriteTarget } from './notes/rewrite'
 import type {
   ActiveModel, AIEvent, AIMessage, ChatMessage, Course, CredentialSource, FileKind, FileRec,
   Note, NoteRef, OfficeConverterStatus, PersistedState, ProviderAuthState, ProviderConnection, ReasoningEffort, Rect, RewriteState, Session,
-  SourceDetection, ToolScope, WorkspaceState
+  RewriteTarget, SourceDetection, ToolScope, WorkspaceState
 } from './types'
 // >>> integration:course-reading-annotation
 import type {
@@ -220,9 +221,8 @@ interface Store extends PersistedState {
   refreshAllReadyModels: () => Promise<void>
   setAttachPageImage: (value: boolean) => void
 
-  startRewrite: (input: { noteId: string; start: number; end: number; text: string; instruction: string }) => Promise<void>
+  startRewrite: (target: RewriteTarget, instruction: string) => Promise<void>
   cancelRewrite: () => void
-  applyRewrite: () => void
 
   sendQuestion: (question: string) => Promise<void>
   stopAnswer: () => void
@@ -1957,40 +1957,38 @@ export const useStore = create<Store>((set, get) => {
       persist()
     },
 
-    startRewrite: async ({ noteId, start, end, text, instruction }) => {
+    startRewrite: async (target, instruction) => {
       const state = get()
       if (state.rewrite?.status === 'streaming') return
+      const note = state.notes.find((n) => n.id === state.workspace.activeNoteId) ?? state.notes[0]
+      if (!note || !matchesRewriteTarget(target, note, target.mode)) {
+        state.notify('笔记已变化，请重新选择要整理的片段', 'error')
+        return
+      }
       const active = activeRoute(state.connections, state.activeModel)
       if (!active) {
         state.notify('先选择一个模型', 'error')
         return
       }
       const reqId = uid()
-      set({ rewrite: { reqId, noteId, start, end, original: text, text: '', status: 'streaming' } })
-      const demoText = active.connection.protocol === 'demo' ? '（演示模式）\n' + text : undefined
-      await window.cs.startAI(reqId, {
-        route: routeOf(active.connection, active.model),
-        system: REWRITE_PROMPT,
-        messages: [{ role: 'user', content: instruction + '\n\n---\n' + text }],
-        demoText
-      })
+      set({ rewrite: { ...target, reqId, text: '', status: 'streaming', error: undefined } })
+      try {
+        const started = await window.cs.startAI(reqId, {
+          route: routeOf(active.connection, active.model),
+          system: REWRITE_PROMPT,
+          messages: [{ role: 'user', content: instruction + '\n\n---\n' + target.original }],
+          demoText: active.connection.protocol === 'demo' ? '（演示模式）\n' + target.original : undefined
+        })
+        if (!started) throw new Error('整理未启动')
+      } catch (error) {
+        get().handleAIEvent({ type: 'error', reqId, message: (error as Error).message })
+      }
     },
 
     cancelRewrite: () => {
       const rewrite = get().rewrite
       if (rewrite?.status === 'streaming') window.cs.cancelAI(rewrite.reqId)
       set({ rewrite: null })
-    },
-
-    applyRewrite: () => {
-      const rewrite = get().rewrite
-      if (!rewrite || rewrite.status !== 'done') return
-      const note = get().notes.find((n) => n.id === rewrite.noteId)
-      if (!note) return
-      const body = note.body.slice(0, rewrite.start) + rewrite.text + note.body.slice(rewrite.end)
-      get().updateNote(note.id, { body })
-      set({ rewrite: null })
-      get().notify('已应用整理结果')
     },
 
     sendQuestion: async (question) => {
@@ -2229,7 +2227,10 @@ export const useStore = create<Store>((set, get) => {
           return
         }
         if (event.type === 'done') {
-          set((s) => ({ rewrite: s.rewrite ? { ...s.rewrite, text: event.text || s.rewrite.text, status: 'done' } : null }))
+          const text = event.text || rewrite.text
+          set({ rewrite: text.trim()
+            ? { ...rewrite, text, status: 'done' }
+            : { ...rewrite, status: 'error', error: '整理结果为空，请重试' } })
           return
         }
         if (event.type === 'error') {
