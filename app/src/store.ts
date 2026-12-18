@@ -16,7 +16,7 @@ import { createAnnotationService, type AnnotationPort, type ReaderAnnotationServ
 import { createAsksAboutLink } from './reader/links'
 import { migrateStoredAnnotations } from './reader/migrate'
 import type { LegacyAnnotationRecord, LegacyFileMeta } from './reader/migrate'
-import { clampReadingState, createReadingState, patchReadingState } from './reader/readingState'
+import { createReadingState, patchReadingState } from './reader/readingState'
 import type { ReadingStatePatch } from './reader/readingState'
 // <<< integration:course-reading-annotation
 import {
@@ -1029,10 +1029,11 @@ export const useStore = create<Store>((set, get) => {
         }
       }
       // >>> integration:course-reading-annotation
-      await get().ensureFileResource(id)
+      const resourceId = await get().ensureFileResource(id)
       // <<< integration:course-reading-annotation
       set((s) => {
         const tabs = s.workspace.tabs.includes(id) ? s.workspace.tabs : [...s.workspace.tabs, id]
+        const savedPage = resourceId ? s.readingStates?.[resourceId]?.location.page : undefined
         return {
           view: 'workspace',
           workspace: {
@@ -1040,7 +1041,7 @@ export const useStore = create<Store>((set, get) => {
             tabs,
             activeTab: id,
             activeSessionId: sessionForFile(s.sessions, s.workspace.activeSessionId, id),
-            pages: { ...s.workspace.pages, [id]: s.workspace.pages[id] ?? 1 }
+            pages: { ...s.workspace.pages, [id]: s.workspace.pages[id] ?? savedPage ?? 1 }
           },
           files: s.files.map((f) => (f.id === id ? { ...f, lastOpenedAt: Date.now() } : f))
         }
@@ -1098,8 +1099,9 @@ export const useStore = create<Store>((set, get) => {
           ? {
               ...states,
               [resourceId]: patchReadingState(
-                states[resourceId] ?? createReadingState({ resourceId }),
-                { location: { kind: 'page', page: next } }
+                states[resourceId] ?? createReadingState({ resourceId, zoom: s.workspace.zoom }),
+                // A previous page's scroll offset must not undo a navigation.
+                { location: { kind: 'page', page: next, scrollRatio: undefined } }
               )
             }
           : states

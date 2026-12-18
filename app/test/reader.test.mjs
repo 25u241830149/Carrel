@@ -32,7 +32,8 @@ import {
   clampZoom,
   createReadingState,
   legacyReadingState,
-  patchReadingState
+  patchReadingState,
+  resumeReading
 } from '../src/reader/readingState.ts'
 import { createAsksAboutLink } from '../src/reader/links.ts'
 import {
@@ -390,6 +391,19 @@ test('reading state clamps to the last valid page when a document shrinks', () =
   assert.equal(clamped.showAnnotations, true)
   assert.equal(clampZoom(9), 3)
   assert.equal(clampZoom(0.1), 0.6)
+})
+
+test('returning to a PDF restores only its own position and respects explicit page jumps', () => {
+  const pdf = createReadingState({ resourceId: 'pdf', page: 2, scrollRatio: 0.42, zoom: 1.3 })
+  const input = { resourceId: 'pdf', pageCount: 4, zoom: 1 }
+  assert.deepEqual(resumeReading(pdf, input).location, pdf.location)
+  assert.equal(resumeReading(pdf, input).zoom, 1.3)
+  const other = resumeReading(pdf, { ...input, resourceId: 'md', page: 1 })
+  assert.deepEqual(other.location, { kind: 'page', page: 1 })
+  assert.equal(other.zoom, 1)
+  assert.deepEqual(resumeReading(pdf, { ...input, page: 3 }).location, { kind: 'page', page: 3 })
+  assert.equal(resumeReading(pdf, { ...input, pageCount: 1 }).location.scrollRatio, undefined)
+  assert.deepEqual(pdf.location, { kind: 'page', page: 2, scrollRatio: 0.42 })
 })
 
 test('patching the page keeps the saved scroll ratio and legacy state still reads', () => {

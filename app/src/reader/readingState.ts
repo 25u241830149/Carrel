@@ -88,9 +88,9 @@ export function clampReadingState (state: ReadingState, pageCount: number, now =
   const page = clampPage(state.location?.page ?? 1, pageCount)
   const location = state.location?.kind === 'flow'
     ? { ...state.location }
-    : { kind: 'page' as const, page }
+    : { kind: 'page' as const, page, scrollRatio: state.location?.scrollRatio }
   if (location.kind === 'page') {
-    const ratio = clampScrollRatio(location.scrollRatio)
+    const ratio = page === state.location?.page ? clampScrollRatio(location.scrollRatio) : undefined
     if (ratio === undefined) delete location.scrollRatio
     else location.scrollRatio = ratio
   }
@@ -103,6 +103,19 @@ export function clampReadingState (state: ReadingState, pageCount: number, now =
     showAnnotations: state.showAnnotations !== false,
     updatedAt: now
   }
+}
+
+/** A workspace page can be newer than the saved position (e.g. a search jump). */
+export function resumeReading (
+  saved: ReadingState | undefined,
+  input: { resourceId: string; page?: number; pageCount: number; zoom: number }
+): ReadingState {
+  const previous = saved?.resourceId === input.resourceId ? saved : createReadingState(input)
+  const state = clampReadingState(previous, input.pageCount)
+  if (input.page === undefined || state.location.kind !== 'page') return state
+  const page = clampPage(input.page, input.pageCount)
+  if (state.location.page !== page) state.location = { kind: 'page', page }
+  return state
 }
 
 /** Legacy `workspace.pages` / `workspace.zoom` read-through when no new state exists. */
