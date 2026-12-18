@@ -1868,6 +1868,10 @@ ul { margin: 0; padding: 0; list-style: none; }
   white-space: pre-wrap;
 }
 .rewrite-preview.is-error { color: var(--danger); }
+.rewrite-hint {
+  margin-block: 12px;
+  text-wrap: balance;
+}
 .rewrite-panel .form-row { margin: 0; }
 
 /* ---------- editorial scaffolding ---------- */

@@ -421,7 +421,7 @@ export function NoteEditor ({ note, variant }: { note: Note; variant: 'pane' | '
               {rewrite.status === 'error' ? (rewrite.error || '整理失败') : (rewrite.text || '生成中…')}
             </div>
           ) : null}
-          {stale ? <p className="msg-error" role="alert">{staleMessage}</p> : null}
+          {stale ? <p className="hint rewrite-hint" role="alert">{staleMessage}</p> : null}
           <div className="form-row">
             <button
               type="button"
