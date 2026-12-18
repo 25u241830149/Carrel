@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useStore } from './store'
+import { courseForImport } from './courses/import'
 import { TopBar } from './components/TopBar'
 import { HomePage } from './components/HomePage'
 import { CoursesPage } from './components/CoursesPage'
@@ -24,13 +25,16 @@ export default function App () {
   // <<< integration:unified-content-index
 
   useEffect(() => {
-    void useStore.getState().hydrate()
+    const ready = useStore.getState().hydrate()
     const off = window.cs.onAI((event) => useStore.getState().handleAIEvent(event))
-    window.cs.onFlush(async () => {
-      await (globalThis as unknown as { __csFlush?: () => Promise<void> }).__csFlush?.()
-      window.cs.flushed()
+    const offFlush = window.cs.onFlush(async () => {
+      await ready
+      return useStore.getState().flushState()
     })
-    return off
+    return () => {
+      offFlush()
+      off()
+    }
   }, [])
 
   useEffect(() => {
@@ -40,7 +44,7 @@ export default function App () {
       const state = useStore.getState()
       if (event.key.toLowerCase() === 'o') {
         event.preventDefault()
-        void window.cs.pickFiles().then((paths) => state.importPaths(paths))
+        void state.importDialog(courseForImport(state))
       } else if (event.key.toLowerCase() === 'k') {
         event.preventDefault()
         if (!state.workspace.activeTab) {
@@ -51,7 +55,7 @@ export default function App () {
         state.focusComposer()
       } else if (event.key.toLowerCase() === 's') {
         event.preventDefault()
-        void (globalThis as unknown as { __csFlush?: () => Promise<void> }).__csFlush?.()
+        void state.flushState()
       }
     }
     window.addEventListener('keydown', onKey)
@@ -76,7 +80,7 @@ export default function App () {
         const paths = Array.from(event.dataTransfer.files).map((file) => window.cs.pathForFile(file)).filter(Boolean)
         if (paths.length) {
           const state = useStore.getState()
-          void state.importPaths(paths, state.view === 'course' ? state.courseId : null)
+          void state.importPaths(paths, courseForImport(state))
         }
       }}
     >

@@ -5,6 +5,7 @@ const fs = require('node:fs')
 const fsp = require('node:fs/promises')
 const { pathToFileURL } = require('node:url')
 const store = require('./store.cjs')
+const { installCloseGuard } = require('./closeGuard.cjs')
 const ai = require('./ai.cjs')
 const oauth = require('./oauth.cjs')
 const subscriptions = require('./subscriptions.cjs')
@@ -22,7 +23,6 @@ protocol.registerSchemesAsPrivileged([
 ])
 
 let mainWindow = null
-let allowClose = false
 
 function createWindow () {
   const iconCandidates = [
@@ -75,17 +75,7 @@ function createWindow () {
     if (items.length) Menu.buildFromTemplate(items).popup({ window: mainWindow })
   })
 
-  // Give the renderer a beat to persist the last keystroke before teardown.
-  mainWindow.on('close', (event) => {
-    if (allowClose) return
-    event.preventDefault()
-    mainWindow.webContents.send('app:flush')
-    setTimeout(() => {
-      allowClose = true
-      mainWindow?.close()
-    }, 400)
-  })
-
+  installCloseGuard(mainWindow, ipcMain, dialog)
   mainWindow.on('closed', () => { mainWindow = null })
 }
 
@@ -138,10 +128,6 @@ function registerIpc () {
   ipcMain.handle('auth:state', () => authSnapshot())
 
   ipcMain.handle('app:save', (_event, state) => store.saveState(state))
-  ipcMain.on('app:flushed', () => {
-    allowClose = true
-    mainWindow?.close()
-  })
 
   ipcMain.handle('files:pick', async () => {
     const result = await dialog.showOpenDialog(mainWindow, {

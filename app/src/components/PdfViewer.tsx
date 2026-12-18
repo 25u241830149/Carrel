@@ -75,12 +75,12 @@ interface Props {
   /** Hand tool: a left drag pans the page instead of selecting text. */
   panMode?: boolean
   overlay?: (view: { page: number; rotation: Rotation; width: number; height: number }) => ReactNode
-  scrollRestore?: { ratio: number; nonce: number } | null
+  initialScrollRatio?: number
   onSelect: (payload: PdfSelectPayload) => void
   onAnnotationClick: (payload: PdfPointPayload) => void
   onRegion: (payload: PdfRegionPayload) => void
   onViewState: (state: PdfViewState) => void
-  onScrollRatio: (ratio: number) => void
+  onScrollRatio: (ratio: number, page: number) => void
   /** The page the reader is looking at; the store keeps it as the reading position. */
   onVisiblePage: (page: number) => void
 }
@@ -160,7 +160,7 @@ export function PdfViewer ({
   tool,
   panMode = false,
   overlay,
-  scrollRestore,
+  initialScrollRatio,
   onSelect,
   onAnnotationClick,
   onRegion,
@@ -190,7 +190,6 @@ export function PdfViewer ({
   const readyRef = useRef(new Set<number>())
   const anchorRef = useRef<{ page: number; ratioX: number; ratioY: number } | null>(null)
   const placedRef = useRef(false)
-  const restoredRef = useRef(0)
   const frameRef = useRef(0)
   /** Where the press landed: used for the click/drag decision and margin snapping. */
   const downPointRef = useRef<{ x: number; y: number } | null>(null)
@@ -254,12 +253,11 @@ export function PdfViewer ({
   }, [reportPage])
 
   /** Derive the visible page from the scroll offset and remember the anchor. */
-  const measure = useCallback(() => {
+  const measure = useCallback((expectedPage?: number) => {
     const host = hostRef.current
-    if (!host) return
+    if (!host || !infosRef.current.length) return false
     const hostBox = host.getBoundingClientRect()
     const max = host.scrollHeight - host.clientHeight
-    callbacks.current.onScrollRatio(max > 0 ? Math.min(1, Math.max(0, host.scrollTop / max)) : 0)
 
     // The page that owns the top of the viewport is the one being read; a jump
     // to a page lands on that page instead of its neighbour.
@@ -280,6 +278,9 @@ export function PdfViewer ({
       found = infosRef.current[infosRef.current.length - 1]?.page ?? found
     }
 
+    // A changed viewport can map a saved ratio to another page. Never publish
+    // that tentative page before the initial position has been validated.
+    if (expectedPage !== undefined && found !== expectedPage) return false
     const anchorElement = pageEls.current.get(found)
     if (anchorElement) {
       anchorRef.current = centreAnchor(host, hostBox, found, anchorElement)
@@ -290,6 +291,8 @@ export function PdfViewer ({
       callbacks.current.onVisiblePage(found)
       reportPage(found)
     }
+    callbacks.current.onScrollRatio(max > 0 ? Math.min(1, Math.max(0, host.scrollTop / max)) : 0, found)
+    return true
   }, [reportPage])
 
   const scrollToPage = useCallback((target: number): boolean => {
@@ -303,13 +306,6 @@ export function PdfViewer ({
     activate(target)
     return true
   }, [activate])
-
-  const scrollToRatio = useCallback((ratio: number) => {
-    const host = hostRef.current
-    if (!host) return
-    host.scrollTop = Math.min(1, Math.max(0, ratio)) * Math.max(0, host.scrollHeight - host.clientHeight)
-    measure()
-  }, [measure])
 
   const targetPdfPath = pdfPath || file.path
 
@@ -385,24 +381,25 @@ export function PdfViewer ({
 
   // Land on the stored page once the stack exists.
   useEffect(() => {
-    if (placedRef.current || !infos.length) return
-    placedRef.current = page <= 1 ? true : scrollToPage(page)
-    // Record the viewport centre so the first zoom keeps it.
-    measure()
-  }, [infos.length, page, scrollToPage, measure])
+    const host = hostRef.current
+    if (placedRef.current || !host || !hostWidth || !infos.length) return
+    if (initialScrollRatio !== undefined) {
+      host.scrollTop = initialScrollRatio * Math.max(0, host.scrollHeight - host.clientHeight)
+      if (measure(page)) {
+        placedRef.current = true
+        return
+      }
+    }
+    if (page === 1) host.scrollTop = 0
+    placedRef.current = page === 1 || scrollToPage(page)
+    if (placedRef.current) measure(page)
+  }, [infos.length, hostWidth, page, initialScrollRatio, scrollToPage, measure])
 
   // A page coming from outside the viewer (page input, annotation, citation).
   useEffect(() => {
     if (!infos.length || page === currentRef.current) return
     scrollToPage(page)
   }, [page, infos.length, scrollToPage])
-
-  // Restore the scroll position of the previous session.
-  useEffect(() => {
-    if (!scrollRestore || !infos.length || restoredRef.current === scrollRestore.nonce) return
-    restoredRef.current = scrollRestore.nonce
-    scrollToRatio(scrollRestore.ratio)
-  }, [scrollRestore, infos.length, scrollToRatio])
 
   // Zoom around the viewport centre: the page point under it stays put.
   useLayoutEffect(() => {
@@ -420,9 +417,12 @@ export function PdfViewer ({
     measure()
   }, [zoom, hostWidth, infos.length, measure])
 
-  useEffect(() => () => {
+  useLayoutEffect(() => () => {
     if (frameRef.current) cancelAnimationFrame(frameRef.current)
-  }, [])
+    // A fast tab switch can unmount the viewer before the scroll event or
+    // its animation frame. Read the final offset while the stack still exists.
+    if (placedRef.current && hostRef.current?.clientHeight) measure(currentRef.current)
+  }, [measure])
 
   // Space is the hand-tool modifier: with it held, a left drag pans even over text.
   useEffect(() => {

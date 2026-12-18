@@ -1,11 +1,36 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { parseBlocks, reconcileBlocks, revisionOf, blockAtOffset } from '../src/notes/blocks.ts'
-import { computeInsertion, placementFromPosition } from '../src/notes/placement.ts'
+import { computeInsertion, placementFromPosition, removeInsertion } from '../src/notes/placement.ts'
 import { createNoteInsertService } from '../src/notes/insertService.ts'
 import { buildAnswerCaptureMarkdown, buildCaptureMarkdown, captureTargetNoteId } from '../src/notes/capture.ts'
 import { sourceStatus } from '../src/notes/sourceStatus.ts'
 import { createNoteSessionManager } from '../src/notes/session.ts'
+import { matchesRewriteTarget, touchesSourceLink } from '../src/notes/rewrite.ts'
+
+test('rewrite preview is bound to the note, editor mode, exact body and selected source text', () => {
+  const note = { id: 'a', body: '111222333' }
+  const target = { noteId: 'a', mode: 'source', bodySnapshot: note.body, start: 6, end: 9, original: '333' }
+  assert.equal(matchesRewriteTarget(target, note, 'source'), true)
+  assert.equal(matchesRewriteTarget(target, note, 'wysiwyg'), false)
+  assert.equal(matchesRewriteTarget(target, { ...note, id: 'b' }, 'source'), false)
+  for (const body of ['000111222333', '000222333', '111222333333', '111222']) {
+    assert.equal(matchesRewriteTarget(target, { ...note, body }, 'source'), false)
+  }
+  assert.equal(matchesRewriteTarget({ ...target, start: 3 }, note, 'source'), false)
+  assert.equal(matchesRewriteTarget({ ...target, end: 10 }, note, 'source'), false)
+  const rich = { ...target, mode: 'wysiwyg', start: 7, end: 10 }
+  assert.equal(matchesRewriteTarget(rich, note, 'wysiwyg'), true)
+  assert.equal(matchesRewriteTarget(rich, { ...note, body: '000111222333' }, 'wysiwyg'), false)
+})
+
+test('rewrite rejects partial source chips without blocking adjacent text', () => {
+  const body = '正文[来源](csref:ref1)末尾'
+  assert.equal(touchesSourceLink(body, 0, 2), false)
+  assert.equal(touchesSourceLink(body, 3, 5), true)
+  assert.equal(touchesSourceLink(body, 14, 15), true)
+  assert.equal(touchesSourceLink(body, body.length - 2, body.length), false)
+})
 
 let blockSeq = 0
 const nextBlockId = () => `b${++blockSeq}`
@@ -355,6 +380,90 @@ test('undo restores the body and drops links and anchors of that insert', async 
   assert.equal(harness.links.size, 0)
   assert.equal(harness.anchors.size, 0)
   assert.equal(result.createdLinkIds.length, 1)
+})
+
+test('undo after typing preserves both sides of a capture and updates the caret and block map', async () => {
+  const h = fakeInsertDeps()
+  const service = createNoteInsertService(h.deps)
+  const before = h.note.body
+  await service.insertCapture(captureCommand(h.getBlocks()), {})
+  h.applyStaged()
+  h.note.body = 'xyz' + h.note.body + '手写内容'
+  const caret = h.note.body.length
+  h.deps.readPosition = () => ({
+    docRevision: revisionOf(h.note.body), selection: { from: caret, to: caret }, scrollTop: 73
+  })
+  const result = await service.undo('op-1', {})
+  const expected = 'xyz' + before + '手写内容'
+  assert.equal(result.body, expected)
+  assert.equal(result.position.selection.from, expected.length)
+  assert.equal(result.position.scrollTop, 73)
+  assert.equal(result.position.docRevision, revisionOf(expected))
+  for (const block of result.blocks) assert.equal(block.text, expected.slice(block.from, block.to))
+  h.applyStaged()
+  assert.equal(h.note.body, expected)
+  assert.equal(h.links.size, 0)
+  assert.equal(h.anchors.size, 0)
+  assert.equal(await service.undo('op-1', {}), null)
+})
+
+test('undo an appended AI answer after the rich editor folds a soft break before its chip', async () => {
+  const h = fakeInsertDeps()
+  const service = createNoteInsertService(h.deps)
+  h.note.body = '这是原始内容'
+  await service.insertCapture({
+    ...captureCommand(h.getBlocks()), placement: { kind: 'append' },
+    contentMarkdown: '整理后的回答\n\n以上内容依据课件。\n[第 8 页](csref:NEW)'
+  }, {})
+  h.applyStaged()
+  h.note.body = 'xyz' + h.note.body.trimEnd().replace('。\n[', '。 [')
+  const result = await service.undo('op-1', {})
+  assert.equal(result.body, 'xyz这是原始内容')
+  assert.equal(h.links.size, 0)
+})
+
+test('undo refuses modified, missing or ambiguous captures without removing sources', async () => {
+  const h = fakeInsertDeps()
+  const service = createNoteInsertService(h.deps)
+  const original = h.note.body
+  const { createdLinkIds } = await service.insertCapture(captureCommand(h.getBlocks()), {})
+  h.applyStaged()
+  const after = h.note.body
+  for (const changed of [
+    after.replace('摘录', '已修改'), original, after + after, after + `[复用](csref:${createdLinkIds[0]})`
+  ]) {
+    h.note.body = changed
+    assert.equal(await service.undo('op-1', {}), null)
+    assert.equal(h.note.body, changed)
+    assert.equal(h.takeStaged(), null)
+    assert.equal(h.links.size, 1)
+    assert.equal(h.anchors.size, 2)
+  }
+  h.deps.readNote = () => undefined
+  assert.equal(await service.undo('op-1', {}), null)
+  assert.equal(h.links.size, 1)
+})
+
+test('undo replaces only the separators introduced into an empty paragraph', () => {
+  const body = '开头\n\n\n结尾'
+  const blocks = makeBlocks(body)
+  const blank = blocks.find((block) => !block.text.trim())
+  const insertion = computeInsertion(body, blocks, { kind: 'at-empty-block', blockId: blank.blockId }, '插入')
+  assert.equal(removeInsertion('xyz' + insertion.body, insertion).body, 'xyz' + body)
+  assert.equal(removeInsertion(insertion.body + '\n\n插入', insertion), null)
+})
+
+test('undo and redo of later typing cannot resurrect a capture after banner undo', () => {
+  const manager = createNoteSessionManager({ now: () => 1000 })
+  const before = '正文'
+  const insertion = computeInsertion(before, makeBlocks(before), { kind: 'append' }, '摘录')
+  manager.ensure('n', before)
+  manager.acceptExternalChange('n', before, insertion.body, undefined, undefined, 'capture')
+  manager.syncBody('n', 'xyz' + insertion.body)
+  manager.forceBody('n', 'xyz' + before)
+  manager.forgetOperation('n', 'capture', insertion)
+  assert.equal(manager.undo('n').body, before)
+  assert.equal(manager.redo('n').body, 'xyz' + before)
 })
 
 test('buildCaptureMarkdown keeps the quote block and optional source line', () => {

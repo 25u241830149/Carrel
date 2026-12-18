@@ -1,4 +1,5 @@
-import { Fragment, useEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react'
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react'
+import { currentDraft } from '../courses/questionDrafts'
 import { textCache, useStore } from '../store'
 import type { ChatMessage, ContextScope, ReasoningEffort } from '../types'
 import { activeRoute, authReady, modelOptions, supportsImage, supportsReasoning, supportsTools } from '../lib/providers'
@@ -147,7 +148,9 @@ export function AiPane ({ collapsed, onExpand, onCollapse }: {
   const refreshStaleModels = useStore((s) => s.refreshStaleModels)
   const refreshAllReadyModels = useStore((s) => s.refreshAllReadyModels)
 
-  const [input, setInput] = useState('')
+  const draft = useStore((s) => currentDraft(s.questionDrafts, s.workspace))
+  const setInput = useStore((s) => s.setQuestionDraft)
+  const input = draft?.text ?? ''
   const [sessionQuery, setSessionQuery] = useState('')
   const [summaryExpanded, setSummaryExpanded] = useState(false)
   const [plusSub, setPlusSub] = useState<'scope' | 'sources' | null>(null)
@@ -240,6 +243,13 @@ export function AiPane ({ collapsed, onExpand, onCollapse }: {
     if (composerFocus > 0) inputRef.current?.focus()
   }, [composerFocus])
 
+  useLayoutEffect(() => {
+    const area = inputRef.current
+    if (!area) return
+    area.style.height = 'auto'
+    area.style.height = `${Math.min(150, area.scrollHeight)}px`
+  }, [input, collapsed])
+
   useEffect(() => {
     const list = listRef.current
     if (!list) return
@@ -248,11 +258,8 @@ export function AiPane ({ collapsed, onExpand, onCollapse }: {
   }, [last?.content, last?.reasoning, thread.length])
 
   const send = () => {
-    const question = input.trim()
-    if (!question) return
-    setInput('')
-    if (inputRef.current) inputRef.current.style.height = 'auto'
-    void sendQuestion(question)
+    if (!draft || !input.trim() || streaming) return
+    void sendQuestion(input, draft)
   }
 
   if (collapsed) {
@@ -398,13 +405,9 @@ export function AiPane ({ collapsed, onExpand, onCollapse }: {
             value={input}
             disabled={!activeFile}
             placeholder={activeFile ? `针对第 ${page} 页提问` : '先打开一份资料'}
-            onChange={(event) => {
-              setInput(event.target.value)
-              event.target.style.height = 'auto'
-              event.target.style.height = `${Math.min(150, event.target.scrollHeight)}px`
-            }}
+            onChange={(event) => setInput(event.target.value)}
             onKeyDown={(event) => {
-              if (event.key === 'Enter' && !event.shiftKey) {
+              if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
                 event.preventDefault()
                 send()
               }

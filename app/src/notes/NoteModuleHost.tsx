@@ -204,7 +204,7 @@ function NoteCaptureFeedback () {
           void (async () => {
             const ok = await undoInsert(feedback.operationId)
             setFeedback(null)
-            if (!ok) useStore.getState().notify('撤销失败：插入记录已失效', 'error')
+            if (!ok) useStore.getState().notify('无法确认原摘录的位置，已保留笔记和来源链接', 'error')
           })()
         }}
       >

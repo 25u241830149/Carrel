@@ -134,6 +134,11 @@
   }
 }
 
+::highlight(carrel-quote) {
+  background-color: rgba(214, 148, 72, 0.72);
+  color: inherit;
+}
+
 .md-jump-flash {
   border-radius: 4px;
   animation: carrel-md-flash 2.2s var(--ease-enter) 1;

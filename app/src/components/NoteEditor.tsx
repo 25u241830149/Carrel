@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useStore } from '../store'
-import type { Note } from '../types'
+import type { Note, RewriteTarget } from '../types'
+import { matchesRewriteTarget, touchesSourceLink } from '../notes/rewrite'
 import { truncate } from '../lib/format'
 import { CourseSelect } from './CourseSelect'
 import { IconMore } from './Icons'
@@ -11,13 +12,6 @@ import { SourceInsertButton } from '../notes/SourceInsertButton'
 import { useNoteUi } from '../notes/ui'
 import { WysiwygEditor, type WysiwygHandle, type WysiwygSelection } from '../notes/WysiwygEditor'
 // <<< integration:note-capture-editing
-
-interface RewriteRange {
-  mode: 'wysiwyg' | 'source'
-  start: number
-  end: number
-  text: string
-}
 
 export function NoteEditor ({ note, variant }: { note: Note; variant: 'pane' | 'page' }) {
   const updateNote = useStore((s) => s.updateNote)
@@ -34,7 +28,6 @@ export function NoteEditor ({ note, variant }: { note: Note; variant: 'pane' | '
   const rewrite = useStore((s) => s.rewrite)
   const startRewrite = useStore((s) => s.startRewrite)
   const cancelRewrite = useStore((s) => s.cancelRewrite)
-  const applyRewrite = useStore((s) => s.applyRewrite)
   // >>> integration:note-capture-editing
   const undoNoteEdit = useStore((s) => s.undoNoteEdit)
   const redoNoteEdit = useStore((s) => s.redoNoteEdit)
@@ -50,10 +43,9 @@ export function NoteEditor ({ note, variant }: { note: Note; variant: 'pane' | '
   // <<< integration:note-capture-editing
 
   const [sourceMode, setSourceMode] = useState(false)
-  const [panel, setPanel] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
   const [instruction, setInstruction] = useState('润色，保持原意')
-  const [range, setRange] = useState<RewriteRange | null>(null)
+  const [range, setRange] = useState<RewriteTarget | null>(null)
   const [sourceTriggerTick, setSourceTriggerTick] = useState(0)
 
   const wysiwygRef = useRef<WysiwygHandle>(null)
@@ -95,13 +87,13 @@ export function NoteEditor ({ note, variant }: { note: Note; variant: 'pane' | '
   }, [files, focusOn, note.refs, notify, openFile, setPage, statusInput])
 
   const openRewriteFromSelection = useCallback((sel: WysiwygSelection) => {
-    if (sel.hasCsref) {
-      notify('选区包含来源锚点，请缩小范围以保护引用链接', 'error')
+    if (sel.hasProtectedContent) {
+      notify('选区包含来源、图片或公式，请只选择要整理的文字', 'error')
       return
     }
-    setRange({ mode: 'wysiwyg', start: sel.from, end: sel.to, text: sel.text })
-    setPanel(true)
-  }, [notify])
+    cancelRewrite()
+    setRange({ mode: 'wysiwyg', noteId: note.id, bodySnapshot: note.body, start: sel.from, end: sel.to, original: sel.text })
+  }, [cancelRewrite, note.id, note.body, notify])
 
   const openRewrite = () => {
     if (!sourceMode) {
@@ -122,12 +114,12 @@ export function NoteEditor ({ note, variant }: { note: Note; variant: 'pane' | '
       notify('先在笔记里选中要整理的片段', 'error')
       return
     }
-    if (text.includes('csref:')) {
+    if (touchesSourceLink(note.body, start, end)) {
       notify('选区包含来源锚点，请缩小范围', 'error')
       return
     }
-    setRange({ mode: 'source', start, end, text })
-    setPanel(true)
+    cancelRewrite()
+    setRange({ mode: 'source', noteId: note.id, bodySnapshot: note.body, start, end, original: text })
   }
 
   const pickImage = useCallback(async () => {
@@ -176,7 +168,6 @@ export function NoteEditor ({ note, variant }: { note: Note; variant: 'pane' | '
     }
     lastBodyRef.current = note.body
     setFlash('')
-    setPanel(false)
     setRange(null)
     noteSessions.flush(note.id)
     return () => noteSessions.flush(note.id)
@@ -268,18 +259,36 @@ export function NoteEditor ({ note, variant }: { note: Note; variant: 'pane' | '
   const inlineRefIds = new Set((note.body.match(/csref:([^\s)]+)/g) ?? []).map((item) => item.slice(6)))
   const chipRefs = note.refs.filter((ref) => !inlineRefIds.has(ref.id))
 
+  const mode = sourceMode ? 'source' : 'wysiwyg'
+  const target = rewrite?.noteId === note.id ? rewrite : range?.noteId === note.id ? range : null
+  const stale = target && !matchesRewriteTarget(target, note, mode)
+  const staleMessage = '原文或编辑模式已变化，请重新选中文字后点击「AI 整理」。'
+
+  const validateTarget = (candidate: RewriteTarget) => {
+    const state = useStore.getState()
+    const active = state.notes.find((n) => n.id === state.workspace.activeNoteId) ?? state.notes[0]
+    const valid = active && matchesRewriteTarget(candidate, active, mode) &&
+      (sourceMode ? areaRef.current?.value === active.body : wysiwygRef.current?.matchesTarget(candidate))
+    if (!valid) notify(staleMessage, 'error')
+    return valid
+  }
+
   const handleApplyRewrite = () => {
-    if (!rewrite || rewrite.status !== 'done' || rewrite.noteId !== note.id) return
-    if (range?.mode === 'wysiwyg' && !sourceMode) {
-      wysiwygRef.current?.replaceRange(range.start, range.end, rewrite.text)
-      cancelRewrite()
-      setPanel(false)
-      setRange(null)
-      return
+    if (!rewrite || rewrite.status !== 'done' || !rewrite.text.trim() ||
+        useStore.getState().rewrite !== rewrite || !validateTarget(rewrite)) return
+    if (rewrite.mode === 'wysiwyg') {
+      if (!wysiwygRef.current?.replaceRange(rewrite, rewrite.text)) {
+        notify('未能应用整理结果，请重新选择原文', 'error')
+        return
+      }
+    } else {
+      const body = rewrite.bodySnapshot.slice(0, rewrite.start) + rewrite.text + rewrite.bodySnapshot.slice(rewrite.end)
+      noteSessions.syncBody(rewrite.noteId, body)
+      updateNote(rewrite.noteId, { body })
     }
-    applyRewrite()
-    setPanel(false)
+    cancelRewrite()
     setRange(null)
+    notify('已应用整理结果')
   }
 
   return (
@@ -389,7 +398,7 @@ export function NoteEditor ({ note, variant }: { note: Note; variant: 'pane' | '
         </div>
       </div>
 
-      {panel || rewrite?.noteId === note.id ? (
+      {target ? (
         <div className="rewrite-panel">
           <div className="rewrite-head">
             <span>AI 整理</span>
@@ -412,14 +421,14 @@ export function NoteEditor ({ note, variant }: { note: Note; variant: 'pane' | '
               {rewrite.status === 'error' ? (rewrite.error || '整理失败') : (rewrite.text || '生成中…')}
             </div>
           ) : null}
+          {stale ? <p className="hint rewrite-hint" role="alert">{staleMessage}</p> : null}
           <div className="form-row">
             <button
               type="button"
               className="btn btn-primary btn-small"
-              disabled={rewrite?.status === 'streaming'}
+              disabled={!!stale || rewrite?.status === 'streaming'}
               onClick={() => {
-                if (!range) return
-                void startRewrite({ noteId: note.id, start: range.start, end: range.end, text: range.text, instruction })
+                if (validateTarget(target)) void startRewrite(target, instruction)
               }}
             >
               {rewrite?.status === 'streaming' ? '生成中…' : '开始整理'}
@@ -427,7 +436,7 @@ export function NoteEditor ({ note, variant }: { note: Note; variant: 'pane' | '
             <button
               type="button"
               className="btn btn-small"
-              disabled={rewrite?.status !== 'done' || rewrite.noteId !== note.id}
+              disabled={!!stale || rewrite?.status !== 'done' || rewrite.noteId !== note.id || !rewrite.text.trim()}
               onClick={handleApplyRewrite}
             >
               应用到原文
@@ -437,7 +446,6 @@ export function NoteEditor ({ note, variant }: { note: Note; variant: 'pane' | '
               className="btn btn-ghost btn-small"
               onClick={() => {
                 cancelRewrite()
-                setPanel(false)
                 setRange(null)
               }}
             >

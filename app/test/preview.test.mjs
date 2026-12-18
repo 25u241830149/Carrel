@@ -6,9 +6,35 @@ import os from 'node:os'
 import fs from 'node:fs/promises'
 import { effectivePdfPath, effectivePdfRevision, isOfficeDocument, isPagedFile, isPdfMode } from '../src/lib/office.ts'
 import { renderMarkdownDocument } from '../src/lib/markdownDoc.ts'
+import { locateQuote } from '../src/lib/domPreview.ts'
+import { createContentIndex } from '../src/index/contentIndex.ts'
+import { pageUnits } from '../src/index/units.ts'
 
 const require = createRequire(import.meta.url)
 const officeMain = require('../electron/office.cjs')
+
+test('global Markdown result locates the actual words across formatted text nodes', () => {
+  const raw = '# 标题\n\n' + '普通段落\n\n'.repeat(100) + '关于**进程**隔离的说明'
+  const index = createContentIndex()
+  index.replaceUnits('doc', '1', { kind: 'document', title: 'README.md' }, pageUnits('doc', '1', [raw]))
+  const [hit] = index.search({ text: '进程隔离' })
+  assert.equal(hit.locator.type, 'document-text')
+  const quote = hit.locator.quote.exact
+  assert.deepEqual(locateQuote(['标题', '普通段落'.repeat(100), '关于', '进程', '隔离的说明'], quote), {
+    from: { index: 3, offset: 0 }, to: { index: 4, offset: 2 }
+  })
+  assert.deepEqual(locateQuote([raw], quote), {
+    from: { index: 0, offset: raw.indexOf('进程') }, to: { index: 0, offset: raw.indexOf('隔离') + 2 }
+  })
+})
+
+test('Markdown quote location matches search normalization and ignores missing targets', () => {
+  assert.deepEqual(locateQuote(['原文Ａb ', 'C。'], 'a-bc'), {
+    from: { index: 0, offset: 2 }, to: { index: 1, offset: 1 }
+  })
+  assert.equal(locateQuote(['无关内容'], '进程隔离'), null)
+  assert.equal(locateQuote(['无关内容'], ''), null)
+})
 
 test('renderMarkdownDocument renders KaTeX, highlight.js, task lists, deduplicated TOC and local image tags', () => {
   const md = [

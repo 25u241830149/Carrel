@@ -26,19 +26,21 @@ import { CsRefNode, MathBlockNode, MathInlineNode, NoteImageNode } from './edito
 import { docToMarkdown, markdownToEditorHtml, type ProseNode } from './markdownCodec'
 import { saveBlobToNoteAsset } from './noteImageCache'
 import type { SourceStatusInput } from './sourceStatus'
+import type { RewriteTarget } from '../types'
 import './wysiwyg.css'
 
 export interface WysiwygSelection {
   from: number
   to: number
   text: string
-  hasCsref: boolean
+  hasProtectedContent: boolean
 }
 
 export interface WysiwygHandle {
   focus: () => void
   getSelection: () => WysiwygSelection | null
-  replaceRange: (from: number, to: number, markdownText: string) => void
+  matchesTarget: (target: RewriteTarget) => boolean
+  replaceRange: (target: RewriteTarget, markdownText: string) => boolean
   insertCsRef: (linkId: string, label: string) => void
   insertImageUrl: (url: string, alt?: string) => void
   insertTable: () => void
@@ -506,17 +508,17 @@ export const WysiwygEditor = forwardRef<WysiwygHandle, WysiwygEditorProps>(funct
       lastNoteIdRef.current = noteId
       lastEmittedRef.current = markdown
       editor.commands.setContent(markdownToEditorHtml(markdown), { emitUpdate: false })
+      // External changes have their own per-note checkpoints. Native undo of
+      // setContent would replace the whole document and revive removed chips.
+      editor.view.updateState(EditorState.create({
+        doc: editor.state.doc,
+        plugins: editor.state.plugins
+      }))
       if (switchedNote) {
         setSlash(null)
         setWiki(null)
         setBubble(null)
         setInTable(false)
-        // Reset ProseMirror undo history so Ctrl+Z never leaks the previous note's text
-        const fresh = EditorState.create({
-          doc: editor.state.doc,
-          plugins: editor.state.plugins
-        })
-        editor.view.updateState(fresh)
         if (hostRef.current) hostRef.current.scrollTop = 0
       }
     } finally {
@@ -524,26 +526,47 @@ export const WysiwygEditor = forwardRef<WysiwygHandle, WysiwygEditorProps>(funct
     }
   }, [editor, noteId, markdown])
 
-  const readSelection = useCallback((): WysiwygSelection | null => {
-    if (!editor) return null
-    const { from, to } = editor.state.selection
-    if (from === to) return null
-    let hasCsref = false
+  const readRange = useCallback((from: number, to: number): WysiwygSelection | null => {
+    if (!editor || editor.isDestroyed || from < 0 || from >= to || to > editor.state.doc.content.size) return null
+    let hasProtectedContent = false
     editor.state.doc.nodesBetween(from, to, (node) => {
-      if (node.type.name === 'csref') hasCsref = true
+      if (node.isAtom && !node.isText && node.type.name !== 'hardBreak') hasProtectedContent = true
     })
     const text = editor.state.doc.textBetween(from, to, '\n')
     if (!text.trim()) return null
-    return { from, to, text, hasCsref }
+    return { from, to, text, hasProtectedContent }
   }, [editor])
+
+  const readSelection = useCallback(() => {
+    if (!editor) return null
+    const { from, to } = editor.state.selection
+    return readRange(from, to)
+  }, [editor, readRange])
+
+  const matchesTarget = useCallback((target: RewriteTarget) => {
+    if (target.mode !== 'wysiwyg' || target.noteId !== lastNoteIdRef.current ||
+        target.bodySnapshot !== lastEmittedRef.current) return false
+    const range = readRange(target.start, target.end)
+    return !!range && !range.hasProtectedContent && range.text === target.original
+  }, [readRange])
 
   useImperativeHandle(ref, () => ({
     focus: () => editor?.commands.focus(),
     getSelection: readSelection,
-    replaceRange: (from, to, markdownText) => {
-      if (!editor) return
+    matchesTarget,
+    replaceRange: (target, markdownText) => {
+      if (!editor || !matchesTarget(target) || !markdownText.trim()) return false
+      const { start: from, end: to } = target
+      const doc = editor.state.doc
       const html = markdownToEditorHtml(markdownText)
-      editor.chain().focus().insertContentAt({ from, to }, html).run()
+      // A single paragraph replacing part of a line must not split that line.
+      const fragment = document.createElement('template')
+      fragment.innerHTML = html.trim()
+      const first = fragment.content.firstElementChild
+      const inline = doc.resolve(from).sameParent(doc.resolve(to)) &&
+        fragment.content.childNodes.length === 1 && first?.tagName === 'P'
+      const content = inline ? first.innerHTML : html
+      return !!content.trim() && editor.chain().focus().insertContentAt({ from, to }, content).run()
     },
     insertCsRef: (linkId, label) => {
       editor?.chain().focus().insertContent({ type: 'csref', attrs: { linkId, label } }).run()
@@ -573,7 +596,7 @@ export const WysiwygEditor = forwardRef<WysiwygHandle, WysiwygEditorProps>(funct
         setTimeout(() => hit.classList.remove('wysiwyg-block-flash'), 1600)
       }
     }
-  }), [editor, readSelection])
+  }), [editor, readSelection, matchesTarget])
 
   const promptLink = () => {
     if (!editor) return

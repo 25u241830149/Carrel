@@ -26,7 +26,7 @@ export interface ReaderCaptureEntryProps {
   text: string
   x: number
   y: number
-  onClose?: () => void
+  onClose: () => void
 }
 
 export function ReaderCaptureEntry ({ fileId, fileName, page, text, x, y, onClose }: ReaderCaptureEntryProps) {
@@ -34,7 +34,7 @@ export function ReaderCaptureEntry ({ fileId, fileName, page, text, x, y, onClos
   const activeNoteId = useStore((s) => s.workspace.activeNoteId)
   const lastTarget = useNoteUi((s) => s.lastTargetNoteId)
   const insertSource = useCaptureInsert()
-  const [menuOpen, setMenuOpen] = useState(false)
+  const [menuOpen, setMenuOpen] = useState(notes.length === 0)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const operationId = useRef(uid())
@@ -44,10 +44,7 @@ export function ReaderCaptureEntry ({ fileId, fileName, page, text, x, y, onClos
   const source = { fileId, fileName, page, text }
 
   const insertNow = async () => {
-    if (!targetId) {
-      setError('先新建一份笔记')
-      return
-    }
+    if (!targetId || busy) return
     setBusy(true)
     setError('')
     try {
@@ -56,7 +53,7 @@ export function ReaderCaptureEntry ({ fileId, fileName, page, text, x, y, onClos
         withSource: true,
         operationId: operationId.current
       })
-      onClose?.()
+      onClose()
     } catch (err) {
       setError((err as Error).message || '插入失败')
     } finally {
@@ -67,6 +64,10 @@ export function ReaderCaptureEntry ({ fileId, fileName, page, text, x, y, onClos
   const left = Math.max(8, Math.min(x, window.innerWidth - 220))
   const top = Math.max(8, Math.min(y, window.innerHeight - 60))
 
+  if (menuOpen || !targetId) {
+    return <CaptureMenu source={source} x={left} y={top} onClose={onClose} />
+  }
+
   return (
     <div className="reader-capture" style={{ left, top }}>
       <button type="button" className="btn btn-primary btn-small" disabled={busy} onClick={() => void insertNow()}>
@@ -76,15 +77,13 @@ export function ReaderCaptureEntry ({ fileId, fileName, page, text, x, y, onClos
         type="button"
         className="btn btn-ghost btn-small"
         aria-label="选择目标笔记与落点"
-        aria-expanded={menuOpen}
-        onClick={() => setMenuOpen((value) => !value)}
+        aria-haspopup="dialog"
+        disabled={busy}
+        onClick={() => setMenuOpen(true)}
       >
         ▾
       </button>
       {error ? <span className="reader-capture-error" role="alert">{error}</span> : null}
-      {menuOpen && targetId ? (
-        <CaptureMenu source={source} x={left} y={top + 34} onClose={() => setMenuOpen(false)} />
-      ) : null}
     </div>
   )
 }

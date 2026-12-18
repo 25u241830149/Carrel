@@ -1,3 +1,5 @@
+import { normalize, normalizeText, originalSpan } from '../index/text.ts'
+
 // Shared DOM preview interactions for HTML document viewers (Markdown):
 // - Text selection capture inside a container for SelectionMenu
 // - Non-destructive find-in-page highlighting via CSS Custom Highlight API
@@ -11,6 +13,54 @@ export interface DomSelectPayload {
 
 const FIND_KEY = 'carrel-find'
 const FIND_ACTIVE_KEY = 'carrel-find-active'
+const QUOTE_KEY = 'carrel-quote'
+
+/** Global search indexes Markdown source. Formatting can split a hit across text nodes. */
+export function locateQuote (parts: string[], quote: string) {
+  const needle = normalize(quote)
+  if (!needle) return null
+  const text = parts.join('')
+  const normalized = normalizeText(text)
+  const at = normalized.text.indexOf(needle)
+  if (at < 0) return null
+  const { start, end } = originalSpan(text, normalized, at, needle.length)
+  let offset = 0
+  let from: { index: number; offset: number } | undefined
+  for (const [index, part] of parts.entries()) {
+    const next = offset + part.length
+    if (!from && start < next) from = { index, offset: start - offset }
+    if (from && end <= next) return { from, to: { index, offset: end - offset } }
+    offset = next
+  }
+  return null
+}
+
+/** Use the range's coordinates, since source mode renders the entire file in one pre. */
+export function revealMarkdownQuote (root: HTMLElement, quote: string): (() => void) | null {
+  const stage = root.closest<HTMLElement>('.md-stage')
+  if (!stage) return null
+  const nodes: Node[] = []
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    if (!node.parentElement?.closest('script, style, noscript, .katex-mathml')) nodes.push(node)
+  }
+  const hit = locateQuote(nodes.map((node) => node.nodeValue ?? ''), quote)
+  if (!hit) return null
+  const range = document.createRange()
+  range.setStart(nodes[hit.from.index], hit.from.offset)
+  range.setEnd(nodes[hit.to.index], hit.to.offset)
+  const rect = range.getBoundingClientRect()
+  stage.scrollTop += rect.top - stage.getBoundingClientRect().top - (stage.clientHeight - rect.height) / 2
+  if (!CSS.highlights || typeof Highlight === 'undefined') {
+    flashMarkdownElement(range.startContainer.parentElement)
+    return () => {}
+  }
+  const highlight = new Highlight(range)
+  CSS.highlights.set(QUOTE_KEY, highlight)
+  return () => {
+    if (CSS.highlights.get(QUOTE_KEY) === highlight) CSS.highlights.delete(QUOTE_KEY)
+  }
+}
 
 /**
  * Captures the active browser text selection if it starts and ends inside

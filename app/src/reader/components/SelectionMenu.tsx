@@ -1,7 +1,7 @@
 // Floating menu for a fresh text/region selection. The draft behind it is
 // in-memory only; closing the menu drops it and creates nothing.
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { AnnotationKind } from '../../shared/contracts/reader'
 import { ReaderCaptureEntry } from '../../notes/ReaderCaptureEntry'
 
@@ -23,7 +23,34 @@ interface SelectionMenuProps {
   capture?: { fileId: string; fileName: string; page: number }
 }
 
-export function SelectionMenu ({
+export function SelectionMenu (props: SelectionMenuProps) {
+  const root = useRef<HTMLDivElement>(null)
+  const { onClose } = props
+  useEffect(() => {
+    // The viewer can suppress mousedown. Keep all selection submenus inside
+    // the same boundary so their pointerdown can complete as a click.
+    const onPointerDown = (event: PointerEvent) => {
+      if (event.target instanceof Node && !root.current?.contains(event.target)) onClose()
+    }
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') onClose()
+    }
+    document.addEventListener('pointerdown', onPointerDown)
+    window.addEventListener('keydown', onKey)
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown)
+      window.removeEventListener('keydown', onKey)
+    }
+  }, [onClose])
+
+  return (
+    <div ref={root} style={{ display: 'contents' }}>
+      <SelectionActions {...props} />
+    </div>
+  )
+}
+
+function SelectionActions ({
   x,
   y,
   text,
@@ -41,14 +68,6 @@ export function SelectionMenu ({
   const [noteMode, setNoteMode] = useState(Boolean(initialNote))
   const [captureOpen, setCaptureOpen] = useState(false)
   const [body, setBody] = useState('')
-
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose()
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [onClose])
 
   const left = typeof window === 'undefined' ? x : Math.max(8, Math.min(x, window.innerWidth - 372))
   const top = typeof window === 'undefined' ? y : Math.max(8, Math.min(y + 16, window.innerHeight - 210))

@@ -1,13 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import 'katex/dist/katex.min.css'
 import 'highlight.js/styles/github.css'
-import { textCache } from '../../store'
+import { textCache, useStore } from '../../store'
 import type { FileRec } from '../../types'
 import { renderMarkdownDocument } from '../../lib/markdownDoc'
 import {
   captureContainerSelection,
   clearDomFindHighlights,
   paintDomFindHighlights,
+  revealMarkdownQuote,
   scrollRangeIntoView,
   type DomSelectPayload
 } from '../../lib/domPreview'
@@ -37,6 +38,7 @@ export function MarkdownViewer ({
   const [loading, setLoading] = useState<boolean>(() => !textCache.has(file.id))
   const [error, setError] = useState<string | null>(null)
   const contentRef = useRef<HTMLDivElement | null>(null)
+  const focus = useStore((s) => s.focusQuote?.fileId === file.id ? s.focusQuote : null)
   const rangesRef = useRef<Range[]>([])
 
   useEffect(() => {
@@ -71,6 +73,7 @@ export function MarkdownViewer ({
   }, [file.id, file.path, file.hash])
 
   const rendered = useMemo(() => renderMarkdownDocument(raw || '_没有可显示的内容_'), [raw])
+  const markup = useMemo(() => ({ __html: rendered.html }), [rendered.html])
 
   // Resolve relative local images inside the rendered Markdown via main process.
   useEffect(() => {
@@ -123,6 +126,22 @@ export function MarkdownViewer ({
     }
   }, [searchTerm, matchIndex, rendered.html, showSource, onMatchCount])
 
+  // Wait for the lazy viewer and the right document. Consume each jump once
+  // so reopening a tab cannot replay an old search or disturb in-page find.
+  useEffect(() => {
+    if (!focus || loading || !contentRef.current) return
+    const clearFocus = () => {
+      if (useStore.getState().focusQuote === focus) useStore.setState({ focusQuote: null })
+    }
+    const clearHighlight = revealMarkdownQuote(contentRef.current, focus.quote)
+    const timer = window.setTimeout(clearFocus, 2400)
+    return () => {
+      window.clearTimeout(timer)
+      clearHighlight?.()
+      clearFocus()
+    }
+  }, [focus, loading, markup, showSource])
+
   const handleMouseUp = (event: React.MouseEvent) => {
     const hit = captureContainerSelection(contentRef.current, 1, { x: event.clientX, y: event.clientY })
     if (hit) onSelect(hit)
@@ -170,7 +189,7 @@ export function MarkdownViewer ({
             ref={contentRef}
             className="md-page"
             style={{ maxWidth, fontSize: `${fontSize}px` }}
-            dangerouslySetInnerHTML={{ __html: rendered.html }}
+            dangerouslySetInnerHTML={markup}
           />
         )}
       </div>

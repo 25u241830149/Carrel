@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { textCache, useStore } from '../store'
+import { resumeReading } from '../reader/readingState'
 import type { Rect } from '../types'
 import { PdfViewer, type PdfPointPayload, type PdfRegionPayload, type PdfSelectPayload, type PdfViewState } from './PdfViewer'
 import { DocViewer } from './DocViewer'
@@ -29,7 +30,6 @@ import {
   ReaderToolbar,
   SelectionMenu,
   clamp01,
-  clampReadingState,
   createPdfAdapter,
   filterResolved,
   hitTestAnnotations,
@@ -108,7 +108,7 @@ export function ReaderPane ({ collapsed, onExpand, onCollapse }: {
   const [annoToolsOpen, setAnnoToolsOpen] = useState(false)
   const [draft, setDraft] = useState('1')
   // >>> integration:course-reading-annotation
-  const [resourceId, setResourceId] = useState<string | null>(null)
+  const [opened, setOpened] = useState<{ fileId: string; resourceId: string | null } | null>(null)
   const [rotation, setRotation] = useState<Rotation>(0)
   const [pageBox, setPageBox] = useState({ width: 0, height: 0 })
   const [tool, setTool] = useState<ReaderTool>('select')
@@ -118,15 +118,15 @@ export function ReaderPane ({ collapsed, onExpand, onCollapse }: {
   const [filters, setFilters] = useState<AnnotationFilters>(ALL_FILTERS)
   const [projected, setProjected] = useState<Record<string, Rect[]>>({})
   const [viewReadyTick, setViewReadyTick] = useState(0)
-  const [scrollRestore, setScrollRestore] = useState<{ ratio: number; nonce: number } | null>(null)
   // <<< integration:course-reading-annotation
 
   const adapterRef = useRef<PdfAdapter | null>(null)
   const viewStateRef = useRef<PdfViewState | null>(null)
-  const scrollRatioRef = useRef<number | null>(null)
-  const scrollTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
 
   const file = files.find((item) => item.id === workspace.activeTab)
+  const ready = opened && opened.fileId === file?.id
+  const resourceId = ready ? opened.resourceId : null
+  const scrollRatio = useStore((s) => resourceId ? s.readingStates?.[resourceId]?.location.scrollRatio : undefined)
   const pdfMode = isPdfMode(file)
   const pagedMode = isPagedFile(file)
   const converting = Boolean(file && convertingFiles[file.id])
@@ -168,17 +168,6 @@ export function ReaderPane ({ collapsed, onExpand, onCollapse }: {
   }, [page])
 
   useEffect(() => {
-    if (!popup) return
-    // pointerdown, not mousedown: the viewer cancels pointerdown to own text
-    // selection, which suppresses the compatibility mousedown event.
-    const close = (event: PointerEvent) => {
-      if (!(event.target as HTMLElement).closest('.selection-pop')) setPopup(null)
-    }
-    document.addEventListener('pointerdown', close)
-    return () => document.removeEventListener('pointerdown', close)
-  }, [popup])
-
-  useEffect(() => {
     if (!selected) return
     const close = (event: PointerEvent) => {
       const target = event.target as HTMLElement
@@ -194,49 +183,34 @@ export function ReaderPane ({ collapsed, onExpand, onCollapse }: {
     setPopup(null)
     setSelected(null)
     setProjected({})
-    setResourceId(null)
+    setOpened(null)
     if (!file) return
     let cancelled = false
     ;(async () => {
       const id = await ensureFileResource(file.id)
-      if (cancelled || !id) return
-      setResourceId(id)
-      const saved = useStore.getState().readingStates?.[id]
-      if (!saved) {
-        setShowAnnotations(true)
-        return
-      }
-      const clamped = clampReadingState(saved, file.pageCount || 1)
-      setShowAnnotations(clamped.showAnnotations)
-      if (clamped.location.page && clamped.location.page !== page) setPage(file.id, clamped.location.page)
-      if (clamped.zoom !== zoom) setZoom(clamped.zoom)
-      if (clamped.location.scrollRatio !== undefined) {
-        // Applied once by the viewer as soon as the page stack is laid out.
-        setScrollRestore({ ratio: clamped.location.scrollRatio, nonce: Date.now() })
-      }
+      const state = useStore.getState()
+      if (cancelled || state.workspace.activeTab !== file.id) return
+      setOpened({ fileId: file.id, resourceId: id })
+      if (!id) return
+      const current = state.workspace.pages[file.id]
+      const saved = resumeReading(state.readingStates?.[id], {
+        resourceId: id, page: current, pageCount: file.pageCount || 1, zoom: state.workspace.zoom
+      })
+      setShowAnnotations(saved.showAnnotations)
+      if (saved.location.page && saved.location.page !== current) setPage(file.id, saved.location.page)
+      if (saved.zoom !== state.workspace.zoom) setZoom(saved.zoom)
+      // Further changes are persisted at their source (setPage, setZoom, etc.).
+      setReadingState(id, {
+        location: { ...saved.location, scrollRatio: saved.location.scrollRatio },
+        zoom: saved.zoom,
+        showAnnotations: saved.showAnnotations,
+        layout: saved.layout
+      })
     })()
     return () => {
       cancelled = true
     }
-  }, [file?.id])
-
-  // The pending scroll restore belongs to opening the document; leaving the
-  // reading view drops it so a remount does not jump back to the opening spot.
-  useEffect(() => {
-    if (workspace.readerPanel !== 'doc') setScrollRestore(null)
-  }, [workspace.readerPanel])
-
-  // Persist page, zoom and annotation visibility per resource. The reader is
-  // continuous: pages are stacked and scrolling turns them.
-  useEffect(() => {
-    if (!resourceId) return
-    setReadingState(resourceId, {
-      location: { kind: 'page', page },
-      zoom,
-      layout: 'continuous',
-      showAnnotations
-    })
-  }, [resourceId, page, zoom, showAnnotations, setReadingState])
+  }, [file?.id, file?.pageCount, ensureFileResource, setPage, setZoom, setReadingState])
 
   const resolved = useMemo<ResolvedAnnotation[]>(() => {
     if (!file || !resourceId) return []
@@ -342,15 +316,25 @@ export function ReaderPane ({ collapsed, onExpand, onCollapse }: {
     if (state.ready) setViewReadyTick((tick) => tick + 1)
   }, [])
 
-  const handleScrollRatio = useCallback((ratio: number) => {
-    scrollRatioRef.current = ratio
-    clearTimeout(scrollTimer.current)
-    scrollTimer.current = setTimeout(() => {
-      const id = resourceId
-      if (!id) return
-      setReadingState(id, { location: { scrollRatio: ratio } })
-    }, 500)
-  }, [resourceId, setReadingState])
+  // Batch scrolling within a page, but flush the last measurement on tab change.
+  const pendingScroll = useRef<{ timer: ReturnType<typeof setTimeout>; save: () => void } | null>(null)
+  const handleScrollRatio = useCallback((ratio: number, measuredPage: number) => {
+    if (!resourceId || !file) return
+    clearTimeout(pendingScroll.current?.timer)
+    const save = () => {
+      pendingScroll.current = null
+      const state = useStore.getState()
+      if (state.workspace.pages[file.id] !== measuredPage) return
+      if (state.readingStates?.[resourceId]?.location.scrollRatio === ratio) return
+      setReadingState(resourceId, { location: { scrollRatio: ratio } })
+    }
+    pendingScroll.current = { save, timer: setTimeout(save, 250) }
+  }, [file, resourceId, setReadingState])
+
+  useEffect(() => () => {
+    clearTimeout(pendingScroll.current?.timer)
+    pendingScroll.current?.save()
+  }, [resourceId, collapsed, workspace.readerPanel])
 
   const fallbackDraft = (payload: PdfSelectPayload): SelectionDraft | null => {
     if (!file || !resourceId) return null
@@ -808,8 +792,9 @@ export function ReaderPane ({ collapsed, onExpand, onCollapse }: {
                   void navigation.navigateToLink(linkId).catch((error: Error) => notify(error.message || '无法打开关联来源', 'error'))
                 }}
               />
-            ) : pdfMode ? (
+            ) : pdfMode && !ready ? null : pdfMode ? (
               <PdfViewer
+                key={file.id}
                 file={file}
                 pdfPath={effectivePdfPath(file)}
                 page={page}
@@ -818,7 +803,7 @@ export function ReaderPane ({ collapsed, onExpand, onCollapse }: {
                 panMode={panMode}
                 focusQuote={focusQuote && focusQuote.fileId === file.id ? focusQuote : null}
                 searchTerm={searchOpen ? query.trim() : ''}
-                scrollRestore={scrollRestore}
+                initialScrollRatio={scrollRatio}
                 overlay={overlay}
                 onSelect={handleSelect}
                 onAnnotationClick={handleAnnotationClick}

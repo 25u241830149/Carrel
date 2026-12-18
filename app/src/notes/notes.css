@@ -145,18 +145,6 @@
 }
 .capture-source-toggle { display: flex; align-items: center; gap: 6px; color: var(--muted); }
 .capture-actions { display: flex; gap: 6px; margin-top: 10px; }
-.capture-feedback {
-  margin-top: 8px;
-  padding-top: 8px;
-  border-top: 1px dashed var(--line);
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  flex-wrap: wrap;
-  color: var(--ink-2);
-}
-.capture-feedback .link { border: 0; background: none; padding: 0; color: var(--accent); }
-.capture-feedback .link:hover { text-decoration: underline; }
 
 .reader-capture {
   position: fixed;
