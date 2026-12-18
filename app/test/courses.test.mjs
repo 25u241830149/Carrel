@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { migrateCourseState } from '../src/courses/migrate.ts'
+import { courseForImport } from '../src/courses/import.ts'
 import { closeDocumentTab, sessionForFile } from '../src/courses/documentTabs.ts'
 import { clearSentDraft, currentDraft, editDraft } from '../src/courses/questionDrafts.ts'
 
@@ -32,6 +33,14 @@ const file = (id, name) => ({
 })
 
 const message = (id, fileId, createdAt) => ({ id, role: 'user', content: id, createdAt, fileId })
+
+test('Ctrl+O and drop target the open course only on its detail page', () => {
+  assert.equal(courseForImport({ view: 'course', courseId: 'algorithms' }), 'algorithms')
+  assert.equal(courseForImport({ view: 'course', courseId: null }), null)
+  for (const view of ['home', 'courses', 'library', 'workspace', 'notes']) {
+    assert.equal(courseForImport({ view, courseId: 'previous' }), null)
+  }
+})
 
 test('question drafts are separate by document and session, including shared and new chats', () => {
   const a = { activeTab: 'A', activeSessionId: 'shared' }

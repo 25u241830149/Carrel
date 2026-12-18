@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useStore } from './store'
+import { courseForImport } from './courses/import'
 import { TopBar } from './components/TopBar'
 import { HomePage } from './components/HomePage'
 import { CoursesPage } from './components/CoursesPage'
@@ -40,7 +41,7 @@ export default function App () {
       const state = useStore.getState()
       if (event.key.toLowerCase() === 'o') {
         event.preventDefault()
-        void window.cs.pickFiles().then((paths) => state.importPaths(paths))
+        void state.importDialog(courseForImport(state))
       } else if (event.key.toLowerCase() === 'k') {
         event.preventDefault()
         if (!state.workspace.activeTab) {
@@ -76,7 +77,7 @@ export default function App () {
         const paths = Array.from(event.dataTransfer.files).map((file) => window.cs.pathForFile(file)).filter(Boolean)
         if (paths.length) {
           const state = useStore.getState()
-          void state.importPaths(paths, state.view === 'course' ? state.courseId : null)
+          void state.importPaths(paths, courseForImport(state))
         }
       }}
     >
