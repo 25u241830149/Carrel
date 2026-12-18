@@ -345,7 +345,7 @@ const REWRITE_PROMPT = '你是笔记编辑器。只改写用户给出的片段�
 const COURSE_COLORS = ['#4f6858', '#8a7443', '#665f7a', '#8a5f50', '#4f6a56', '#6b5733']
 
 export const useStore = create<Store>((set, get) => {
-  const { persist, flush } = createStateSaver({
+  const saver = createStateSaver({
     write: () => window.cs.saveState(snapshot(get())),
     collectPending: () => noteSessions.flushPending(),
     status: (saveStatus) => {
@@ -356,6 +356,13 @@ export const useStore = create<Store>((set, get) => {
       }
     }
   })
+
+  // Migration transactions can request a save before the remaining records load.
+  let pendingMigration = false
+  const persist = (quiet = false) => {
+    if (!get().hydrated) pendingMigration = true
+    else saver.persist(quiet)
+  }
 
   const sharedPort: SharedDataPort = {
     read: () => ({ resources: get().resources, anchors: get().anchors, links: get().links }),
@@ -525,7 +532,7 @@ export const useStore = create<Store>((set, get) => {
     convertingFiles: {},
     courseId: null,
     saveStatus: 'saved',
-    flushState: async () => get().hydrated && flush(),
+    flushState: async () => get().hydrated && saver.flush(),
     selection: null,
     focusQuote: null,
     toasts: [],
@@ -553,7 +560,8 @@ export const useStore = create<Store>((set, get) => {
 
     hydrate: async () => {
       const { state, auth } = await window.cs.getState()
-      if (state && state.workspace) {
+      if (state !== null) {
+        if (!state?.workspace || !Array.isArray(state.files) || !Array.isArray(state.notes)) throw new Error('存档格式异常')
         const { connections, activeModel } = adoptSaved(state)
         const defaults: WorkspaceState = {
           tabs: [],
@@ -607,8 +615,7 @@ export const useStore = create<Store>((set, get) => {
           mindMaps: state.mindMaps ?? [],
           workspace: migrated.workspace,
           connections: connections.map((item) => withAuth(item, auth[item.id])),
-          activeModel,
-          hydrated: true
+          activeModel
         })
         // Persist the migrated courses/sessions once, so ids stay stable on next launch.
         if (!Array.isArray(saved.courses) || migrated.sessions.length !== (saved.sessions?.length ?? 0)) persist(true)
@@ -650,7 +657,7 @@ export const useStore = create<Store>((set, get) => {
             get().notify(`${migration.failures.length} 条旧标注迁移失败，原始数据已保留`, 'error')
           }
         } catch {
-          get().notify('旧标注迁移失败，原始数据已保留', 'error')
+          throw new Error('旧标注迁移失败，已停止载入')
         }
         // <<< integration:course-reading-annotation
       } else {
@@ -675,8 +682,7 @@ export const useStore = create<Store>((set, get) => {
             enableWebSearch: true,
             reasoningEffort: 'auto',
             activeSessionId: null
-          },
-          hydrated: true
+          }
         })
       }
       // >>> integration:note-capture-editing
@@ -688,6 +694,7 @@ export const useStore = create<Store>((set, get) => {
       const knownNotes = new Set(get().notes.map((note) => note.id))
       const tabs = (get().workspace.noteTabs ?? []).filter((id) => knownNotes.has(id)).slice(-5)
       set({
+        hydrated: true,
         noteBlocks: migrated.blocks,
         notePositions: migrated.positions,
         workspace: {
@@ -695,6 +702,10 @@ export const useStore = create<Store>((set, get) => {
           noteTabs: tabs.length > 0 ? tabs : get().notes.slice(0, 5).map((note) => note.id)
         }
       })
+      if (pendingMigration) {
+        pendingMigration = false
+        persist(true)
+      }
       // <<< integration:note-capture-editing
       // Load cached remote models.dev metadata and subscribe to background 24h updates.
       try {

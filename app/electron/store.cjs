@@ -10,6 +10,7 @@ const { app, safeStorage } = require('electron')
 
 const dir = () => app.getPath('userData')
 const statePath = () => path.join(dir(), 'state.json')
+const backupPath = () => path.join(dir(), 'state.json.bak')
 const secretsPath = () => path.join(dir(), 'secrets.json')
 const textsDir = () => path.join(dir(), 'texts')
 const previewsDir = () => path.join(dir(), 'previews')
@@ -35,16 +36,89 @@ async function writeAtomic (file, data) {
   await fsp.rename(tmp, file)
 }
 
+// Unlike a cache miss, an unreadable workspace must never start a new library.
+function validateState (state) {
+  const record = (value) => value && typeof value === 'object' && !Array.isArray(value)
+  if (!record(state?.workspace) || !Array.isArray(state.files) || !Array.isArray(state.notes)) {
+    throw new Error('学习存档缺少必要数据')
+  }
+  for (const key of ['messages', 'annotations', 'courses', 'sessions', 'noteTrash', 'quizzes', 'mindMaps']) {
+    if (key in state && !Array.isArray(state[key])) throw new Error('学习存档格式异常')
+  }
+  return state
+}
+
+function readPrimary () {
+  try {
+    return fs.readFileSync(statePath(), 'utf8')
+  } catch (err) {
+    if (err.code !== 'ENOENT') throw err
+    return null
+  }
+}
+
+// Preserve the last session before a migration or edit replaces it.
+let canSave = false
+let checkpoint = null
+let backupWritten = false
+function loadState () {
+  canSave = false
+  checkpoint = null
+  backupWritten = false
+  const raw = readPrimary()
+  if (raw === null) {
+    try {
+      fs.statSync(backupPath())
+    } catch (err) {
+      if (err.code !== 'ENOENT') throw err
+      canSave = true
+      return null
+    }
+    throw new Error('主存档缺失，检测到本地备份')
+  }
+  const state = validateState(JSON.parse(raw))
+  checkpoint = raw
+  canSave = true
+  return state
+}
+
+function savedConnections () {
+  const raw = readPrimary()
+  const state = raw === null ? null : validateState(JSON.parse(raw))
+  return state?.connections ?? state?.providers ?? []
+}
+
+async function restoreBackup () {
+  if (canSave) throw new Error('当前存档已打开')
+  const backup = fs.readFileSync(backupPath(), 'utf8')
+  validateState(JSON.parse(backup))
+  const raw = readPrimary()
+  if (raw !== null) {
+    let damaged = false
+    try { validateState(JSON.parse(raw)) } catch { damaged = true }
+    if (!damaged) throw new Error('当前存档可读取，请重试打开')
+    // Preserve the original bytes even if decoding or parsing failed.
+    await fsp.copyFile(statePath(), path.join(dir(), `state.damaged-${crypto.randomUUID()}.json`), fs.constants.COPYFILE_EXCL)
+  }
+  await writeAtomic(statePath(), backup)
+}
+
 let queue = Promise.resolve()
 function saveState (state) {
-  const write = queue.then(() => writeAtomic(statePath(), JSON.stringify(state)))
+  const write = queue.then(async () => {
+    if (!canSave) throw new Error('存档尚未成功读取，已阻止写入')
+    const data = JSON.stringify(validateState(state))
+    if (checkpoint && checkpoint !== data) {
+      await writeAtomic(backupPath(), checkpoint)
+      checkpoint = null
+      backupWritten = true
+    }
+    await writeAtomic(statePath(), data)
+    if (!backupWritten) checkpoint = data
+  })
   // Recover the queue for the next write, but let this caller observe failure.
   queue = write.catch((err) => { console.error('[store] save failed', err) })
   return write
-}
-
-function loadState () {
-  return readJSON(statePath(), null)
 }
 
 function hashFile (file) {
@@ -185,7 +259,7 @@ async function readNoteImage (assetId) {
 }
 
 module.exports = {
-  ensureDirs, previewsDir, noteAssetsDir, loadState, saveState, probe, hashFile,
+  ensureDirs, previewsDir, noteAssetsDir, loadState, savedConnections, restoreBackup, saveState, probe, hashFile,
   setSecret, getSecret, clearSecret, hasSecret,
   saveText, loadText, saveNoteImage, readNoteImage
 }

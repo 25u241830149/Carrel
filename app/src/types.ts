@@ -588,6 +588,8 @@ export interface AIEvent {
 
 export interface Bridge {
   getState(): Promise<{ state: PersistedState | null; auth: Record<string, ProviderAuthState>; version: string }>
+  restoreBackup(): Promise<void>
+  showDataFolder(): Promise<string>
   saveState(state: PersistedState): Promise<void>
   pickFiles(): Promise<string[]>
   probe(path: string): Promise<{ path: string; name: string; ext: string; size: number; mtime: number; hash: string }>
