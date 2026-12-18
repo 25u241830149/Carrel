@@ -54,7 +54,18 @@ contextBridge.exposeInMainWorld('cs', {
       ipcRenderer.removeAllListeners('ai:error')
     }
   },
-  onFlush: (callback) => ipcRenderer.on('app:flush', callback),
-  flushed: () => ipcRenderer.send('app:flushed'),
+  onFlush: (callback) => {
+    const handler = async (_event, id) => {
+      let saved = false
+      try {
+        saved = await callback() === true
+      } catch (err) {
+        console.error('[close] save failed', err)
+      }
+      ipcRenderer.send('app:flushed', id, saved)
+    }
+    ipcRenderer.on('app:flush', handler)
+    return () => ipcRenderer.removeListener('app:flush', handler)
+  },
   pathForFile: (file) => webUtils.getPathForFile(file)
 })

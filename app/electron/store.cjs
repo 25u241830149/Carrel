@@ -37,10 +37,10 @@ async function writeAtomic (file, data) {
 
 let queue = Promise.resolve()
 function saveState (state) {
-  queue = queue
-    .then(() => writeAtomic(statePath(), JSON.stringify(state)))
-    .catch((err) => { console.error('[store] save failed', err) })
-  return queue
+  const write = queue.then(() => writeAtomic(statePath(), JSON.stringify(state)))
+  // Recover the queue for the next write, but let this caller observe failure.
+  queue = write.catch((err) => { console.error('[store] save failed', err) })
+  return write
 }
 
 function loadState () {

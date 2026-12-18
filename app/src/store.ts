@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import { createStateSaver, type SaveStatus } from './lib/stateSaver'
 import { matchesRewriteTarget } from './notes/rewrite'
 import type {
   ActiveModel, AIEvent, AIMessage, ChatMessage, Course, CredentialSource, FileKind, FileRec,
@@ -70,7 +71,8 @@ interface Store extends PersistedState {
   convertingFiles: Record<string, boolean>
   /** Course shown by the course detail view; null is 未归类. */
   courseId: string | null
-  saveStatus: 'saved' | 'saving' | 'error'
+  saveStatus: SaveStatus
+  flushState: () => Promise<boolean>
   selection: {
     fileId: string
     page: number
@@ -304,8 +306,6 @@ function snapshot (state: Store): PersistedState {
   }
 }
 
-let saveTimer: ReturnType<typeof setTimeout> | undefined
-
 // >>> integration:course-reading-annotation
 /** Document Resource.id for an existing file; never a raw fileId. */
 function documentResourceId (state: { resources: Store['resources'] }, fileId: string): string | undefined {
@@ -345,33 +345,17 @@ const REWRITE_PROMPT = '你是笔记编辑器。只改写用户给出的片段�
 const COURSE_COLORS = ['#4f6858', '#8a7443', '#665f7a', '#8a5f50', '#4f6a56', '#6b5733']
 
 export const useStore = create<Store>((set, get) => {
-  /**
-   * `quiet` writes the same snapshot without flashing the save indicator:
-   * reading progress and view state are not document content.
-   */
-  const persist = (quiet = false) => {
-    if (!quiet) set({ saveStatus: 'saving' })
-    clearTimeout(saveTimer)
-    saveTimer = setTimeout(async () => {
-      try {
-        await window.cs.saveState(snapshot(get()))
-        set({ saveStatus: 'saved' })
-      } catch {
-        set({ saveStatus: 'error' })
+  const { persist, flush } = createStateSaver({
+    write: () => window.cs.saveState(snapshot(get())),
+    collectPending: () => noteSessions.flushPending(),
+    status: (saveStatus) => {
+      if (get().saveStatus === saveStatus) return
+      set({ saveStatus })
+      if (saveStatus === 'error') {
+        get().notify('本地保存失败，请检查磁盘空间和写入权限，按 Ctrl+S 重试。', 'error')
       }
-    }, 350)
-  }
-
-  const flush = async () => {
-    clearTimeout(saveTimer)
-    try {
-      await window.cs.saveState(snapshot(get()))
-      set({ saveStatus: 'saved' })
-    } catch {
-      set({ saveStatus: 'error' })
     }
-  }
-  ;(globalThis as unknown as { __csFlush: () => Promise<void> }).__csFlush = flush
+  })
 
   const sharedPort: SharedDataPort = {
     read: () => ({ resources: get().resources, anchors: get().anchors, links: get().links }),
@@ -541,6 +525,7 @@ export const useStore = create<Store>((set, get) => {
     convertingFiles: {},
     courseId: null,
     saveStatus: 'saved',
+    flushState: async () => get().hydrated && flush(),
     selection: null,
     focusQuote: null,
     toasts: [],

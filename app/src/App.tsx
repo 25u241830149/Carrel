@@ -25,13 +25,16 @@ export default function App () {
   // <<< integration:unified-content-index
 
   useEffect(() => {
-    void useStore.getState().hydrate()
+    const ready = useStore.getState().hydrate()
     const off = window.cs.onAI((event) => useStore.getState().handleAIEvent(event))
-    window.cs.onFlush(async () => {
-      await (globalThis as unknown as { __csFlush?: () => Promise<void> }).__csFlush?.()
-      window.cs.flushed()
+    const offFlush = window.cs.onFlush(async () => {
+      await ready
+      return useStore.getState().flushState()
     })
-    return off
+    return () => {
+      offFlush()
+      off()
+    }
   }, [])
 
   useEffect(() => {
@@ -52,7 +55,7 @@ export default function App () {
         state.focusComposer()
       } else if (event.key.toLowerCase() === 's') {
         event.preventDefault()
-        void (globalThis as unknown as { __csFlush?: () => Promise<void> }).__csFlush?.()
+        void state.flushState()
       }
     }
     window.addEventListener('keydown', onKey)

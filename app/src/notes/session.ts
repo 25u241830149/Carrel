@@ -328,6 +328,10 @@ export function createNoteSessionManager (initial: SessionHooks = {}) {
       if (session) persistNow(session)
     },
 
+    flushPending (): void {
+      for (const noteId of timers.keys()) manager.flush(noteId)
+    },
+
     /** Later typing checkpoints must not resurrect a removed capture or its links. */
     forgetOperation (noteId: string, operationId: string, insertion: Insertion): void {
       const session = sessions.get(noteId)
