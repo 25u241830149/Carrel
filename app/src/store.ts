@@ -43,6 +43,7 @@ import { noteSessions } from './notes/session'
 import { createNoteInsertService, type NoteDocumentCommit } from './notes/insertService'
 import { ensureNoteState } from './notes/migrate'
 import { migrateCourseState } from './courses/migrate'
+import { closeDocumentTab, sessionForFile } from './courses/documentTabs'
 import { revisionOf } from './notes/blocks'
 import {
   buildAnswerCaptureMarkdown, buildCaptureMarkdown, capturePlacement, captureTargetNoteId, sourceLabel, stripCiteMarkers
@@ -1030,14 +1031,6 @@ export const useStore = create<Store>((set, get) => {
       // >>> integration:course-reading-annotation
       await get().ensureFileResource(id)
       // <<< integration:course-reading-annotation
-      // Keep the open session when it still covers this file; otherwise pick
-      // the newest one, even if it was filed under another course.
-      const current = get().sessions.find((item) => item.id === get().workspace.activeSessionId)
-      const session = current && !current.archivedAt && current.scopeFileIds.includes(id)
-        ? current
-        : get().sessions
-            .filter((item) => !item.archivedAt && item.scopeFileIds.includes(id))
-            .sort((a, b) => b.updatedAt - a.updatedAt)[0]
       set((s) => {
         const tabs = s.workspace.tabs.includes(id) ? s.workspace.tabs : [...s.workspace.tabs, id]
         return {
@@ -1046,7 +1039,7 @@ export const useStore = create<Store>((set, get) => {
             ...s.workspace,
             tabs,
             activeTab: id,
-            activeSessionId: session?.id ?? null,
+            activeSessionId: sessionForFile(s.sessions, s.workspace.activeSessionId, id),
             pages: { ...s.workspace.pages, [id]: s.workspace.pages[id] ?? 1 }
           },
           files: s.files.map((f) => (f.id === id ? { ...f, lastOpenedAt: Date.now() } : f))
@@ -1086,11 +1079,10 @@ export const useStore = create<Store>((set, get) => {
     },
 
     closeTab: (id) => {
-      set((s) => {
-        const tabs = s.workspace.tabs.filter((t) => t !== id)
-        const activeTab = s.workspace.activeTab === id ? tabs[tabs.length - 1] ?? null : s.workspace.activeTab
-        return { workspace: { ...s.workspace, tabs, activeTab } }
-      })
+      set((s) => ({
+        workspace: closeDocumentTab(s.workspace, s.sessions, id),
+        selection: s.selection?.fileId === id ? null : s.selection
+      }))
       persist()
     },
 

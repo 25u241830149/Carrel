@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { migrateCourseState } from '../src/courses/migrate.ts'
+import { closeDocumentTab, sessionForFile } from '../src/courses/documentTabs.ts'
 
 const workspace = {
   tabs: [],
@@ -30,6 +31,33 @@ const file = (id, name) => ({
 })
 
 const message = (id, fileId, createdAt) => ({ id, role: 'user', content: id, createdAt, fileId })
+
+test('closing the active document restores the same conversation as opening the next tab', () => {
+  const sessions = [
+    { id: 'a', scopeFileIds: ['A'], updatedAt: 8 },
+    { id: 'old', scopeFileIds: ['B'], updatedAt: 1 },
+    { id: 'recent', scopeFileIds: ['B'], updatedAt: 2 },
+    { id: 'hidden', scopeFileIds: ['B'], updatedAt: 3, archivedAt: 4 }
+  ]
+  const current = { ...workspace, tabs: ['A', 'B'], activeTab: 'A', activeSessionId: 'a' }
+  const next = closeDocumentTab(current, sessions, 'A')
+  assert.equal(next.activeTab, 'B')
+  assert.equal(next.activeSessionId, 'recent')
+  assert.equal(next.activeSessionId, sessionForFile(sessions, 'a', 'B'))
+  assert.equal(closeDocumentTab(next, sessions, 'B').activeSessionId, null)
+  assert.equal(closeDocumentTab(current, [sessions[0]], 'A').activeSessionId, null)
+  assert.equal(closeDocumentTab(current, sessions, 'B').activeSessionId, 'a')
+  assert.equal(closeDocumentTab({ ...current, activeSessionId: null }, sessions, 'B').activeSessionId, null)
+})
+
+test('closing a tab keeps a shared conversation when it covers the remaining file', () => {
+  const sessions = [
+    { id: 'newer', scopeFileIds: ['B'], updatedAt: 2 },
+    { id: 'shared', scopeFileIds: ['A', 'B'], updatedAt: 1 }
+  ]
+  const current = { ...workspace, tabs: ['B', 'A'], activeTab: 'A', activeSessionId: 'shared' }
+  assert.equal(closeDocumentTab(current, sessions, 'A').activeSessionId, 'shared')
+})
 
 test('legacy messages group into one session per document', () => {
   const out = migrateCourseState({
