@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { migrateCourseState } from '../src/courses/migrate.ts'
 import { closeDocumentTab, sessionForFile } from '../src/courses/documentTabs.ts'
+import { clearSentDraft, currentDraft, editDraft } from '../src/courses/questionDrafts.ts'
 
 const workspace = {
   tabs: [],
@@ -31,6 +32,54 @@ const file = (id, name) => ({
 })
 
 const message = (id, fileId, createdAt) => ({ id, role: 'user', content: id, createdAt, fileId })
+
+test('question drafts are separate by document and session, including shared and new chats', () => {
+  const a = { activeTab: 'A', activeSessionId: 'shared' }
+  const b = { activeTab: 'B', activeSessionId: 'shared' }
+  const fresh = { activeTab: 'B', activeSessionId: null }
+  const question = '为什么完全背包允许重复选择同一件物品？'
+  let drafts = editDraft({}, b, question)
+  assert.equal(currentDraft(drafts, a), undefined)
+  assert.equal(currentDraft(drafts, fresh), undefined)
+  drafts = editDraft(drafts, a, '第一行\n第二行')
+  drafts = editDraft(drafts, fresh, '另一个问题')
+  assert.equal(currentDraft(drafts, b).text, question)
+  assert.equal(currentDraft(drafts, a).text, '第一行\n第二行')
+  assert.equal(currentDraft(drafts, fresh).text, '另一个问题')
+  assert.equal(currentDraft(drafts, workspace), undefined)
+  drafts = editDraft(drafts, fresh, '')
+  assert.equal(currentDraft(drafts, fresh), undefined)
+  assert.equal(currentDraft(drafts, b).text, question)
+})
+
+test('returning to a document resumes the draft even before the first question is sent', () => {
+  const sessions = [
+    { id: 'older', scopeFileIds: ['B'], updatedAt: 1 },
+    { id: 'recent', scopeFileIds: ['B'], updatedAt: 2 }
+  ]
+  const fresh = { activeTab: 'B', activeSessionId: null }
+  const current = { ...workspace, tabs: ['B', 'A'], activeTab: 'A', activeSessionId: 'a' }
+  let drafts = editDraft({}, { ...fresh, activeSessionId: 'older' }, '草稿')
+  assert.equal(sessionForFile(sessions, 'a', 'B', drafts), 'older')
+  assert.equal(sessionForFile(sessions.slice(1), 'a', 'B', drafts), 'recent')
+  drafts = editDraft(drafts, fresh, '新提问')
+  assert.equal(sessionForFile(sessions, 'a', 'B', drafts), null)
+  assert.equal(closeDocumentTab(current, sessions, 'A', drafts).activeSessionId, null)
+  assert.equal(sessionForFile(sessions, 'recent', 'B', drafts), 'recent')
+})
+
+test('late send acknowledgement cannot clear a later edit or a different conversation', () => {
+  const first = { activeTab: 'A', activeSessionId: 'first' }
+  const other = { activeTab: 'A', activeSessionId: 'other' }
+  const original = editDraft({}, first, '你好')
+  const sent = currentDraft(original, first)
+  const drafts = editDraft(original, other, '另一个草稿')
+  const retyped = editDraft(editDraft(drafts, first, ''), first, '你好')
+  assert.equal(clearSentDraft(retyped, sent), retyped)
+  const cleared = clearSentDraft(drafts, sent)
+  assert.equal(currentDraft(cleared, first), undefined)
+  assert.equal(currentDraft(cleared, other).text, '另一个草稿')
+})
 
 test('closing the active document restores the same conversation as opening the next tab', () => {
   const sessions = [

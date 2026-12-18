@@ -44,6 +44,7 @@ import { createNoteInsertService, type NoteDocumentCommit } from './notes/insert
 import { ensureNoteState } from './notes/migrate'
 import { migrateCourseState } from './courses/migrate'
 import { closeDocumentTab, sessionForFile } from './courses/documentTabs'
+import { clearSentDraft, currentDraft, editDraft, type QuestionDraft, type QuestionDrafts } from './courses/questionDrafts'
 import { revisionOf } from './notes/blocks'
 import {
   buildAnswerCaptureMarkdown, buildCaptureMarkdown, capturePlacement, captureTargetNoteId, sourceLabel, stripCiteMarkers
@@ -83,6 +84,9 @@ interface Store extends PersistedState {
   toasts: Toast[]
   streaming: { reqId: string; messageId: string } | null
   composerFocus: number
+  /** Unsent text lives for this app run only and is excluded from snapshot(). */
+  questionDrafts: QuestionDrafts
+  setQuestionDraft: (text: string) => void
   settingsOpen: boolean
   settingsConnection: string | null
   rewrite: RewriteState | null
@@ -225,7 +229,7 @@ interface Store extends PersistedState {
   startRewrite: (target: RewriteTarget, instruction: string) => Promise<void>
   cancelRewrite: () => void
 
-  sendQuestion: (question: string) => Promise<void>
+  sendQuestion: (question: string, draft?: QuestionDraft) => Promise<void>
   stopAnswer: () => void
   handleAIEvent: (event: AIEvent) => void
   focusComposer: () => void
@@ -542,6 +546,8 @@ export const useStore = create<Store>((set, get) => {
     toasts: [],
     streaming: null,
     composerFocus: 0,
+    questionDrafts: {},
+    setQuestionDraft: (text) => set((s) => ({ questionDrafts: editDraft(s.questionDrafts, s.workspace, text) })),
     settingsOpen: false,
     settingsConnection: null,
     catalogVersion: 0,
@@ -877,6 +883,7 @@ export const useStore = create<Store>((set, get) => {
 
     deleteSession: (id) => {
       set((s) => ({
+        questionDrafts: Object.fromEntries(Object.entries(s.questionDrafts).filter(([, draft]) => draft.sessionId !== id)),
         sessions: s.sessions.filter((session) => session.id !== id),
         messages: s.messages.filter((message) => message.sessionId !== id),
         workspace: s.workspace.activeSessionId === id ? { ...s.workspace, activeSessionId: null } : s.workspace
@@ -1040,7 +1047,7 @@ export const useStore = create<Store>((set, get) => {
             ...s.workspace,
             tabs,
             activeTab: id,
-            activeSessionId: sessionForFile(s.sessions, s.workspace.activeSessionId, id),
+            activeSessionId: sessionForFile(s.sessions, s.workspace.activeSessionId, id, s.questionDrafts),
             pages: { ...s.workspace.pages, [id]: s.workspace.pages[id] ?? savedPage ?? 1 }
           },
           files: s.files.map((f) => (f.id === id ? { ...f, lastOpenedAt: Date.now() } : f))
@@ -1081,7 +1088,7 @@ export const useStore = create<Store>((set, get) => {
 
     closeTab: (id) => {
       set((s) => ({
-        workspace: closeDocumentTab(s.workspace, s.sessions, id),
+        workspace: closeDocumentTab(s.workspace, s.sessions, id, s.questionDrafts),
         selection: s.selection?.fileId === id ? null : s.selection
       }))
       persist()
@@ -1232,6 +1239,7 @@ export const useStore = create<Store>((set, get) => {
     removeFile: (id) => {
       const archived = get().sessions.filter((session) => session.scopeFileIds.includes(id)).map((session) => session.id)
       set((s) => ({
+        questionDrafts: Object.fromEntries(Object.entries(s.questionDrafts).filter(([, draft]) => draft.fileId !== id)),
         files: s.files.filter((f) => f.id !== id),
         sessions: s.sessions.map((session) =>
           session.scopeFileIds.includes(id) ? { ...session, archivedAt: session.archivedAt ?? Date.now() } : session
@@ -1985,7 +1993,7 @@ export const useStore = create<Store>((set, get) => {
       set({ rewrite: null })
     },
 
-    sendQuestion: async (question) => {
+    sendQuestion: async (question, draft) => {
       const state = get()
       const file = state.files.find((f) => f.id === state.workspace.activeTab)
       if (!file) {
@@ -2142,13 +2150,28 @@ export const useStore = create<Store>((set, get) => {
         docRegistry: assembled.docRegistry,
         toolTrace: []
       }
+      // Text extraction and page rendering can outlive a tab change or another edit.
+      const latest = get()
+      if (latest.streaming || latest.workspace.activeTab !== file.id ||
+          latest.workspace.activeSessionId !== state.workspace.activeSessionId) return
+      const pending = currentDraft(latest.questionDrafts, latest.workspace)
+      if (draft && (pending !== draft || draft.text !== question)) return
       const reqId = uid()
       pendingAutoCompact.set(reqId, { sessionId: session.id, shouldAutoCompact: assembled.shouldAutoCompact })
+      // On the first question the provisional composer becomes a real session.
+      // A suggested prompt may start it while the user has an unrelated draft.
+      const workspace = { ...latest.workspace, activeSessionId: session.id }
+      let questionDrafts = latest.questionDrafts
+      if (pending && pending.sessionId !== session.id) {
+        questionDrafts = editDraft(clearSentDraft(questionDrafts, pending), workspace, pending.text)
+      }
+      const submitted = draft && currentDraft(questionDrafts, workspace)
       set((s) => ({
         sessions: s.sessions.some((item) => item.id === session.id)
           ? s.sessions.map((item) => (item.id === session.id ? { ...item, updatedAt: now, lastFileId: file.id } : item))
           : [...s.sessions, session],
-        workspace: { ...s.workspace, activeSessionId: session.id },
+        workspace,
+        questionDrafts,
         messages: [...s.messages, userMessage, assistant],
         streaming: { reqId, messageId: assistant.id },
         selection: null
@@ -2159,20 +2182,27 @@ export const useStore = create<Store>((set, get) => {
       const reasoningEffort = supportsReasoning(model) && state.workspace.reasoningEffort && state.workspace.reasoningEffort !== 'auto'
         ? state.workspace.reasoningEffort
         : undefined
-      const started = await window.cs.startAI(reqId, {
-        route: routeOf(connection, model),
-        system: assembled.system,
-        cacheSystem: assembled.cacheSystem,
-        messages: finalMessages,
-        demoText,
-        enableTools: assembled.toolsEnabled,
-        toolScope,
-        enableWebSearch: assembled.webSearchEnabled,
-        reasoningEffort
-      })
+      try {
+        const started = await window.cs.startAI(reqId, {
+          route: routeOf(connection, model),
+          system: assembled.system,
+          cacheSystem: assembled.cacheSystem,
+          messages: finalMessages,
+          demoText,
+          enableTools: assembled.toolsEnabled,
+          toolScope,
+          enableWebSearch: assembled.webSearchEnabled,
+          reasoningEffort
+        })
+        if (!started) throw new Error('问题未能发送，请重试')
+        if (submitted) set((s) => ({ questionDrafts: clearSentDraft(s.questionDrafts, submitted) }))
+      } catch (error) {
+        get().handleAIEvent({ type: 'error', reqId, message: (error as Error).message || '问题未能发送，请重试' })
+        return
+      }
       // >>> integration:course-reading-annotation
       // Only a message that actually started creates the asks_about relation.
-      if (started && selectionDraft) {
+      if (selectionDraft) {
         try {
           await createAsksAboutLink(
             { selection: selectionDraft, messageId: userMessage.id, conversationId: session.id },
