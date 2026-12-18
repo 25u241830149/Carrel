@@ -5,9 +5,11 @@ import {
   buildHciDemoQuiz,
   extractJsonBlock,
   gradeDemoSubjectiveAnswer,
+  mapForDisplay,
   mindMapBranchToMarkdown,
   parseMindMapResponse,
-  parseQuizResponse
+  parseQuizResponse,
+  quizForDisplay
 } from '../src/studio/engine.ts'
 
 let seq = 0
@@ -15,7 +17,7 @@ const nextId = () => `id_${++seq}`
 
 const sampleSources = {
   files: [
-    { id: 'f1', name: '第04讲_可用性启发式评估.pdf', pages: ['识别而非回忆降低短期记忆负担'] },
+    { id: 'f1', name: '第04讲_可用性启发式评估.pdf', pages: ['识别而非回忆降低短期记忆负担', '防错设计'] },
     { id: 'f2', name: '实验02_可用性测试与SUS量表.md', pages: ['SUS = 2.5 × sum'] }
   ],
   notes: [
@@ -30,13 +32,15 @@ test('extractJsonBlock parses fenced JSON and raw JSON cleanly', () => {
   assert.deepEqual(extractJsonBlock(wrapped), { score: 88 })
 })
 
-test('HCI local demo generates choice, concept, and scenario questions with source refs and grading', () => {
-  const quiz = buildHciDemoQuiz('c1', sampleSources, nextId)
+test('HCI local demo supports grading without claiming user materials as sources', () => {
+  const quiz = buildHciDemoQuiz('c1', nextId)
   assert.equal(quiz.isDemo, true)
   assert.equal(quiz.questions.length, 6)
   const types = new Set(quiz.questions.map((q) => q.type))
   assert.deepEqual([...types].sort(), ['choice', 'concept', 'scenario'])
-  assert.ok(quiz.questions.every((q) => q.source && q.keyPoints.length > 0))
+  assert.deepEqual(quiz.sourceFileIds, [])
+  assert.deepEqual(quiz.sourceNoteIds, [])
+  assert.ok(quiz.questions.every((q) => !q.source && q.keyPoints.length > 0))
 
   const conceptQ = quiz.questions.find((q) => q.type === 'concept')
   assert.ok(conceptQ)
@@ -53,8 +57,11 @@ test('HCI local demo generates choice, concept, and scenario questions with sour
 })
 
 test('HCI local demo mind map builds multi-branch tree and exports clean Markdown branch', () => {
-  const map = buildHciDemoMindMap('c1', sampleSources, nextId)
+  const map = buildHciDemoMindMap('c1', nextId)
   assert.equal(map.isDemo, true)
+  assert.deepEqual(map.sourceFileIds, [])
+  assert.deepEqual(map.sourceNoteIds, [])
+  assert.doesNotMatch(JSON.stringify(map.root), /"source":/)
   assert.ok((map.root.children?.length ?? 0) >= 4)
   const md = mindMapBranchToMarkdown(map.root.children[0])
   assert.match(md, /^## \*\*启发式评估与十大原则\*\*/)
@@ -85,11 +92,54 @@ test('parseQuizResponse and parseMindMapResponse normalize LLM JSON outputs agai
     root: {
       label: '可用性工程',
       summary: '核心体系',
-      children: [{ label: '启发式评估', source: { kind: 'note', title: '第四讲笔记' } }]
+      children: [{ label: '启发式评估', source: { kind: 'note', title: '第四讲笔记', quote: '启发式评估' } }]
     }
   })
   const parsedMap = parseMindMapResponse(mapRaw, sampleSources, nextId)
   assert.equal(parsedMap.root.label, '可用性工程')
   assert.equal(parsedMap.root.children?.[0]?.source?.kind, 'note')
   assert.equal(parsedMap.root.children?.[0]?.source?.id, 'n1')
+})
+
+test('legacy demos hide unrelated links without modifying saved work', () => {
+  const quiz = buildHciDemoQuiz('c1', nextId)
+  const map = buildHciDemoMindMap('c1', nextId)
+  const source = { kind: 'file', id: 'f1', title: '第04讲', page: 1 }
+  quiz.sourceFileIds = map.sourceFileIds = ['f1']
+  quiz.questions[0].source = map.root.children[0].source = source
+  quiz.questions[0].userAnswer = 'A'
+  const displayed = quizForDisplay(quiz)
+  assert.equal(displayed.questions[0].userAnswer, 'A')
+  assert.equal(displayed.questions[0].source, undefined)
+  assert.deepEqual(displayed.sourceFileIds, [])
+  assert.equal(mapForDisplay(map).root.children[0].source, undefined)
+  assert.equal(quiz.questions[0].source, source)
+  assert.equal(map.root.children[0].source, source)
+  assert.equal(quizForDisplay({ ...quiz, isDemo: false }).questions[0].source, source)
+})
+
+test('only unambiguous citations with matching original text can open a source', () => {
+  const source = { kind: 'file', title: '第04讲', page: 2, quote: '防错 设计' }
+  const parse = (ref, sources = sampleSources) =>
+    parseQuizResponse(JSON.stringify([{ type: 'concept', prompt: '举例', source: ref }]), sources, nextId).questions[0].source
+  for (const patch of [{ id: 'unknown' }, { title: '不存在' }, { page: 1 }, { page: 67 },
+    { page: 1.5 }, { quote: '虚构内容' }, { quote: '' }, { kind: 'other' }]) {
+    assert.equal(parse({ ...source, ...patch }), undefined)
+  }
+  const duplicate = { ...sampleSources.files[0], id: 'f3' }
+  const ambiguous = { ...sampleSources, files: [...sampleSources.files, duplicate] }
+  assert.equal(parse(source, ambiguous), undefined)
+  assert.equal(parse({ ...source, id: 'f1' }, ambiguous)?.id, 'f1')
+  const root = { label: '节点', source: { kind: 'note', title: '第四讲笔记', quote: '编造的原文' } }
+  assert.equal(parseMindMapResponse(JSON.stringify(root), sampleSources, nextId).root.source, undefined)
+})
+
+test('choice questions with unusable answers are skipped instead of inventing a correct option', () => {
+  const choice = { type: 'choice', prompt: '选择', options: ['甲', '乙'], answerIndex: 1 }
+  const invalid = [{ answerIndex: undefined }, { answerIndex: 2 }, { answerIndex: 0.5 }, { answerIndex: -1 },
+    { options: ['甲', ' '] }, { options: undefined }].map((patch) => ({ ...choice, ...patch }))
+  assert.throws(() => parseQuizResponse(JSON.stringify(invalid), sampleSources, nextId), /有效题目/)
+  const parsed = parseQuizResponse(JSON.stringify([...invalid, choice]), sampleSources, nextId)
+  assert.equal(parsed.questions.length, 1)
+  assert.equal(parsed.questions[0].answerIndex, 1)
 })
