@@ -4,6 +4,7 @@
 
 import type { NoteBlock, WritingPosition } from './contracts'
 import { blockAtOffset, reconcileBlocks, revisionOf } from './blocks.ts'
+import { removeInsertion, type Insertion } from './placement.ts'
 
 export interface SelectionRange {
   from: number
@@ -230,6 +231,7 @@ export function createNoteSessionManager (initial: SessionHooks = {}) {
       session.undo.push({ body: beforeBody, selection: session.selection, operationId, at: hooks.now() })
       if (session.undo.length > UNDO_LIMIT) session.undo.shift()
       session.redo = []
+      session.lastCheckpointAt = -Infinity
       session.body = afterBody
       session.docRevision = revisionOf(afterBody)
       session.blocks = blocks ?? reconcile(session, afterBody)
@@ -326,12 +328,24 @@ export function createNoteSessionManager (initial: SessionHooks = {}) {
       if (session) persistNow(session)
     },
 
-    /** Drops undo/redo entries that refer to an insert already undone elsewhere. */
-    forgetOperation (noteId: string, operationId: string): void {
+    /** Later typing checkpoints must not resurrect a removed capture or its links. */
+    forgetOperation (noteId: string, operationId: string, insertion: Insertion): void {
       const session = sessions.get(noteId)
       if (!session) return
-      session.undo = session.undo.filter((entry) => entry.operationId !== operationId)
-      session.redo = session.redo.filter((entry) => entry.operationId !== operationId)
+      const index = session.undo.findIndex((entry) => entry.operationId === operationId)
+      const later = session.undo.splice(index < 0 ? 0 : index)
+      for (const entry of later) {
+        if (entry.operationId === operationId) continue
+        const edit = removeInsertion(entry.body, insertion)
+        if (!edit) continue
+        session.undo.push({
+          ...entry,
+          body: edit.body,
+          selection: { from: edit.mapOffset(entry.selection.from), to: edit.mapOffset(entry.selection.to) }
+        })
+      }
+      session.redo = []
+      session.lastCheckpointAt = -Infinity
     },
 
     drop (noteId: string): void {

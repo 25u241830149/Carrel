@@ -462,8 +462,8 @@ export const useStore = create<Store>((set, get) => {
       const note = get().notes.find((item) => item.id === noteId)
       return note ? { body: note.body, title: note.title } : undefined
     },
-    readBlocks: (noteId) => get().noteBlocks[noteId] ?? [],
-    readPosition: (noteId) => get().notePositions[noteId],
+    readBlocks: (noteId) => noteSessions.get(noteId)?.blocks ?? get().noteBlocks[noteId] ?? [],
+    readPosition: (noteId) => noteSessions.positionOf(noteId) ?? get().notePositions[noteId],
     readResource: (resourceId) => get().resources[resourceId],
     readNoteResourceId: (noteId) =>
       Object.values(get().resources).find(
@@ -1479,7 +1479,7 @@ export const useStore = create<Store>((set, get) => {
       )
       if (!committed) return false
       noteSessions.forceBody(committed.noteId, committed.body, committed.blocks, committed.position)
-      noteSessions.forgetOperation(committed.noteId, operationId)
+      noteSessions.forgetOperation(committed.noteId, operationId, committed.insertion)
       if (committed.position?.selection) {
         useNoteUi.getState().requestCaret(committed.noteId, committed.position.selection.from)
       }
@@ -1492,10 +1492,9 @@ export const useStore = create<Store>((set, get) => {
       if (entry.operationId) {
         const ok = await get().undoInsert(entry.operationId)
         if (!ok) {
-          get().notify('这条插入记录已失效，无法撤销来源链接', 'error')
+          get().notify('无法确认原摘录的位置，已保留笔记和来源链接', 'error')
           return
         }
-        noteSessions.commitUndo(noteId)
         return
       }
       const popped = noteSessions.commitUndo(noteId)

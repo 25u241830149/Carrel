@@ -9,7 +9,7 @@ import type {
   NoteSourceCandidate, WritingPosition
 } from './contracts'
 import { blockAtOffset, reconcileBlocks, revisionOf } from './blocks.ts'
-import { computeInsertion } from './placement.ts'
+import { computeInsertion, removeInsertion, type Insertion } from './placement.ts'
 
 /** Note document change committed in the same store write as the shared slices. */
 export interface NoteDocumentCommit {
@@ -42,8 +42,8 @@ export interface NoteInsertDeps {
 export interface InsertRecord {
   operationId: string
   noteId: string
-  before: NoteDocumentCommit
-  result: InsertCaptureResult
+  insertion: Insertion
+  previousPosition: WritingPosition
   linkIds: string[]
   anchorIds: string[]
   at: number
@@ -215,13 +215,8 @@ export function createNoteInsertService (deps: NoteInsertDeps) {
         remember({
           operationId,
           noteId: command.targetNoteId,
-          before: {
-            noteId: command.targetNoteId,
-            body: note.body,
-            blocks: prevBlocks,
-            position: previousPosition
-          },
-          result,
+          insertion,
+          previousPosition,
           linkIds: createdLinkIds,
           anchorIds,
           at: deps.now()
@@ -234,17 +229,41 @@ export function createNoteInsertService (deps: NoteInsertDeps) {
     },
 
     /** Reverts a previous insert, removing links/anchors created by that command. */
-    async undo (operationId: string, tx: StateTransaction): Promise<NoteDocumentCommit | null> {
+    async undo (operationId: string, tx: StateTransaction) {
       const record = records.get(operationId)
       if (!record) return null
-      deps.stageNoteDocument(record.before)
+      const { noteId, insertion, previousPosition } = record
+      const note = deps.readNote(noteId)
+      if (!note) return null
+      const edit = removeInsertion(note.body, insertion)
+      if (!edit || record.linkIds.some((id) => edit.body.includes(`csref:${id})`))) return null
+      const body = edit.body
+      const docRevision = revisionOf(body)
+      const now = deps.now()
+      const blocks = reconcileBlocks({
+        noteId, prev: deps.readBlocks(noteId), body, docRevision, now, nextId: deps.nextId
+      })
+      const current = deps.readPosition(noteId)
+      const selection = current?.selection && current.docRevision === revisionOf(note.body) && note.body !== insertion.body
+        ? { from: edit.mapOffset(current.selection.from), to: edit.mapOffset(current.selection.to) }
+        : previousPosition.selection ?? { from: 0, to: 0 }
+      const caret = Math.min(selection.from, body.length)
+      const block = blockAtOffset(blocks, caret)
+      const position: WritingPosition = {
+        noteId, docRevision, updatedAt: now, blockId: block?.blockId,
+        blockOffset: block ? caret - block.from : undefined,
+        selection: { from: caret, to: Math.min(selection.to, body.length) },
+        scrollTop: current?.scrollTop ?? previousPosition.scrollTop
+      }
+      const committed = { noteId, body, blocks, position }
       for (const linkId of record.linkIds) deps.linkService.removeLink(linkId, tx)
       for (const anchorId of record.anchorIds) deps.anchorService.removeIfUnused(anchorId, tx)
+      deps.stageNoteDocument(committed)
       records.delete(operationId)
       applied.delete(operationId)
       const index = order.indexOf(operationId)
       if (index >= 0) order.splice(index, 1)
-      return record.before
+      return { ...committed, insertion }
     },
 
     /** Result of an operation that was already applied; used for retries. */

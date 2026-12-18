@@ -508,17 +508,17 @@ export const WysiwygEditor = forwardRef<WysiwygHandle, WysiwygEditorProps>(funct
       lastNoteIdRef.current = noteId
       lastEmittedRef.current = markdown
       editor.commands.setContent(markdownToEditorHtml(markdown), { emitUpdate: false })
+      // External changes have their own per-note checkpoints. Native undo of
+      // setContent would replace the whole document and revive removed chips.
+      editor.view.updateState(EditorState.create({
+        doc: editor.state.doc,
+        plugins: editor.state.plugins
+      }))
       if (switchedNote) {
         setSlash(null)
         setWiki(null)
         setBubble(null)
         setInTable(false)
-        // Reset ProseMirror undo history so Ctrl+Z never leaks the previous note's text
-        const fresh = EditorState.create({
-          doc: editor.state.doc,
-          plugins: editor.state.plugins
-        })
-        editor.view.updateState(fresh)
         if (hostRef.current) hostRef.current.scrollTop = 0
       }
     } finally {
