@@ -29,7 +29,7 @@ import { endpointOf, hotPresetModels } from './lib/catalog'
 import { extractPageTexts, dropPdf, loadPdf, renderPageImage, type PageImage } from './lib/pdf'
 import { isOfficeDocument, isPdfMode } from './lib/office'
 import { parseAnswerMulti, stripCiteLines } from './lib/verify'
-import { assembleContext, buildCompactionPrompt, type PageAnnotationInput } from './lib/contextEngine'
+import { assembleContext, buildCompactionPrompt, questionTarget, type PageAnnotationInput } from './lib/contextEngine'
 import { uid } from './lib/format'
 import type {
   AnchorService, LinkService, NavigationService, Resource, ResourceRef, ResourceRegistry,
@@ -2016,10 +2016,13 @@ export const useStore = create<Store>((set, get) => {
         )
         return
       }
-      const page = state.workspace.pages[file.id] ?? 1
+      const { selection, page } = questionTarget(state.workspace, state.selection)
+      if (file.pageCount && page > file.pageCount) {
+        state.notify('引用页已失效，请重新选择原文。', 'error')
+        return
+      }
       const pages = textCache.get(file.id) ?? []
       const scope = state.workspace.contextScope
-      const selection = scope !== 'page' && state.selection?.fileId === file.id ? state.selection : null
       // >>> integration:course-reading-annotation
       const selectionDraft = selection?.draft ?? null
       // <<< integration:course-reading-annotation
@@ -2153,6 +2156,7 @@ export const useStore = create<Store>((set, get) => {
       if (latest.streaming || latest.workspace.activeTab !== file.id ||
           latest.workspace.activeSessionId !== state.workspace.activeSessionId) return
       if (latest.workspace.contextScope !== scope || latest.selection !== state.selection ||
+          questionTarget(latest.workspace, latest.selection).page !== page ||
           latest.workspace.attachPageImage !== state.workspace.attachPageImage ||
           latest.workspace.enableWebSearch !== state.workspace.enableWebSearch ||
           latest.workspace.enableStudyTools !== state.workspace.enableStudyTools ||

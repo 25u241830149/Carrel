@@ -6,9 +6,27 @@ import {
   buildCompactionPrompt,
   estimateSourceFootprint,
   estimateTokens,
+  questionTarget,
   microCompactTurn,
   selectHistoryWindow
 } from '../src/lib/contextEngine.ts'
+
+test('turning a page keeps an explicit quote on its original page until it is removed', () => {
+  const workspace = { activeTab: 'a', pages: { a: 2, b: 3 }, contextScope: 'selection' }
+  const selection = { fileId: 'a', page: 1, text: 'quoted' }
+  const target = questionTarget(workspace, selection)
+  assert.deepEqual(target, { page: 1, selection })
+  const request = assembleContext({
+    ...target, activeFile: { id: 'a', name: 'A', pages: ['first page', 'second page'] },
+    scope: 'selection', scopedFiles: [], question: 'explain', history: []
+  })
+  assert.match(request.label, /第 1 页/)
+  assert.match(JSON.stringify(request.messages), /first page/)
+  assert.doesNotMatch(JSON.stringify(request.messages), /second page/)
+  assert.deepEqual(questionTarget(workspace, null), { page: 2, selection: null })
+  assert.deepEqual(questionTarget({ ...workspace, contextScope: 'page' }, selection), { page: 2, selection: null })
+  assert.deepEqual(questionTarget({ ...workspace, activeTab: 'b' }, selection), { page: 3, selection: null })
+})
 
 test('page and selection scopes exclude other documents and notes, even with study tools enabled', () => {
   const activeFile = { id: 'a', name: 'A.md', pages: ['visible page', 'private second page'] }

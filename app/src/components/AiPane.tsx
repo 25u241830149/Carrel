@@ -5,7 +5,7 @@ import type { ChatMessage, ContextScope, ReasoningEffort } from '../types'
 import { activeRoute, authReady, modelOptions, supportsImage, supportsReasoning, supportsTools } from '../lib/providers'
 import { isPdfMode } from '../lib/office'
 import { renderAnswer } from '../lib/markdown'
-import { allocateBudget, estimateSourceFootprint } from '../lib/contextEngine'
+import { allocateBudget, estimateSourceFootprint, questionTarget } from '../lib/contextEngine'
 import { Popover, PopoverSubmenu } from './Popover'
 import { IconChevronRight, IconPlus } from './Icons'
 import { courseNameOf } from './CourseSelect'
@@ -123,7 +123,7 @@ export function AiPane ({ collapsed, onExpand, onCollapse }: {
   const notes = useStore((s) => s.notes)
   const sessions = useStore((s) => s.sessions)
   const courses = useStore((s) => s.courses)
-  const selection = useStore((s) => s.selection)
+  const selected = useStore((s) => s.selection)
   const composerFocus = useStore((s) => s.composerFocus)
   const compactingSessionId = useStore((s) => s.compactingSessionId)
   const sendQuestion = useStore((s) => s.sendQuestion)
@@ -172,7 +172,7 @@ export function AiPane ({ collapsed, onExpand, onCollapse }: {
   // Touch catalogVersion so hot remote catalog updates refresh labels & capabilities.
   void catalogVersion
   const activeFile = files.find((file) => file.id === workspace.activeTab)
-  const page = activeFile ? workspace.pages[activeFile.id] ?? 1 : 1
+  const { selection, page } = questionTarget(workspace, selected)
   const active = activeRoute(connections, activeModel)
   // Only configured services belong in the picker; the rest are set up from 设置 → 模型服务.
   const options = modelOptions(connections.filter((connection) => authReady(connection)))
@@ -382,7 +382,7 @@ export function AiPane ({ collapsed, onExpand, onCollapse }: {
       </div>
 
       <div className="composer">
-        {(extraSources || (selection && activeFile && selection.fileId === activeFile.id) || (workspace.attachPageImage && isPdfMode(activeFile) && supportsImage(active?.model))) ? (
+        {(extraSources || selection || (workspace.attachPageImage && isPdfMode(activeFile) && supportsImage(active?.model))) ? (
           <div className="ctx-row">
             {extraSources ? (
               <span className="ctx-chip is-subtle">
@@ -391,8 +391,8 @@ export function AiPane ({ collapsed, onExpand, onCollapse }: {
                   : '本次不附带其他资料和笔记'}
               </span>
             ) : null}
-            {selection && activeFile && selection.fileId === activeFile.id ? (
-              <span className="ctx-chip">
+            {selection ? (
+              <span className="ctx-chip" title={selection.text}>
                 第 {page} 页 · 选中 {selection.text.length} 字
                 <button type="button" aria-label="移除选中内容" onClick={() => setSelection(null)}>
                   ✕

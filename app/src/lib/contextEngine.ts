@@ -16,6 +16,17 @@ export interface SourceDocInput {
   pages: string[]
 }
 
+/** The composer, screenshot, annotations and outgoing message share one page. */
+export function questionTarget<T extends { fileId: string; page: number }> (
+  workspace: { activeTab: string | null; pages: Record<string, number>; contextScope: ContextScope },
+  selected: T | null
+) {
+  const fileId = workspace.activeTab
+  const selection = workspace.contextScope !== 'page' && selected?.fileId === fileId ? selected : null
+  const page = selection?.page ?? (fileId ? workspace.pages[fileId] ?? 1 : 1)
+  return { selection, page }
+}
+
 export interface SourceNoteInput {
   id: string
   title: string
