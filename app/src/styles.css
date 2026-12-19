@@ -452,8 +452,9 @@ ul { margin: 0; padding: 0; list-style: none; }
 .name-cell { display: flex; align-items: center; gap: 9px; width: 100%; border: 0; background: none; padding: 0; text-align: left; }
 .name-cell .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; }
 .num { text-align: right; font-variant-numeric: tabular-nums; }
-.row-actions { display: flex; justify-content: flex-end; gap: 2px; }
+.row-actions { vertical-align: middle; text-align: right; white-space: nowrap; }
 .row-actions button {
+  vertical-align: middle;
   width: 26px;
   height: 26px;
   border: 0;
