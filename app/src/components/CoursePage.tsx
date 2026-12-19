@@ -158,7 +158,7 @@ export function CoursePage () {
               {course.archivedAt ? '恢复' : '归档'}
             </button>
             {course.archivedAt ? (
-              <button type="button" className="btn" onClick={confirmDeleteCourse}>
+              <button type="button" className="btn btn-danger" onClick={confirmDeleteCourse}>
                 删除
               </button>
             ) : null}
@@ -396,6 +396,7 @@ export function CoursePage () {
                             </button>
                             <button
                               type="button"
+                              className="icon-danger"
                               title="删除会话"
                               aria-label="删除会话"
                               onClick={() => {

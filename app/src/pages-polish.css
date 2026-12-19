@@ -10,8 +10,8 @@
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);
-  height: 34px;
-  padding: 0 4px 0 11px;
+  height: var(--control-height);
+  padding-inline-start: var(--space-3);
   border: 1px solid var(--border-default);
   border-radius: var(--radius-input);
   background: var(--bg-surface);
@@ -19,20 +19,18 @@
   font-size: var(--type-meta);
   white-space: nowrap;
 }
-.library .lib-select:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
 .library .lib-select-label { color: var(--faint); }
 .library .lib-select select {
   max-width: 180px;
-  height: 32px;
-  padding: 0 6px;
+  height: 100%;
+  padding-inline-start: 0;
   border: 0;
   outline: 0;
-  background: transparent;
+  background-color: transparent;
   color: var(--ink);
   font-size: var(--type-control);
 }
 .library .lib-types { gap: var(--space-2); }
-.library .lib-types button { height: 26px; padding: 0 10px; font-size: var(--type-control); }
 
 /* ---------- library: table ---------- */
 
@@ -55,16 +53,9 @@
   }
 }
 
-.library-layout .row-actions button + button { margin-inline-start: 4px; }
-.library-layout .row-actions button {
-  width: 28px;
-  height: 28px;
-  border-radius: 7px;
-  color: var(--muted);
-  font-size: 14px;
-  line-height: 1;
-}
-.library-layout .row-actions button:hover { color: var(--ink); }
+/* Give all three buttons full hit areas without taking space from filenames. */
+.library-layout .library-table td.row-actions { padding-inline: var(--space-1); text-align: center; }
+.library-layout .row-actions button + button { margin-inline-start: var(--space-1); }
 
 /* ---------- library: detail panel ---------- */
 
@@ -103,7 +94,6 @@
 .course-page .course-table:not(.notes-table) th:nth-last-child(2) { width: 124px; }
 .course-page .course-table:not(.notes-table) th:last-child { width: 64px; }
 .course-page .course-table.is-unfiled th:nth-child(4) { width: 160px; }
-.course-page .course-table .row-actions button { width: 28px; height: 28px; border-radius: 7px; font-size: 14px; }
 
 /* ---------- home ---------- */
 

@@ -438,6 +438,7 @@ export function NoteEditor ({ note, variant }: { note: Note; variant: 'pane' | '
             <button
               type="button"
               className="btn btn-primary btn-small"
+              aria-busy={rewrite?.status === 'streaming'}
               disabled={!!stale || rewrite?.status === 'streaming'}
               onClick={() => {
                 if (validateTarget(target)) void startRewrite(target, instruction)

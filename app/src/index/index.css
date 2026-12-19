@@ -38,11 +38,14 @@
 
 .search-head input {
   flex: 1;
+  min-height: var(--compact-height);
   border: 0;
   outline: none;
   background: transparent;
   font-size: var(--type-panel);
 }
+
+.search-head:focus-within { border-bottom-color: var(--brand-primary); }
 
 .search-kbd {
   padding: 1px 6px;
@@ -62,7 +65,8 @@
 }
 
 .search-filter {
-  padding: 3px 10px;
+  height: var(--compact-height);
+  padding: 0 10px;
   border: 1px solid transparent;
   border-radius: 999px;
   background: transparent;
@@ -71,6 +75,7 @@
   font-weight: 500;
 }
 
+.search-filter:hover { color: var(--brand-strong); border-color: var(--brand-border); }
 .search-filter.is-active {
   border-color: var(--brand-border);
   background: var(--brand-soft);

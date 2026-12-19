@@ -8,8 +8,6 @@
 
 .app .note-toolbar .note-tools button,
 .app .note-editor-pane .note-tools button {
-  width: auto;
-  height: 26px;
   padding: 0 8px;
   white-space: nowrap;
   font-size: var(--type-meta);

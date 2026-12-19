@@ -79,10 +79,6 @@
   color: var(--bg-paper);
   background: var(--brand-primary);
 }
-.recovery-menu .recovery-delete {
-  color: var(--ink-2);
-  background: transparent;
-}
 .recovery-foot {
   display: flex;
   align-items: center;
@@ -92,14 +88,10 @@
   color: var(--muted);
   font-size: var(--type-support);
 }
-.recovery-foot .recovery-delete {
+.recovery-foot .btn-danger {
   margin-right: -8px;
   border-color: transparent;
-}
-.recovery-menu .recovery-delete:is(:hover, :focus-visible):not(:disabled) {
-  color: var(--danger-text);
-  border-color: var(--danger-border);
-  background: var(--danger-soft);
+  background: transparent;
 }
 
 .trash-dialog {

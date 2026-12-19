@@ -42,7 +42,7 @@
 }
 .note-tabs::-webkit-scrollbar { display: none; }
 .note-tabs-actions { display: flex; align-items: center; gap: 2px; flex: 0 0 auto; }
-.note-tabs-actions .icon-btn { width: 26px; height: 26px; }
+.note-tabs-actions .icon-btn { width: var(--compact-height); height: var(--compact-height); }
 .note-pane .note-tabs-bar { border-bottom: 1px solid var(--border-default); }
 .note-tab {
   display: inline-flex;
@@ -70,9 +70,10 @@
 }
 .note-tab-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .note-tab-close {
-  flex: 0 0 20px;
-  width: 20px;
-  height: 20px;
+  flex: none;
+  width: var(--tab-close-size);
+  height: var(--tab-close-size);
+  padding: 0;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -85,8 +86,9 @@
 }
 .note-tab-close:hover { background: var(--surface-3); color: var(--ink-2); }
 .note-tab-add {
-  height: 26px;
-  min-width: 26px;
+  height: var(--compact-height);
+  min-width: var(--compact-height);
+  padding: 0;
   margin-left: 2px;
   border: 1px solid transparent;
   border-radius: 6px;

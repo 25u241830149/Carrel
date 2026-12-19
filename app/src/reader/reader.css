@@ -39,7 +39,6 @@
 }
 
 .reader-tool {
-  height: 24px;
   padding: 0 8px;
   font-size: var(--type-control);
   white-space: nowrap;
@@ -49,11 +48,6 @@
   background: var(--brand-primary);
   color: var(--text-inverse);
   border-color: var(--brand-primary);
-}
-
-.reader-tool:disabled {
-  opacity: 0.45;
-  cursor: default;
 }
 
 .tool-menu { position: relative; display: inline-flex; }
