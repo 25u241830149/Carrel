@@ -45,6 +45,7 @@ import { createNoteInsertService, type NoteDocumentCommit } from './notes/insert
 import { ensureNoteState } from './notes/migrate'
 import { migrateCourseState } from './courses/migrate'
 import { restoreTrashedFile, trashFile } from './courses/fileTrash'
+import { planTrashPurge, type TrashEntry, type TrashKind } from './courses/purgeTrash'
 import { closeDocumentTab, questionBlockReason, sessionForFile } from './courses/documentTabs'
 import { clearSentDraft, currentDraft, editDraft, type QuestionDraft, type QuestionDrafts } from './courses/questionDrafts'
 import { revisionOf } from './notes/blocks'
@@ -140,6 +141,7 @@ interface Store extends PersistedState {
   toggleFavorite: (id: string) => void
   removeFile: (id: string) => void
   restoreFile: (id: string) => Promise<boolean>
+  purgeTrash: (kind: TrashKind, entries: TrashEntry[]) => Promise<void>
   revealFile: (id: string) => void
 
   setSelection: (selection: Store['selection']) => void
@@ -348,8 +350,13 @@ const REWRITE_PROMPT = '你是笔记编辑器。只改写用户给出的片段�
 const COURSE_COLORS = ['#4f6858', '#8a7443', '#665f7a', '#8a5f50', '#4f6a56', '#6b5733']
 
 export const useStore = create<Store>((set, get) => {
+  const pendingTextCleanup = new Set<string>()
   const saver = createStateSaver({
-    write: () => window.cs.saveState(snapshot(get())),
+    write: async () => {
+      const ids = [...pendingTextCleanup]
+      await window.cs.saveState(snapshot(get()), ids)
+      for (const id of ids) pendingTextCleanup.delete(id)
+    },
     collectPending: () => noteSessions.flushPending(),
     status: (saveStatus) => {
       if (get().saveStatus === saveStatus) return
@@ -1292,6 +1299,50 @@ export const useStore = create<Store>((set, get) => {
       persist()
       get().notify('已恢复资料和标注。')
       return true
+    },
+
+    purgeTrash: async (kind, entries) => {
+      const state = get()
+      if (!state.hydrated) return
+      const ids = new Set(entries.map((entry) => entry.id))
+      if (kind === 'file' && entries.some(({ id }) => state.convertingFiles[id])) {
+        state.notify('资料正在转换，请在转换结束后重试。')
+        return
+      }
+      const changes = planTrashPurge(state, kind, entries)
+      if (!changes) {
+        state.notify('回收站内容已变化，请重新确认要删除的项目。')
+        return
+      }
+      if (kind === 'file') {
+        for (const resource of Object.values(state.resources)) {
+          if (resource.kind === 'document' && ids.has(resource.sourceId)) annotationService.clearUndo(resource.id)
+        }
+        for (const id of ids) {
+          pendingTextCleanup.add(id)
+          textCache.delete(id)
+          dropPdf(id)
+        }
+        set({
+          ...changes,
+          focusQuote: state.focusQuote && ids.has(state.focusQuote.fileId) ? null : state.focusQuote,
+          questionDrafts: Object.fromEntries(Object.entries(state.questionDrafts)
+            .filter(([, draft]) => !ids.has(draft.fileId)))
+        })
+      } else {
+        for (const id of ids) noteSessions.drop(id)
+        noteInsert.forgetNotes(ids)
+        if (state.rewrite && ids.has(state.rewrite.noteId)) state.cancelRewrite()
+        const ui = useNoteUi.getState()
+        if (ui.undoBanner && ids.has(ui.undoBanner.noteId)) ui.showUndo(null)
+        if (ui.feedback && ids.has(ui.feedback.noteId)) ui.setFeedback(null)
+        if (ui.lastTargetNoteId && ids.has(ui.lastTargetNoteId)) useNoteUi.setState({ lastTargetNoteId: null })
+        set(changes)
+      }
+      persist()
+      if (await state.flushState()) {
+        state.notify(`已永久删除 ${ids.size} ${kind === 'file' ? '份资料' : '篇笔记'}。`)
+      }
     },
 
     revealFile: (id) => {

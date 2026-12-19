@@ -1,4 +1,4 @@
-import { useId, useLayoutEffect, useRef, useState } from 'react'
+import { useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { useStore } from '../store'
 import type { FileRec, Note } from '../types'
@@ -23,10 +23,6 @@ type TrashTarget = { kind: 'file'; item: FileRec } | { kind: 'note'; item: Note 
 
 export function TrashDialog (props: TrashTarget & { onClose: () => void }) {
   const { kind, item, onClose } = props
-  const dialog = useRef<HTMLDialogElement>(null)
-  const cancel = useRef<HTMLButtonElement>(null)
-  const titleId = useId()
-  const descriptionId = useId()
   const name = kind === 'file' ? item.name : item.title || '未命名笔记'
   const relations = kind === 'file' ? fileRelationSummary(item.id, useStore.getState()) : null
   const retained = [
@@ -34,18 +30,51 @@ export function TrashDialog (props: TrashTarget & { onClose: () => void }) {
     relations?.noteCount && `${relations.noteCount} 篇关联笔记`
   ].filter(Boolean).join('和')
 
+  const confirmMove = () => {
+    onClose()
+    if (kind === 'file') useStore.getState().removeFile(item.id)
+    else useStore.getState().deleteNote(item.id)
+  }
+
+  return (
+    <TrashConfirm
+      title={`将${kind === 'file' ? '资料' : '笔记'}移入回收站？`}
+      action="移入回收站" onConfirm={confirmMove} onClose={onClose}
+    >
+      <div className="trash-item-name">
+        {kind === 'file' ? <DocIcon kind={item.kind} /> : <IconPenTool size={17} />}
+        <strong>{name}</strong>
+      </div>
+      {relations ? (
+        <>
+          <p>原文件不会被删除。可从「资料」页的回收站恢复。</p>
+          {retained && <p>将保留 {retained}。</p>}
+          {relations.sessionCount > 0 && <p>{relations.sessionCount} 个关联会话将暂时归档，相关资料全部恢复后会重新显示。</p>}
+        </>
+      ) : <p>笔记内容和引用会保留，可在「笔记」页的回收站恢复。</p>}
+    </TrashConfirm>
+  )
+}
+
+export function TrashConfirm ({ title, action, permanent, children, onClose, onConfirm }: {
+  title: string
+  action: string
+  permanent?: boolean
+  children: ReactNode
+  onClose: () => void
+  onConfirm: () => void
+}) {
+  const dialog = useRef<HTMLDialogElement>(null)
+  const cancel = useRef<HTMLButtonElement>(null)
+  const titleId = useId()
+  const descriptionId = useId()
+
   useLayoutEffect(() => {
     const element = dialog.current!
     element.showModal()
     cancel.current?.focus()
     return () => element.close()
   }, [])
-
-  const confirmMove = () => {
-    onClose()
-    if (kind === 'file') useStore.getState().removeFile(item.id)
-    else useStore.getState().deleteNote(item.id)
-  }
 
   return createPortal(
     <dialog
@@ -61,27 +90,17 @@ export function TrashDialog (props: TrashTarget & { onClose: () => void }) {
       }}
     >
       <header className="modal-head">
-        <h2 id={titleId}>将{kind === 'file' ? '资料' : '笔记'}移入回收站？</h2>
+        <h2 id={titleId}>{title}</h2>
         <button type="button" className="icon-btn" aria-label="关闭" onClick={onClose}>
           <IconClose size={16} />
         </button>
       </header>
-      <div className="modal-body" id={descriptionId}>
-        <div className="trash-item-name">
-          {kind === 'file' ? <DocIcon kind={item.kind} /> : <IconPenTool size={17} />}
-          <strong>{name}</strong>
-        </div>
-        {relations ? (
-          <>
-            <p>原文件不会被删除。可从「资料」页的回收站恢复。</p>
-            {retained && <p>将保留 {retained}。</p>}
-            {relations.sessionCount > 0 && <p>{relations.sessionCount} 个关联会话将暂时归档，相关资料全部恢复后会重新显示。</p>}
-          </>
-        ) : <p>笔记内容和引用会保留，可在「笔记」页的回收站恢复。</p>}
-      </div>
+      <div className="modal-body" id={descriptionId}>{children}</div>
       <footer className="modal-foot">
         <button ref={cancel} type="button" className="btn" onClick={onClose}>取消</button>
-        <button type="button" className="btn btn-primary" onClick={confirmMove}>移入回收站</button>
+        <button type="button" className={permanent ? 'btn trash-permanent' : 'btn btn-primary'} onClick={onConfirm}>
+          {action}
+        </button>
       </footer>
     </dialog>,
     document.body

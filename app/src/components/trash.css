@@ -15,7 +15,7 @@
   inset: auto;
   top: calc(anchor(bottom) + 6px);
   right: anchor(right);
-  width: min(384px, 100vw - 32px);
+  width: min(436px, 100vw - 32px);
   max-height: min(428px, 65vh);
   margin: 0;
   padding: 0;
@@ -47,9 +47,9 @@
 .recovery-list { padding: 0 16px; overflow-y: auto; overscroll-behavior: contain; }
 .recovery-list li {
   display: grid;
-  grid-template-columns: 22px minmax(0, 1fr) auto;
+  grid-template-columns: 22px minmax(0, 1fr) auto auto;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   padding: 12px 0;
 }
 .recovery-list li + li { border-top: 1px solid var(--line); }
@@ -79,6 +79,28 @@
   color: var(--bg-paper);
   background: var(--brand-primary);
 }
+.recovery-menu .recovery-delete {
+  color: var(--ink-2);
+  background: transparent;
+}
+.recovery-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 16px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 12.5px;
+}
+.recovery-foot .recovery-delete {
+  margin-right: -8px;
+  border-color: transparent;
+}
+.recovery-menu .recovery-delete:is(:hover, :focus-visible):not(:disabled) {
+  color: color-mix(in srgb, var(--danger) 80%, var(--ink));
+  border-color: color-mix(in srgb, var(--danger) 25%, transparent);
+  background: color-mix(in srgb, var(--danger) 8%, transparent);
+}
 
 .trash-dialog {
   padding: 0;
@@ -89,6 +111,18 @@
 .trash-dialog .modal-foot { justify-content: flex-end; gap: 8px; }
 .trash-dialog .modal-body { color: var(--muted); font-size: 13px; line-height: 1.75; }
 .trash-dialog p + p { margin-top: 6px; }
+.trash-dialog .trash-permanent {
+  background: color-mix(in srgb, var(--danger) 90%, var(--ink));
+  border-color: transparent;
+  color: var(--bg-paper);
+}
+.trash-dialog .trash-permanent:hover { background: color-mix(in srgb, var(--danger) 75%, var(--ink)); }
+.trash-detail {
+  margin: -6px 0 12px;
+  font-size: 12px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
 .trash-item-name {
   display: flex;
   gap: 8px;

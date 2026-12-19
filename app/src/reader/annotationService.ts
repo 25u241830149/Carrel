@@ -28,6 +28,7 @@ export interface AnnotationServiceDeps {
 export interface ReaderAnnotationService extends AnnotationService {
   get(annotationId: string): Annotation | undefined
   canUndo(resourceId: string): boolean
+  clearUndo(resourceId: string): void
   undoLabel(resourceId: string): string | null
   /** Undo the last annotation operation on one document. */
   undo(resourceId: string): Promise<boolean>
@@ -215,6 +216,10 @@ export function createAnnotationService (deps: AnnotationServiceDeps): ReaderAnn
         label: '删除标注',
         run: () => restore(current, savedAnchor)
       })
+    },
+
+    clearUndo (resourceId) {
+      undoStack.delete(resourceId)
     },
 
     canUndo (resourceId) {

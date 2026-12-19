@@ -46,7 +46,10 @@ export function NotesPage () {
         <div className="row recovery-actions">
           <RecoveryMenu
             kind="note"
-            items={noteTrash.map((note) => ({ id: note.id, deletedAt: note.deletedAt, name: note.title || '未命名笔记' }))}
+            items={noteTrash.map((note) => ({
+              id: note.id, deletedAt: note.deletedAt, name: note.title || '未命名笔记',
+              preview: truncate(plain(note.body.slice(0, 180)), 80) || '空白笔记'
+            }))}
             restore={(id) => {
               setCourse('all')
               setQuery('')

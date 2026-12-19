@@ -119,7 +119,7 @@ async function restoreBackup () {
 }
 
 let queue = Promise.resolve()
-function saveState (state) {
+function saveState (state, purgedFileIds = []) {
   const write = queue.then(async () => {
     if (!canSave) throw new Error('存档尚未成功读取，已阻止写入')
     const data = JSON.stringify(validateState(state))
@@ -130,6 +130,19 @@ function saveState (state) {
     }
     await writeAtomic(statePath(), data)
     if (!backupWritten) checkpoint = data
+    // Cache eviction must follow a successful save. Never use the source
+    // path or remove shared previews and images referenced by other items.
+    if (Array.isArray(purgedFileIds) && purgedFileIds.length) {
+      const retained = new Set([...state.files, ...(state.fileTrash ?? [])].map((file) => file.id.toLowerCase()))
+      for (const id of purgedFileIds) {
+        if (typeof id !== 'string' || !/^[a-z0-9-]{8,64}$/i.test(id) || retained.has(id.toLowerCase())) continue
+        try {
+          await fsp.unlink(path.join(textsDir(), `${id}.json`))
+        } catch (error) {
+          if (error.code !== 'ENOENT') console.warn('[store] text cache cleanup failed', error)
+        }
+      }
+    }
   })
   // Recover the queue for the next write, but let this caller observe failure.
   queue = write.catch((err) => { console.error('[store] save failed', err) })

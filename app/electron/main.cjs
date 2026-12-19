@@ -128,7 +128,7 @@ function registerIpc () {
   ipcMain.handle('app:restoreBackup', () => store.restoreBackup())
   ipcMain.handle('app:showDataFolder', () => shell.openPath(app.getPath('userData')))
 
-  ipcMain.handle('app:save', (_event, state) => store.saveState(state))
+  ipcMain.handle('app:save', (_event, state, purgedFileIds) => store.saveState(state, purgedFileIds))
 
   ipcMain.handle('files:pick', async () => {
     const result = await dialog.showOpenDialog(mainWindow, {

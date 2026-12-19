@@ -5,7 +5,7 @@ contextBridge.exposeInMainWorld('cs', {
   getState: () => ipcRenderer.invoke('app:state'),
   restoreBackup: () => ipcRenderer.invoke('app:restoreBackup'),
   showDataFolder: () => ipcRenderer.invoke('app:showDataFolder'),
-  saveState: (state) => ipcRenderer.invoke('app:save', state),
+  saveState: (state, purgedFileIds) => ipcRenderer.invoke('app:save', state, purgedFileIds),
   pickFiles: () => ipcRenderer.invoke('files:pick'),
   probe: (filePath) => ipcRenderer.invoke('files:probe', filePath),
   readBytes: (filePath) => ipcRenderer.invoke('files:readBytes', filePath),

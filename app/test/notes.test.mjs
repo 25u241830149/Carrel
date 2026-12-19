@@ -337,6 +337,18 @@ test('insertCapture stages body, block map and source link together', async () =
   assert.equal(result.placementFallback, false)
 })
 
+test('permanent deletion forgets capture undo and retry state only for the targeted note', async () => {
+  const harness = fakeInsertDeps()
+  const service = createNoteInsertService(harness.deps)
+  const result = await service.insertCapture(captureCommand(harness.getBlocks()), {})
+  harness.applyStaged()
+  service.forgetNotes(new Set(['n2']))
+  assert.equal(service.appliedResult('op-1'), result)
+  service.forgetNotes(new Set(['n1']))
+  assert.equal(service.appliedResult('op-1'), undefined)
+  assert.equal(await service.undo('op-1', {}), null)
+})
+
 test('retrying the same operationId never inserts twice', async () => {
   const harness = fakeInsertDeps()
   const service = createNoteInsertService(harness.deps)

@@ -32,6 +32,32 @@ function isolatedStore (t) {
 
 const example = (id) => ({ id, workspace: {}, files: [], notes: [{ id: 'n', title: '', body: String(id), refs: [] }] })
 
+test('purging a file only evicts its own text cache after a successful save', async (t) => {
+  const store = isolatedStore(t)
+  const original = path.join(store.dir, 'original.md')
+  fs.writeFileSync(original, 'original content')
+  const file = { id: 'document-1', name: 'original.md', path: original }
+  const other = { ...file, id: 'document-2' }
+  const active = { ...file, id: 'document-3' }
+  const before = { ...example(1), files: [active], fileTrash: [file, other] }
+  const after = { ...before, fileTrash: [other] }
+  fs.writeFileSync(store.primary, JSON.stringify(before))
+  store.loadState()
+  for (const entry of [file, other, active]) await store.saveText(entry.id, ['content'])
+  const io = require('node:fs/promises')
+  const fail = t.mock.method(io, 'rename', async () => { throw new Error('EACCES') })
+  await assert.rejects(store.saveState(after, [file.id]), /EACCES/)
+  assert.deepEqual(store.loadText(file.id), ['content'])
+  fail.mock.restore()
+  await store.saveState(after, [file.id, other.id, active.id, '../state', 'missing-id'])
+  assert.deepEqual(store.loadState(), after)
+  assert.deepEqual(JSON.parse(fs.readFileSync(store.backup, 'utf8')), before)
+  assert.equal(store.loadText(file.id), null)
+  assert.deepEqual(store.loadText(other.id), ['content'])
+  assert.deepEqual(store.loadText(active.id), ['content'])
+  assert.equal(fs.readFileSync(original, 'utf8'), 'original content')
+})
+
 test('state writes report disk and rename errors while keeping later writes in order', async (t) => {
   const { loadState, saveState, errors } = isolatedStore(t)
   assert.equal(loadState(), null)
