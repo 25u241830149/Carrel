@@ -27,12 +27,12 @@
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: 14px 20px 44px;
+  padding: var(--space-4) var(--space-4) 44px;
   background: transparent;
 }
 
 .note-editor-page .wysiwyg-host {
-  padding: 24px 34px 56px;
+  padding: var(--space-6) var(--space-8) 56px;
 }
 
 .note-editor-page .wysiwyg-prose {

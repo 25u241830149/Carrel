@@ -4,12 +4,12 @@
 
 /* ---------- library: filter bar ---------- */
 
-.library .lib-toolbar { margin-bottom: 10px; gap: 10px; align-items: center; }
+.library .lib-toolbar { margin-bottom: var(--space-3); gap: var(--space-3); }
 .library .lib-toolbar .search { flex: 1 1 260px; min-width: 200px; }
 .library .lib-select {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
+  gap: var(--space-2);
   height: 34px;
   padding: 0 4px 0 11px;
   border: 1px solid var(--border-default);
@@ -31,7 +31,7 @@
   color: var(--ink);
   font-size: var(--type-control);
 }
-.library .lib-types { margin-bottom: 14px; }
+.library .lib-types { gap: var(--space-2); }
 .library .lib-types button { height: 26px; padding: 0 10px; font-size: var(--type-control); }
 
 /* ---------- library: table ---------- */
@@ -68,10 +68,6 @@
 
 /* ---------- library: detail panel ---------- */
 
-.library-detail {
-  gap: 10px;
-  padding-bottom: 18px;
-}
 .library-detail .detail-thumb {
   width: calc(100% + 40px);
   height: 208px;
@@ -93,13 +89,6 @@
 .library-detail .detail-thumb.file-preview.is-text { background: var(--bg-pdf-stage); }
 .library-detail .detail-thumb .file-preview-text { background: var(--bg-paper); border-radius: 2px; box-shadow: 0 1px 4px rgba(38, 42, 36, 0.14); }
 
-.library-detail .detail-title { margin-top: 4px; }
-.library-detail .detail-meta { gap: 8px 14px; }
-.library-detail .detail-progress { gap: 5px; }
-.library-detail .btn-block { margin-top: 2px; }
-.library-detail .detail-notes { padding-top: 10px; gap: 6px; }
-.library-detail .detail-note { padding: 6px 0; }
-
 /* ---------- courses: list page ---------- */
 
 .courses-page .course-unfiled-main { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
@@ -118,17 +107,9 @@
 
 /* ---------- home ---------- */
 
-.home .home-head { margin-bottom: 14px; }
-.home .continue-card { margin-top: 0; padding: 16px 24px; gap: 24px; }
+.home .home-head { margin-bottom: var(--space-4); }
 .home .continue-thumb { width: 148px; }
-.home .continue-main { gap: 5px; }
-.home .continue-actions { margin-top: 8px; }
-.home .section { margin-top: 16px; }
-.home .home-grid { margin-top: 16px; gap: 24px; }
-.home .home-col { gap: 2px; }
-.home .home-col .section { margin-top: 14px; }
-.home .home-col .section:first-child { margin-top: 0; }
-.home .home-grid > .section { margin-top: 0; }
+.home > .section, .home .home-grid { margin-top: var(--space-4); }
 
 /* ---------- settings modal ---------- */
 

@@ -89,7 +89,6 @@
   background-color: var(--bg-surface);
   border-color: var(--desk-hairline);
   box-shadow: var(--desk-card-shadow);
-  padding-left: 26px;
 }
 
 .app .home .continue-thumb-stage {
@@ -97,7 +96,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  padding: 10px 11px;
+  padding: var(--space-3);
   border-radius: 10px;
   background-color: var(--bg-pdf-stage);
   background-image: var(--paper-grain);
@@ -364,11 +363,6 @@
   object-fit: contain;
 }
 
-.app .file-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
 .app .file-row .file-name {
   flex: 1 1 0;
   min-width: 0;
@@ -486,9 +480,9 @@
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 6px;
-  min-height: 106px;
-  padding: 13px 14px 13px 18px;
+  gap: var(--space-2);
+  min-height: 108px;
+  padding: var(--space-3) var(--space-4) var(--space-3) var(--space-5);
   border: 1px solid var(--desk-hairline);
   border-radius: 12px;
   background: var(--bg-paper);
@@ -525,6 +519,10 @@
   object-fit: contain;
 }
 .app .course-book-term {
+  max-width: 75%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   padding: 2px 7px;
   border-radius: 999px;
   background: var(--surface-2);
@@ -544,6 +542,7 @@
   white-space: nowrap;
 }
 .app .course-book-meta {
+  overflow-wrap: anywhere;
   margin-top: auto;
   font-size: var(--type-meta);
   color: var(--muted);
@@ -579,11 +578,11 @@
 
 /* Home note cards as individual floating study slips */
 .app .home .note-previews {
-  gap: 10px;
+  gap: var(--space-3);
 }
 .app .home .note-previews .note-preview {
   position: relative;
-  padding: 12px 14px 12px 16px;
+  padding: var(--space-3) var(--space-4);
   border: 1px solid var(--desk-hairline);
   border-radius: 11px;
   background: var(--bg-paper);
@@ -618,8 +617,8 @@
   position: relative;
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  padding: 18px 18px 15px 22px;
+  gap: var(--space-3);
+  padding: var(--space-5) var(--space-5) var(--space-4) var(--space-6);
   border: 1px solid var(--desk-hairline);
   border-radius: 14px;
   background: var(--bg-paper);
@@ -657,6 +656,7 @@
   object-fit: contain;
 }
 .app .course-shelf-name {
+  overflow-wrap: anywhere;
   margin: 0;
   font-family: var(--font-editorial);
   font-size: var(--type-card);
@@ -665,10 +665,11 @@
   line-height: var(--leading-heading);
 }
 .app .course-shelf-stats {
+  margin-top: auto;
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
-  padding: 9px 10px;
+  padding: var(--space-2) var(--space-3);
   border-radius: 10px;
   background: var(--bg-app);
   background-image: var(--paper-grain);
@@ -737,7 +738,7 @@
 
 .app .workspace .panes {
   background: transparent;
-  padding: 10px 12px 12px;
+  padding: var(--space-3);
 }
 
 .app .workspace .pane {

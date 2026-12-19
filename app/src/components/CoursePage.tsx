@@ -115,7 +115,9 @@ export function CoursePage () {
 
   return (
     <div className="page course-page">
-      <button type="button" className="link course-back" onClick={() => setView('courses')}>← 课程</button>
+      <div className="course-back">
+        <button type="button" className="link" onClick={() => setView('courses')}>← 课程</button>
+      </div>
 
       <header className="page-head">
         <div>

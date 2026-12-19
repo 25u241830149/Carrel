@@ -547,7 +547,7 @@ export function NoteEditor ({ note, variant }: { note: Note; variant: 'pane' | '
                 onClick={() => void openRef(ref.id)}
                 title={view.title}
               >
-                {ref.label}
+                <span className="ref-chip-label">{ref.label}</span>
                 <span className="ref-chip-quote">{truncate(ref.quote, 24)}</span>
               </button>
             )

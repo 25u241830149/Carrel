@@ -2,12 +2,10 @@
    Scoped with .note-* / .capture-* so nothing leaks into the shared shell. */
 
 /* Keep the note toolbar readable in the narrow side pane. */
-.note-toolbar { flex-wrap: wrap; row-gap: 6px; }
 .note-toolbar .seg button,
 .note-toolbar .note-tools button,
 .note-toolbar .btn { white-space: nowrap; }
 .note-editor-pane .note-meta { display: none; }
-.note-editor-pane .note-toolbar { gap: 6px; }
 
 .note-aux {
   display: flex;
@@ -24,10 +22,10 @@
 .note-tabs-bar {
   display: flex;
   align-items: center;
-  gap: 6px;
-  height: 40px;
-  flex: 0 0 40px;
-  padding: 0 10px;
+  gap: var(--space-2);
+  height: var(--pane-header-height);
+  flex: 0 0 var(--pane-header-height);
+  padding: 0 var(--space-3);
   min-width: 0;
 }
 .note-tabs {
