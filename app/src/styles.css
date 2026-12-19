@@ -1612,7 +1612,8 @@ ul { margin: 0; padding: 0; list-style: none; }
   color: var(--faint);
   font-size: 11px;
 }
-.note-save { color: var(--faint); }
+.note-save { color: var(--faint); font-size: 11.5px; white-space: nowrap; }
+.note-save.is-error { color: var(--danger); }
 
 /* ---------- popovers ---------- */
 

@@ -383,6 +383,11 @@ export function NoteEditor ({ note, variant }: { note: Note; variant: 'pane' | '
         )}
         {flash ? <span className="note-flash" role="status">{flash}</span> : null}
         <span className="tool-spacer" />
+        {variant === 'page' && saveStatus !== 'saved' ? (
+          <span className={`note-save${saveStatus === 'error' ? ' is-error' : ''}`} role="status">
+            {saveStatus === 'saving' ? '保存中…' : '保存失败'}
+          </span>
+        ) : null}
         <div className="note-aux">
           <SourceInsertButton
             label="插入来源"
@@ -550,16 +555,11 @@ export function NoteEditor ({ note, variant }: { note: Note; variant: 'pane' | '
         </div>
       ) : null}
 
-      {selection || (variant === 'page' && saveStatus !== 'saved') ? (
+      {selection ? (
         <div className="note-foot">
-          {selection ? (
-            <button type="button" className="link" onClick={insertSelectionToNote}>
-              插入当前选中内容
-            </button>
-          ) : null}
-          {variant === 'page' && saveStatus !== 'saved' ? (
-            <span className="note-save">{saveStatus === 'saving' ? '保存中…' : '保存失败'}</span>
-          ) : null}
+          <button type="button" className="link" onClick={insertSelectionToNote}>
+            插入当前选中内容
+          </button>
         </div>
       ) : null}
     </div>

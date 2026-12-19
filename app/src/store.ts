@@ -445,7 +445,8 @@ export const useStore = create<Store>((set, get) => {
         notePositions: { ...state.notePositions, [noteId]: position },
         noteBlocks: { ...state.noteBlocks, [noteId]: blocks }
       }))
-      persist()
+      // Cursor and scroll position are progress metadata, not document edits.
+      persist(true)
     },
     now: () => Date.now(),
     nextId: () => uid()

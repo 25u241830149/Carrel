@@ -453,6 +453,26 @@ test('undo replaces only the separators introduced into an empty paragraph', () 
   assert.equal(removeInsertion(insertion.body + '\n\n插入', insertion), null)
 })
 
+test('note session skips redundant scroll and selection writes', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  let persists = 0
+  const manager = createNoteSessionManager({
+    now: () => 1000,
+    persist: () => { persists += 1 }
+  })
+  manager.ensure('n1', 'hello world')
+  manager.setSelection('n1', 2, 5)
+  t.mock.timers.tick(400)
+  manager.setSelection('n1', 2, 5)
+  t.mock.timers.tick(400)
+  manager.setScroll('n1', 120)
+  t.mock.timers.tick(400)
+  manager.setScroll('n1', 120.4)
+  t.mock.timers.tick(400)
+  assert.equal(persists, 2)
+  assert.equal(manager.positionOf('n1').scrollTop, 120)
+})
+
 test('undo and redo of later typing cannot resurrect a capture after banner undo', () => {
   const manager = createNoteSessionManager({ now: () => 1000 })
   const before = '正文'
