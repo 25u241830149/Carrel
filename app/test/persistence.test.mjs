@@ -30,7 +30,7 @@ function isolatedStore (t) {
   }
 }
 
-const example = (id) => ({ id, workspace: {}, files: [], notes: [{ id: 'n', body: String(id) }] })
+const example = (id) => ({ id, workspace: {}, files: [], notes: [{ id: 'n', title: '', body: String(id), refs: [] }] })
 
 test('state writes report disk and rename errors while keeping later writes in order', async (t) => {
   const { loadState, saveState, errors } = isolatedStore(t)
@@ -72,6 +72,29 @@ test('a failed read blocks new writes even after a previous valid load', async (
     assert.throws(loadState)
     await assert.rejects(saveState(example(3)), /阻止写入/)
     assert.equal(fs.readFileSync(primary, 'utf8'), raw)
+  }
+})
+
+test('incomplete records cannot be opened, saved over or restored as a backup', async (t) => {
+  const { primary, backup, loadState, saveState, restoreBackup } = isolatedStore(t)
+  const note = example(1).notes[0]
+  for (const invalid of [
+    { notes: [{ ...note, refs: undefined }] },
+    { notes: [{ ...note, refs: [null] }] },
+    { noteTrash: [{ ...note, body: null }] },
+    { files: [null] },
+    { fileTrash: [{ id: 'f' }] },
+    { sessions: [{ id: 's', scopeFileIds: null }] }
+  ]) {
+    const raw = JSON.stringify({ ...example(1), ...invalid })
+    fs.writeFileSync(primary, raw)
+    assert.throws(loadState, /格式异常/)
+    await assert.rejects(saveState(example(2)), /阻止写入/)
+    assert.equal(fs.readFileSync(primary, 'utf8'), raw)
+    fs.writeFileSync(primary, '{damaged')
+    fs.writeFileSync(backup, raw)
+    await assert.rejects(restoreBackup(), /格式异常/)
+    assert.equal(fs.readFileSync(primary, 'utf8'), '{damaged')
   }
 })
 

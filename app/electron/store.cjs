@@ -45,6 +45,21 @@ function validateState (state) {
   for (const key of ['messages', 'annotations', 'courses', 'sessions', 'fileTrash', 'noteTrash', 'quizzes', 'mindMaps']) {
     if (key in state && !Array.isArray(state[key])) throw new Error('学习存档格式异常')
   }
+  // These fields are consumed directly by the home page and the note editor.
+  // Reject unusable records before replacing the primary file during recovery.
+  const hasId = (item) => record(item) && typeof item.id === 'string' && item.id.length > 0
+  const validNote = (note) => hasId(note) && typeof note.title === 'string' &&
+    typeof note.body === 'string' && Array.isArray(note.refs) && note.refs.every(hasId)
+  if (!state.notes.every(validNote) || !(state.noteTrash ?? []).every(validNote)) {
+    throw new Error('笔记或引用格式异常')
+  }
+  const validFile = (file) => hasId(file) && typeof file.name === 'string' && typeof file.path === 'string'
+  if (!state.files.every(validFile) || !(state.fileTrash ?? []).every(validFile)) {
+    throw new Error('资料记录格式异常')
+  }
+  if (state.sessions?.some((session) => !hasId(session) || !Array.isArray(session.scopeFileIds))) {
+    throw new Error('会话记录格式异常')
+  }
   return state
 }
 
