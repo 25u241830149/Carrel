@@ -252,7 +252,7 @@ export function MindMapCanvas ({
                   <text
                     x={item.node.source && item.depth > 0 ? 25 : 16}
                     y={item.h / 2 + 5}
-                    fontSize={item.depth === 0 ? 14.5 : 13.5}
+                    fontSize={item.depth === 0 ? 'var(--type-panel)' : 'var(--type-body)'}
                     fontWeight={item.depth <= 1 ? 600 : 500}
                     fill={textFill}
                   >

@@ -44,3 +44,14 @@ test('source, status and action colors keep normal text contrast', () => {
   checkContrast('evidence-text', 'evidence-hover')
   for (const bg of ['brand-primary', 'brand-hover', 'danger', 'danger-text']) checkContrast('text-inverse', bg)
 })
+
+test('UI headings stay distinct and auxiliary text stays at least 12px', () => {
+  const roles = ['page', 'section', 'card', 'panel', 'body', 'support', 'meta']
+  const sizes = roles.map(role => {
+    const value = token('type-' + role)
+    assert.match(value, /^\d+px$/)
+    return parseInt(value, 10)
+  })
+  assert.ok(sizes.every((size, i) => size >= 12 && (i === 0 || size < sizes[i - 1])))
+  assert.equal(token('type-control'), token('type-support'))
+})

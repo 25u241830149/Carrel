@@ -306,7 +306,7 @@
 .doc-skeleton-label {
   margin: 0;
   color: var(--muted);
-  font-size: 12.5px;
+  font-size: var(--type-support);
   letter-spacing: 0.01em;
 }
 

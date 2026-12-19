@@ -37,8 +37,9 @@
 
 .rel-head h3 {
   margin: 0;
-  font-size: 14.5px;
-  font-weight: 700;
+  font-size: var(--type-panel);
+  line-height: var(--leading-heading);
+  font-weight: 600;
   color: var(--ink);
 }
 
@@ -52,7 +53,7 @@
 }
 
 .rel-context-chip {
-  font-size: 12.5px;
+  font-size: var(--type-support);
   font-weight: 600;
   color: var(--brand-strong);
   background: var(--brand-soft);
@@ -74,7 +75,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  font-size: 12px;
+  font-size: var(--type-support);
   font-weight: 600;
   color: var(--muted);
 }
@@ -83,12 +84,12 @@
   display: inline-flex;
   align-items: center;
   gap: 3px;
-  font-size: 12px;
+  font-size: var(--type-meta);
 }
 
 .rel-empty {
   margin: 0;
-  font-size: 12.5px;
+  font-size: var(--type-support);
   color: var(--faint);
   padding: 8px 10px;
   background: var(--bg-app);
@@ -133,7 +134,7 @@
 }
 
 .rel-item-title {
-  font-size: 13px;
+  font-size: var(--type-body);
   font-weight: 600;
   color: var(--ink);
   overflow: hidden;
@@ -143,12 +144,12 @@
 }
 
 .rel-item-meta {
-  font-size: 11.5px;
+  font-size: var(--type-meta);
   color: var(--faint);
 }
 
 .rel-item-sub {
-  font-size: 12px;
+  font-size: var(--type-support);
   color: var(--muted);
   line-height: 1.45;
 }
@@ -196,7 +197,7 @@
 
 .rel-page-tag {
   flex-shrink: 0;
-  font-size: 11px;
+  font-size: var(--type-meta);
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   color: var(--evidence-text);
   background: var(--evidence-soft);
@@ -205,7 +206,7 @@
 }
 
 .rel-quote-text {
-  font-size: 12px;
+  font-size: var(--type-support);
   color: var(--muted);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -214,7 +215,7 @@
 
 .rel-badge {
   flex-shrink: 0;
-  font-size: 11px;
+  font-size: var(--type-meta);
   padding: 1px 6px;
   border-radius: 99px;
   background: var(--brand-soft);
@@ -228,7 +229,7 @@
 
 .rel-kind {
   flex-shrink: 0;
-  font-size: 11px;
+  font-size: var(--type-meta);
   font-weight: 600;
   padding: 1px 6px;
   border-radius: 5px;
@@ -246,7 +247,7 @@
 }
 
 .ws-rel-count {
-  font-size: 11px;
+  font-size: var(--type-meta);
   font-weight: 600;
   background: var(--brand-soft);
   color: var(--brand-strong);
@@ -272,7 +273,7 @@
   color: var(--evidence-text);
   border-radius: 7px;
   padding: 2px 8px;
-  font-size: 11.5px;
+  font-size: var(--type-meta);
   font-weight: 500;
   cursor: pointer;
 }
@@ -283,7 +284,7 @@
 
 /* Multi-source picker inside AiPane */
 .multi-src-trigger {
-  font-size: 11.5px;
+  font-size: var(--type-meta);
   color: var(--brand-strong);
   background: var(--brand-soft);
   border: 1px solid var(--brand-border);
@@ -308,7 +309,7 @@
   gap: 8px;
   padding: 5px 8px;
   border-radius: 7px;
-  font-size: 12.5px;
+  font-size: var(--type-control);
   color: var(--ink);
   cursor: pointer;
 }
@@ -336,7 +337,7 @@
 }
 
 .course-rel-pill {
-  font-size: 11.5px;
+  font-size: var(--type-meta);
   padding: 1px 7px;
   border-radius: 99px;
   background: var(--surface-2);
