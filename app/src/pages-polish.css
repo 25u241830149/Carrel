@@ -167,7 +167,7 @@
   font-size: 13px;
   text-align: left;
 }
-.modal.settings-modal .provider-add:hover { color: var(--brand-primary); background: var(--brand-soft); }
+.modal.settings-modal .provider-add:hover { color: var(--brand-primary); background: var(--bg-hover); }
 
 .modal.settings-modal .dot { background: #b9b5aa; }
 .modal.settings-modal .dot.is-ready { background: var(--brand-primary); }

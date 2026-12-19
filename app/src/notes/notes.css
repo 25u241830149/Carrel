@@ -63,7 +63,7 @@
   cursor: pointer;
   transition: background var(--motion-fast), color var(--motion-fast);
 }
-.note-tab:hover { background: var(--surface-2); color: var(--ink-2); }
+.note-tab:hover { background: var(--bg-hover); color: var(--ink-2); }
 .note-tab.is-active {
   background: var(--brand-soft);
   border-color: transparent;
@@ -95,7 +95,7 @@
   background: transparent;
   color: var(--muted);
 }
-.note-tab-add:hover { background: var(--surface-2); color: var(--ink); }
+.note-tab-add:hover { background: var(--bg-hover); color: var(--ink); }
 
 .note-course-hint {
   display: flex;
@@ -105,7 +105,7 @@
   padding: 6px 14px;
   border-bottom: 1px solid var(--border-default);
   background: var(--evidence-soft);
-  color: #6b5733;
+  color: var(--evidence-text);
   font-size: 12px;
 }
 .note-course-hint .link { color: var(--brand-primary); font-weight: 500; white-space: nowrap; }
@@ -158,7 +158,7 @@
   background: var(--surface);
   box-shadow: var(--shadow-pop);
 }
-.reader-capture-error { padding: 0 6px; color: var(--danger); font-size: 11px; }
+.reader-capture-error { padding: 0 6px; color: var(--danger-text); font-size: 11px; }
 
 .capture-feedback-bar {
   position: fixed;
@@ -189,8 +189,8 @@
   padding: 8px 14px;
   border: 1px solid var(--line);
   border-radius: var(--radius-button);
-  background: #2d332f;
-  color: #f8f7f2;
+  background: var(--ink);
+  color: var(--text-inverse);
   box-shadow: var(--shadow-md);
   font-size: 12px;
 }
@@ -243,7 +243,7 @@
   background: transparent;
   text-align: left;
 }
-.note-switcher-item:hover,
+.note-switcher-item:hover { background: var(--bg-hover); }
 .note-switcher-item.is-active { background: var(--accent-soft); }
 .note-switcher-title { font-size: 12.5px; color: var(--ink); }
 .note-switcher-excerpt { color: var(--faint); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -322,7 +322,7 @@
 .ref-link.is-missing,
 .ref-link.is-deleted,
 .ref-link.is-orphaned {
-  color: var(--danger);
+  color: var(--danger-text);
   text-decoration: line-through;
 }
 .ref-link.is-relocated { color: var(--accent); font-style: italic; }

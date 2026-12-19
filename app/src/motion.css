@@ -182,7 +182,7 @@
 @keyframes carrel-cite-verified {
   from {
     opacity: 0.45;
-    background-color: #efe2c4;
+    background-color: var(--evidence-hover);
   }
   to {
     opacity: 1;

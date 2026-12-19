@@ -71,9 +71,9 @@
 }
 
 .search-filter.is-active {
-  border-color: var(--line-strong);
-  background: var(--surface);
-  color: var(--ink);
+  border-color: var(--brand-border);
+  background: var(--brand-soft);
+  color: var(--brand-strong);
 }
 
 .search-count {
@@ -118,8 +118,8 @@
 }
 
 .search-row.is-active {
-  border-color: var(--line);
-  background: var(--evidence-soft);
+  border-color: var(--brand-border);
+  background: var(--brand-soft);
 }
 
 .search-row-head {
@@ -159,7 +159,7 @@
 }
 
 .search-hint.is-warn {
-  color: var(--danger);
+  color: var(--danger-text);
 }
 
 .search-foot {
@@ -250,7 +250,7 @@
 
 .src-row:hover {
   border-color: var(--line-strong);
-  background: var(--surface-2);
+  background: var(--bg-hover);
 }
 
 .src-row-head {
@@ -305,23 +305,19 @@
 
 .src-status.is-relocated {
   background: var(--evidence-soft);
-  color: #6b5733;
+  color: var(--evidence-text);
 }
 
 .src-status.is-ambiguous {
-  background: var(--evidence-soft);
-  color: #6b5733;
+  background: var(--warning-soft);
+  color: var(--warning-text);
 }
 
+.src-status.is-missing,
 .src-status.is-orphaned,
 .src-status.is-unlocatable {
-  background: #f4eae6;
-  color: var(--danger);
-}
-
-.src-status.is-missing {
-  background: var(--surface-3);
-  color: var(--muted);
+  background: var(--danger-soft);
+  color: var(--danger-text);
 }
 
 .src-action {

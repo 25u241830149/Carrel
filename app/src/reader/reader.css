@@ -47,7 +47,7 @@
 
 .reader-tool.is-active {
   background: var(--brand-primary);
-  color: #f8f7f2;
+  color: var(--text-inverse);
   border-color: var(--brand-primary);
 }
 
@@ -146,7 +146,7 @@
   width: 16px;
   height: 16px;
   border-radius: 50%;
-  background: #fcfbf8;
+  background: var(--bg-surface);
   box-shadow: 0 1px 2px rgba(38, 42, 36, 0.2);
   transition: transform var(--motion-fast);
 }
@@ -179,8 +179,8 @@
   font-size: 12px;
   text-align: left;
 }
-.tool-menu-item:hover { background: var(--brand-soft); color: var(--text-primary); }
-.tool-menu-item.is-active { color: var(--brand-primary); font-weight: 600; }
+.tool-menu-item:hover { background: var(--bg-hover); color: var(--text-primary); }
+.tool-menu-item.is-active { background: var(--brand-soft); color: var(--brand-primary); font-weight: 600; }
 .tool-menu-check { color: var(--brand-primary); font-size: 11px; }
 
 .tool-menu-row {
@@ -497,12 +497,12 @@
 }
 
 .ann-status.is-warn {
-  color: #6b5733;
+  color: var(--evidence-text);
   background: rgba(217, 196, 156, 0.3);
 }
 
 .ann-status.is-bad {
-  color: var(--danger);
+  color: var(--danger-text);
   background: rgba(164, 104, 92, 0.12);
 }
 
@@ -533,7 +533,7 @@
 
 .link.is-danger,
 .ann-actions .link.is-danger {
-  color: var(--danger);
+  color: var(--danger-text);
 }
 
 .ann-editor {
@@ -570,7 +570,7 @@
 }
 
 .ann-link-dir.is-in {
-  color: var(--evidence);
+  color: var(--evidence-text);
 }
 
 /* ---------- annotation popover ---------- */
@@ -617,7 +617,7 @@
 
 .anno-popover-status {
   margin-top: 8px;
-  color: #6b5733;
+  color: var(--evidence-text);
   font-size: 11.5px;
   line-height: 1.55;
 }
@@ -713,7 +713,7 @@
 
 .selection-pop.selection-note button.is-primary {
   background: var(--brand-primary);
-  color: #f8f7f2;
+  color: var(--text-inverse);
 }
 
 .selection-pop.selection-note button.is-primary:disabled {

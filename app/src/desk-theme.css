@@ -143,15 +143,22 @@
   border-color: rgba(217, 196, 156, 0.72);
   border-left: 2.5px solid var(--accent-gold);
   background: var(--evidence-soft);
-  color: #65502c;
+  color: var(--evidence-text);
 }
 
 .app .note-preview .ref-link:hover,
 .app .ref-chip:hover,
 .app .cite.is-verified:hover {
-  background: #efe4cd;
-  border-color: #c8ae7d;
+  background: var(--evidence-hover);
+  border-color: var(--evidence-hover-border);
   border-left-color: #c3a46d;
+}
+
+.app :is(.note-preview .ref-link, .ref-chip):is(.is-missing, .is-deleted, .is-orphaned) {
+  background: var(--danger-soft);
+  border-color: var(--danger-border);
+  border-left-color: var(--danger);
+  color: var(--danger-text);
 }
 
 /* ---------- 4. Low-saturation mineral palette for type badges ---------- */
@@ -185,7 +192,7 @@
 /* 赭褐 Ochre Umber */
 .app .type-badge.type-pptx {
   background: #f3ece2;
-  color: #8f6b47;
+  color: #825f3d;
   border-color: rgba(143, 107, 71, 0.17);
 }
 
@@ -198,15 +205,15 @@
 
 /* 松石 Pine Mineral */
 .app .type-badge.type-image {
-  background: #e9eee8;
-  color: #4f6858;
+  background: var(--brand-soft);
+  color: var(--brand-primary);
   border-color: rgba(79, 104, 88, 0.16);
 }
 
 /* 暖石 Neutral Chalk */
 .app .type-badge.type-other {
   background: #efede7;
-  color: #626961;
+  color: var(--muted);
   border-color: rgba(98, 105, 97, 0.14);
 }
 
@@ -418,7 +425,7 @@
   padding: 18px 16px 16px;
   border: 1px solid var(--desk-hairline);
   border-radius: 14px;
-  background: linear-gradient(180deg, #fcfbf8 0%, #f6f3ec 100%);
+  background: linear-gradient(180deg, var(--bg-surface) 0%, #f6f3ec 100%);
   box-shadow: var(--desk-card-shadow);
 }
 .app .ai-welcome-icon {
@@ -660,8 +667,7 @@
   box-shadow: 0 2px 4px rgba(38, 42, 36, 0.05), 0 12px 28px rgba(38, 42, 36, 0.085), var(--desk-highlight);
 }
 .app .course-shelf-card.is-archived {
-  opacity: 0.78;
-  background: var(--bg-surface);
+  background: var(--surface-2);
 }
 .app .course-shelf-top {
   display: flex;
@@ -721,11 +727,9 @@
   gap: 3px;
   color: var(--brand-primary);
   font-weight: 500;
-  opacity: 0.85;
-  transition: transform var(--motion-fast), opacity var(--motion-fast);
+  transition: transform var(--motion-fast);
 }
 .app .course-shelf-card:hover .course-shelf-enter {
-  opacity: 1;
   transform: translateX(2px);
 }
 
@@ -777,11 +781,11 @@
 }
 
 .app .workspace .ai-pane {
-  background-color: #faf8f3;
+  background-color: var(--bg-inset);
 }
 
 .app .workspace .ai-pane .composer {
-  background-color: #faf8f3;
+  background-color: var(--bg-inset);
 }
 
 .app .workspace .pane-head,
@@ -821,7 +825,7 @@
 .app .workspace .pane-rail {
   border-radius: 12px;
   border: 1px solid rgba(60, 62, 54, 0.09);
-  background-color: #faf8f3;
+  background-color: var(--bg-inset);
   box-shadow: var(--desk-card-shadow);
 }
 .app .workspace .pane-rail:hover {
