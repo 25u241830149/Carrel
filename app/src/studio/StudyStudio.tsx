@@ -7,6 +7,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { textCache, useStore } from '../store'
 import { activeRoute, authReady } from '../lib/providers'
 import { allocateBudget } from '../lib/contextEngine'
+import { currentDraft } from '../courses/questionDrafts'
 import { uid } from '../lib/format'
 import { capturePlacement, captureTargetNoteId } from '../notes/capture'
 import type { NoteSourceCandidate } from '../notes/contracts'
@@ -18,10 +19,13 @@ import {
   buildMindMapPrompt,
   buildQuizPrompt,
   gradeDemoSubjectiveAnswer,
+  mapForDisplay,
   mindMapBranchToMarkdown,
   parseGradingResponse,
   parseMindMapResponse,
   parseQuizResponse,
+  quizForDisplay,
+  serializeStudioSources,
   type StudioSourceInput
 } from './engine'
 import type { MindMapArtifact, MindMapNode, QuizQuestion, QuizSet, StudySourceRef } from './types'
@@ -74,11 +78,11 @@ export function StudyStudio ({
     [notes, courseId]
   )
   const courseQuizzes = useMemo(
-    () => quizzes.filter((q) => (q.courseId ?? null) === courseId).sort((a, b) => b.updatedAt - a.updatedAt),
+    () => quizzes.filter((q) => (q.courseId ?? null) === courseId).map(quizForDisplay).sort((a, b) => b.updatedAt - a.updatedAt),
     [quizzes, courseId]
   )
   const courseMaps = useMemo(
-    () => mindMaps.filter((m) => (m.courseId ?? null) === courseId).sort((a, b) => b.updatedAt - a.updatedAt),
+    () => mindMaps.filter((m) => (m.courseId ?? null) === courseId).map(mapForDisplay).sort((a, b) => b.updatedAt - a.updatedAt),
     [mindMaps, courseId]
   )
 
@@ -86,9 +90,7 @@ export function StudyStudio ({
   const [selectedFileIds, setSelectedFileIds] = useState<string[]>(() =>
     initialFileId ? [initialFileId] : courseFiles.slice(0, 3).map((f) => f.id)
   )
-  const [selectedNoteIds, setSelectedNoteIds] = useState<string[]>(() =>
-    courseNotes.slice(0, 2).map((n) => n.id)
-  )
+  const [selectedNoteIds, setSelectedNoteIds] = useState<string[]>([])
   const [choiceCount, setChoiceCount] = useState(2)
   const [conceptCount, setConceptCount] = useState(2)
   const [scenarioCount, setScenarioCount] = useState(2)
@@ -101,7 +103,7 @@ export function StudyStudio ({
   // Keep selections synced if course changes
   useEffect(() => {
     setSelectedFileIds(initialFileId ? [initialFileId] : courseFiles.slice(0, 3).map((f) => f.id))
-    setSelectedNoteIds(courseNotes.slice(0, 2).map((n) => n.id))
+    setSelectedNoteIds([])
   }, [courseId, initialFileId])
 
   useEffect(() => {
@@ -122,6 +124,7 @@ export function StudyStudio ({
   const isDemoModel = !route || route.connection.protocol === 'demo' || !authReady(route.connection)
 
   const gatherSources = async (): Promise<StudioSourceInput> => {
+    if (isDemoModel) throw new Error('请先配置可用模型，或点击「HCI 演示样例」体验内置内容。')
     const pickedFiles = courseFiles.filter((f) => selectedFileIds.includes(f.id))
     const pickedNotes = courseNotes.filter((n) => selectedNoteIds.includes(n.id))
     const resolvedFiles: StudioSourceInput['files'] = []
@@ -136,25 +139,27 @@ export function StudyStudio ({
       }
       resolvedFiles.push({ id: file.id, name: file.name, pages: pages ?? [] })
     }
-    return {
+    const sources = {
       files: resolvedFiles,
       notes: pickedNotes.map((n) => ({ id: n.id, title: n.title || '未命名笔记', body: n.body }))
     }
+    if (!serializeStudioSources(sources).trim()) throw new Error('请先选择有可读正文的课件或笔记。')
+    return sources
   }
 
   const handleGenerateQuiz = async (overrideTopic?: string, forceDemo = false) => {
     setGenerating(true)
     try {
-      const sources = await gatherSources()
-      const topic = overrideTopic ?? focusTopic
-      if (forceDemo || isDemoModel || (sources.files.length === 0 && sources.notes.length === 0)) {
-        const demo = buildHciDemoQuiz(courseId, sources, uid, topic)
+      if (forceDemo) {
+        const demo = buildHciDemoQuiz(courseId, uid)
         saveQuiz(demo)
         setActiveQuizId(demo.id)
         setTab('quiz')
-        notify(forceDemo ? '已加载 HCI 自测题库本地演示' : '已基于本地演示模式生成 HCI 自测题库')
+        notify('已加载 HCI 演示题库，未使用个人资料。')
         return
       }
+      const sources = await gatherSources()
+      const topic = overrideTopic ?? focusTopic
       const maxChars = allocateBudget(route?.model.contextWindow).studioMaxChars
       const prompt = buildQuizPrompt(sources, {
         counts: {
@@ -191,15 +196,15 @@ export function StudyStudio ({
   const handleGenerateMindMap = async (forceDemo = false) => {
     setGenerating(true)
     try {
-      const sources = await gatherSources()
-      if (forceDemo || isDemoModel || (sources.files.length === 0 && sources.notes.length === 0)) {
-        const demo = buildHciDemoMindMap(courseId, sources, uid, focusTopic)
+      if (forceDemo) {
+        const demo = buildHciDemoMindMap(courseId, uid)
         saveMindMap(demo)
         setActiveMapId(demo.id)
         setTab('mindmap')
-        notify(forceDemo ? '已加载 HCI 知识脉络导图本地演示' : '已基于本地演示模式生成 HCI 知识导图')
+        notify('已加载 HCI 演示导图，未使用个人资料。')
         return
       }
+      const sources = await gatherSources()
       const maxChars = allocateBudget(route?.model.contextWindow).studioMaxChars
       const prompt = buildMindMapPrompt(sources, focusTopic, maxChars)
       const raw = await runStudioAI('你是一位擅长梳理课程知识体系的大学助教，严格输出合法 JSON。', prompt)
@@ -253,6 +258,10 @@ export function StudyStudio ({
 
   const handleOpenSource = async (source: StudySourceRef) => {
     if (source.kind === 'note') {
+      if (!notes.some((n) => n.id === source.id)) {
+        notify('来源笔记已移除，可在笔记回收站恢复。', 'error')
+        return
+      }
       selectNote(source.id)
       if (variant === 'modal') onClose?.()
       else setView('notes')
@@ -260,7 +269,7 @@ export function StudyStudio ({
     }
     const target = files.find((f) => f.id === source.id)
     if (!target) {
-      notify('对应资料不在资料库中（本地演示样例可导入真实课程资料体验跳页）')
+      notify('来源资料已移除，可在资料回收站恢复。', 'error')
       return
     }
     await openFile(target.id)
@@ -270,14 +279,26 @@ export function StudyStudio ({
   }
 
   const handleAskInWorkspace = async (questionText: string, source?: StudySourceRef) => {
-    const fileId = source?.kind === 'file' ? source.id : (selectedFileIds[0] ?? courseFiles[0]?.id)
-    if (fileId && files.some((f) => f.id === fileId)) {
-      await openFile(fileId)
-      if (source?.page) setPage(fileId, source.page)
-    } else {
-      setView('workspace')
+    const fileId = source?.kind === 'file' ? source.id : selectedFileIds[0]
+    if (!fileId || !files.some((f) => f.id === fileId && !f.missing)) {
+      notify('请先选择可打开的课件，再向 AI 提问。', 'error')
+      return
     }
+    await openFile(fileId)
+    const state = useStore.getState()
+    if (state.workspace.activeTab !== fileId) return
+    if (source?.page) setPage(fileId, source.page)
     onClose?.()
+    if (source?.kind !== 'file' || state.selection || state.workspace.contextScope === 'file') {
+      if (currentDraft(state.questionDrafts, state.workspace)) {
+        notify('当前会话有未发送的草稿，请处理后再追问。')
+        return
+      }
+      state.setQuestionDraft(questionText)
+      state.focusComposer()
+      notify('问题已填入，请确认提问范围后发送。')
+      return
+    }
     void sendQuestion(questionText)
   }
 
@@ -449,6 +470,7 @@ export function StudyStudio ({
                 HCI 演示样例
               </button>
             </div>
+            {isDemoModel ? <p className="hint">当前可体验内置 HCI 样例。使用所选资料生成内容需配置模型。</p> : null}
           </section>
 
           <section className="studio-side-sec studio-saved-sec">

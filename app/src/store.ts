@@ -29,7 +29,7 @@ import { endpointOf, hotPresetModels } from './lib/catalog'
 import { extractPageTexts, dropPdf, loadPdf, renderPageImage, type PageImage } from './lib/pdf'
 import { isOfficeDocument, isPdfMode } from './lib/office'
 import { parseAnswerMulti, stripCiteLines } from './lib/verify'
-import { assembleContext, buildCompactionPrompt, type PageAnnotationInput } from './lib/contextEngine'
+import { assembleContext, buildCompactionPrompt, questionTarget, type PageAnnotationInput } from './lib/contextEngine'
 import { uid } from './lib/format'
 import type {
   AnchorService, LinkService, NavigationService, Resource, ResourceRef, ResourceRegistry,
@@ -44,7 +44,9 @@ import { noteSessions } from './notes/session'
 import { createNoteInsertService, type NoteDocumentCommit } from './notes/insertService'
 import { ensureNoteState } from './notes/migrate'
 import { migrateCourseState } from './courses/migrate'
-import { closeDocumentTab, sessionForFile } from './courses/documentTabs'
+import { restoreTrashedFile, trashFile } from './courses/fileTrash'
+import { planTrashPurge, type TrashEntry, type TrashKind } from './courses/purgeTrash'
+import { closeDocumentTab, questionBlockReason, sessionForFile } from './courses/documentTabs'
 import { clearSentDraft, currentDraft, editDraft, type QuestionDraft, type QuestionDrafts } from './courses/questionDrafts'
 import { revisionOf } from './notes/blocks'
 import {
@@ -138,6 +140,8 @@ interface Store extends PersistedState {
   setContextScope: (scope: WorkspaceState['contextScope']) => void
   toggleFavorite: (id: string) => void
   removeFile: (id: string) => void
+  restoreFile: (id: string) => Promise<boolean>
+  purgeTrash: (kind: TrashKind, entries: TrashEntry[]) => Promise<void>
   revealFile: (id: string) => void
 
   setSelection: (selection: Store['selection']) => void
@@ -281,6 +285,7 @@ function starterNote (): Note {
 function snapshot (state: Store): PersistedState {
   return {
     files: state.files,
+    fileTrash: state.fileTrash,
     notes: state.notes,
     courses: state.courses,
     sessions: state.sessions,
@@ -345,8 +350,13 @@ const REWRITE_PROMPT = '你是笔记编辑器。只改写用户给出的片段�
 const COURSE_COLORS = ['#4f6858', '#8a7443', '#665f7a', '#8a5f50', '#4f6a56', '#6b5733']
 
 export const useStore = create<Store>((set, get) => {
-  const { persist, flush } = createStateSaver({
-    write: () => window.cs.saveState(snapshot(get())),
+  const pendingTextCleanup = new Set<string>()
+  const saver = createStateSaver({
+    write: async () => {
+      const ids = [...pendingTextCleanup]
+      await window.cs.saveState(snapshot(get()), ids)
+      for (const id of ids) pendingTextCleanup.delete(id)
+    },
     collectPending: () => noteSessions.flushPending(),
     status: (saveStatus) => {
       if (get().saveStatus === saveStatus) return
@@ -356,6 +366,13 @@ export const useStore = create<Store>((set, get) => {
       }
     }
   })
+
+  // Migration transactions can request a save before the remaining records load.
+  let pendingMigration = false
+  const persist = (quiet = false) => {
+    if (!get().hydrated) pendingMigration = true
+    else saver.persist(quiet)
+  }
 
   const sharedPort: SharedDataPort = {
     read: () => ({ resources: get().resources, anchors: get().anchors, links: get().links }),
@@ -435,7 +452,8 @@ export const useStore = create<Store>((set, get) => {
         notePositions: { ...state.notePositions, [noteId]: position },
         noteBlocks: { ...state.noteBlocks, [noteId]: blocks }
       }))
-      persist()
+      // Cursor and scroll position are progress metadata, not document edits.
+      persist(true)
     },
     now: () => Date.now(),
     nextId: () => uid()
@@ -475,6 +493,7 @@ export const useStore = create<Store>((set, get) => {
 
   return {
     files: [],
+    fileTrash: [],
     notes: [],
     courses: [],
     sessions: [],
@@ -525,7 +544,7 @@ export const useStore = create<Store>((set, get) => {
     convertingFiles: {},
     courseId: null,
     saveStatus: 'saved',
-    flushState: async () => get().hydrated && flush(),
+    flushState: async () => get().hydrated && saver.flush(),
     selection: null,
     focusQuote: null,
     toasts: [],
@@ -553,7 +572,8 @@ export const useStore = create<Store>((set, get) => {
 
     hydrate: async () => {
       const { state, auth } = await window.cs.getState()
-      if (state && state.workspace) {
+      if (state !== null) {
+        if (!state?.workspace || !Array.isArray(state.files) || !Array.isArray(state.notes)) throw new Error('存档格式异常')
         const { connections, activeModel } = adoptSaved(state)
         const defaults: WorkspaceState = {
           tabs: [],
@@ -585,6 +605,7 @@ export const useStore = create<Store>((set, get) => {
         })
         set({
           files: migrated.files,
+          fileTrash: state.fileTrash ?? [],
           notes: migrated.notes,
           courses: migrated.courses,
           sessions: migrated.sessions,
@@ -607,8 +628,7 @@ export const useStore = create<Store>((set, get) => {
           mindMaps: state.mindMaps ?? [],
           workspace: migrated.workspace,
           connections: connections.map((item) => withAuth(item, auth[item.id])),
-          activeModel,
-          hydrated: true
+          activeModel
         })
         // Persist the migrated courses/sessions once, so ids stay stable on next launch.
         if (!Array.isArray(saved.courses) || migrated.sessions.length !== (saved.sessions?.length ?? 0)) persist(true)
@@ -650,7 +670,7 @@ export const useStore = create<Store>((set, get) => {
             get().notify(`${migration.failures.length} 条旧标注迁移失败，原始数据已保留`, 'error')
           }
         } catch {
-          get().notify('旧标注迁移失败，原始数据已保留', 'error')
+          throw new Error('旧标注迁移失败，已停止载入')
         }
         // <<< integration:course-reading-annotation
       } else {
@@ -675,8 +695,7 @@ export const useStore = create<Store>((set, get) => {
             enableWebSearch: true,
             reasoningEffort: 'auto',
             activeSessionId: null
-          },
-          hydrated: true
+          }
         })
       }
       // >>> integration:note-capture-editing
@@ -688,6 +707,7 @@ export const useStore = create<Store>((set, get) => {
       const knownNotes = new Set(get().notes.map((note) => note.id))
       const tabs = (get().workspace.noteTabs ?? []).filter((id) => knownNotes.has(id)).slice(-5)
       set({
+        hydrated: true,
         noteBlocks: migrated.blocks,
         notePositions: migrated.positions,
         workspace: {
@@ -695,6 +715,10 @@ export const useStore = create<Store>((set, get) => {
           noteTabs: tabs.length > 0 ? tabs : get().notes.slice(0, 5).map((note) => note.id)
         }
       })
+      if (pendingMigration) {
+        pendingMigration = false
+        persist(true)
+      }
       // <<< integration:note-capture-editing
       // Load cached remote models.dev metadata and subscribe to background 24h updates.
       try {
@@ -780,6 +804,8 @@ export const useStore = create<Store>((set, get) => {
       set((s) => ({
         courses: s.courses.filter((item) => item.id !== id),
         files: s.files.map((file) => (file.courseId === id ? { ...file, courseId: null } : file)),
+        fileTrash: s.fileTrash.map((file) => (file.courseId === id ? { ...file, courseId: null } : file)),
+        noteTrash: s.noteTrash.map((note) => (note.courseId === id ? { ...note, courseId: null } : note)),
         sessions: s.sessions.map((session) => (session.courseId === id ? { ...session, courseId: null } : session)),
         notes: s.notes.map((note) => (note.courseId === id ? { ...note, courseId: null } : note)),
         courseId: s.courseId === id ? null : s.courseId,
@@ -850,7 +876,7 @@ export const useStore = create<Store>((set, get) => {
     archiveSession: (id) => {
       set((s) => ({
         sessions: s.sessions.map((session) =>
-          session.id === id ? { ...session, archivedAt: Date.now() } : session
+          session.id === id ? { ...session, archivedAt: Date.now(), archivedByRemoval: undefined } : session
         ),
         workspace: s.workspace.activeSessionId === id ? { ...s.workspace, activeSessionId: null } : s.workspace
       }))
@@ -858,9 +884,14 @@ export const useStore = create<Store>((set, get) => {
     },
 
     restoreSession: (id) => {
+      const session = get().sessions.find((item) => item.id === id)
+      if (session && get().fileTrash.some((f) => session.scopeFileIds.includes(f.id))) {
+        get().notify('请先在资料回收站恢复关联资料。')
+        return
+      }
       set((s) => ({
         sessions: s.sessions.map((session) =>
-          session.id === id ? { ...session, archivedAt: undefined } : session
+          session.id === id ? { ...session, archivedAt: undefined, archivedByRemoval: undefined } : session
         )
       }))
       persist()
@@ -888,6 +919,16 @@ export const useStore = create<Store>((set, get) => {
         }
         try {
           const info = await window.cs.probe(filePath)
+          const trashed = get().fileTrash.find((f) => f.path === filePath && f.hash === info.hash)
+          if (trashed) {
+            const restored = restoreTrashedFile(get(), trashed.id)
+            if (restored) {
+              set(restored)
+              if (courseId && !trashed.courseId) get().setFileCourse(trashed.id, courseId)
+              opened.push(trashed.id)
+            }
+            continue
+          }
           const kind = kindOf(info.ext)
           const rec: FileRec = {
             id: uid(),
@@ -1212,7 +1253,10 @@ export const useStore = create<Store>((set, get) => {
       }
     },
     setContextScope: (scope) => {
-      set((s) => ({ workspace: { ...s.workspace, contextScope: scope } }))
+      set((s) => ({
+        workspace: { ...s.workspace, contextScope: scope },
+        selection: scope === 'page' ? null : s.selection
+      }))
       persist()
     },
 
@@ -1222,28 +1266,83 @@ export const useStore = create<Store>((set, get) => {
     },
 
     removeFile: (id) => {
-      const archived = get().sessions.filter((session) => session.scopeFileIds.includes(id)).map((session) => session.id)
+      const state = get()
+      const file = state.files.find((item) => item.id === id)
+      if (!file) return
       set((s) => ({
-        questionDrafts: Object.fromEntries(Object.entries(s.questionDrafts).filter(([, draft]) => draft.fileId !== id)),
-        files: s.files.filter((f) => f.id !== id),
-        sessions: s.sessions.map((session) =>
-          session.scopeFileIds.includes(id) ? { ...session, archivedAt: session.archivedAt ?? Date.now() } : session
-        ),
-        // >>> integration:course-reading-annotation
-        annotations: s.annotations.filter((a) => {
-          const resource = s.resources[a.resourceId]
-          return !(resource && resource.kind === 'document' && resource.sourceId === id)
-        }),
-        // <<< integration:course-reading-annotation
-        workspace: {
-          ...s.workspace,
-          activeSessionId: archived.includes(s.workspace.activeSessionId ?? '') ? null : s.workspace.activeSessionId,
-          tabs: s.workspace.tabs.filter((t) => t !== id),
-          activeTab: s.workspace.activeTab === id ? s.workspace.tabs.filter((t) => t !== id).pop() ?? null : s.workspace.activeTab
-        }
+        ...trashFile(s, file, s.questionDrafts, Date.now()),
+        selection: s.selection?.fileId === id ? null : s.selection
       }))
       persist()
-      get().notify('已从资料库移除，原始文件未被删除')
+      get().notify('已移入回收站，可在「资料」中恢复。')
+    },
+
+    restoreFile: async (id) => {
+      const file = get().fileTrash.find((item) => item.id === id)
+      if (!file) return false
+      try {
+        const info = await window.cs.probe(file.path)
+        if (info.hash !== file.hash) {
+          get().notify('同名文件的内容已变化，请将原文件放回原路径后恢复。', 'error')
+          return false
+        }
+      } catch {
+        get().notify('找不到原文件，请放回原路径后重试。', 'error')
+        return false
+      }
+      const restored = restoreTrashedFile(get(), id)
+      if (!restored) {
+        get().notify('资料库中已有相同路径的文件，请先核对文件。', 'error')
+        return false
+      }
+      set(restored)
+      persist()
+      get().notify('已恢复资料和标注。')
+      return true
+    },
+
+    purgeTrash: async (kind, entries) => {
+      const state = get()
+      if (!state.hydrated) return
+      const ids = new Set(entries.map((entry) => entry.id))
+      if (kind === 'file' && entries.some(({ id }) => state.convertingFiles[id])) {
+        state.notify('资料正在转换，请在转换结束后重试。')
+        return
+      }
+      const changes = planTrashPurge(state, kind, entries)
+      if (!changes) {
+        state.notify('回收站内容已变化，请重新确认要删除的项目。')
+        return
+      }
+      if (kind === 'file') {
+        for (const resource of Object.values(state.resources)) {
+          if (resource.kind === 'document' && ids.has(resource.sourceId)) annotationService.clearUndo(resource.id)
+        }
+        for (const id of ids) {
+          pendingTextCleanup.add(id)
+          textCache.delete(id)
+          dropPdf(id)
+        }
+        set({
+          ...changes,
+          focusQuote: state.focusQuote && ids.has(state.focusQuote.fileId) ? null : state.focusQuote,
+          questionDrafts: Object.fromEntries(Object.entries(state.questionDrafts)
+            .filter(([, draft]) => !ids.has(draft.fileId)))
+        })
+      } else {
+        for (const id of ids) noteSessions.drop(id)
+        noteInsert.forgetNotes(ids)
+        if (state.rewrite && ids.has(state.rewrite.noteId)) state.cancelRewrite()
+        const ui = useNoteUi.getState()
+        if (ui.undoBanner && ids.has(ui.undoBanner.noteId)) ui.showUndo(null)
+        if (ui.feedback && ids.has(ui.feedback.noteId)) ui.setFeedback(null)
+        if (ui.lastTargetNoteId && ids.has(ui.lastTargetNoteId)) useNoteUi.setState({ lastTargetNoteId: null })
+        set(changes)
+      }
+      persist()
+      if (await state.flushState()) {
+        state.notify(`已永久删除 ${ids.size} ${kind === 'file' ? '份资料' : '篇笔记'}。`)
+      }
     },
 
     revealFile: (id) => {
@@ -1418,6 +1517,7 @@ export const useStore = create<Store>((set, get) => {
         noteTrash: s.noteTrash.filter((item) => item.id !== id),
         workspace: { ...s.workspace, activeNoteId: id, noteTabs: nextTabs(s.workspace.noteTabs, id) }
       }))
+      if (useNoteUi.getState().undoBanner?.noteId === id) useNoteUi.getState().showUndo(null)
       persist()
       get().notify('已恢复笔记')
     },
@@ -2002,30 +2102,35 @@ export const useStore = create<Store>((set, get) => {
         )
         return
       }
-      const page = state.workspace.pages[file.id] ?? 1
+      const { selection, page } = questionTarget(state.workspace, state.selection)
+      if (file.pageCount && page > file.pageCount) {
+        state.notify('引用页已失效，请重新选择原文。', 'error')
+        return
+      }
       const pages = textCache.get(file.id) ?? []
-      const selection = state.selection && state.selection.fileId === file.id ? state.selection : null
+      const scope = state.workspace.contextScope
       // >>> integration:course-reading-annotation
       const selectionDraft = selection?.draft ?? null
       // <<< integration:course-reading-annotation
       const now = Date.now()
       const current = state.sessions.find((item) => item.id === state.workspace.activeSessionId)
-      const session: Session = current && !current.archivedAt && current.scopeFileIds.includes(file.id)
-        ? current
-        : {
-            id: uid(),
-            courseId: file.courseId,
-            scopeFileIds: [file.id],
-            lastFileId: file.id,
-            title: sessionTitle(trimmed),
-            createdAt: now,
-            updatedAt: now
-          }
-      const scope = state.workspace.contextScope
-      const scopedFilesRec = session.scopeFileIds
+      const reason = questionBlockReason(state.workspace.activeSessionId, current, file.id)
+      if (reason) {
+        state.notify(reason, 'error')
+        return
+      }
+      const session: Session = current ?? {
+        id: uid(),
+        courseId: file.courseId,
+        scopeFileIds: [file.id],
+        lastFileId: file.id,
+        title: sessionTitle(trimmed),
+        createdAt: now,
+        updatedAt: now
+      }
+      const scopedFilesRec = (scope === 'file' ? session.scopeFileIds : [file.id])
         .map((fid) => state.files.find((f) => f.id === fid))
         .filter((f): f is FileRec => Boolean(f))
-      if (!scopedFilesRec.some((f) => f.id === file.id)) scopedFilesRec.unshift(file)
 
       // Ensure extracted text is loaded for all scoped files before assembling context.
       for (const scopedFile of scopedFilesRec) {
@@ -2035,7 +2140,7 @@ export const useStore = create<Store>((set, get) => {
         }
       }
       const activePages = textCache.get(file.id) ?? pages
-      const scopedNotes = (session.scopeNoteIds ?? [])
+      const scopedNotes = (scope === 'file' ? session.scopeNoteIds ?? [] : [])
         .map((nid) => state.notes.find((n) => n.id === nid))
         .filter((n): n is Note => Boolean(n))
         .map((n) => ({ id: n.id, title: n.title || '未命名笔记', body: n.body }))
@@ -2138,6 +2243,16 @@ export const useStore = create<Store>((set, get) => {
       const latest = get()
       if (latest.streaming || latest.workspace.activeTab !== file.id ||
           latest.workspace.activeSessionId !== state.workspace.activeSessionId) return
+      if (latest.workspace.contextScope !== scope || latest.selection !== state.selection ||
+          questionTarget(latest.workspace, latest.selection).page !== page ||
+          latest.workspace.attachPageImage !== state.workspace.attachPageImage ||
+          latest.workspace.enableWebSearch !== state.workspace.enableWebSearch ||
+          latest.workspace.enableStudyTools !== state.workspace.enableStudyTools ||
+          latest.sessions.find((item) => item.id === session.id) !== current ||
+          scopedNotes.some((note) => !latest.notes.some((n) => n.id === note.id && n.body === note.body))) {
+        latest.notify('提问范围或内容已变化，请确认后重新发送。')
+        return
+      }
       const pending = currentDraft(latest.questionDrafts, latest.workspace)
       if (draft && (pending !== draft || draft.text !== question)) return
       const reqId = uid()
@@ -2427,6 +2542,11 @@ export const useStore = create<Store>((set, get) => {
     setSessionScope: (sessionId, fileIds) => {
       const unique = Array.from(new Set(fileIds.filter(Boolean)))
       if (unique.length === 0) return
+      const { activeTab, activeSessionId } = get().workspace
+      if (sessionId === activeSessionId && activeTab && !unique.includes(activeTab)) {
+        get().notify('请先切换到要保留的资料，再取消当前资料的关联。')
+        return
+      }
       set((s) => ({
         sessions: s.sessions.map((item) =>
           item.id === sessionId ? { ...item, scopeFileIds: unique, updatedAt: Date.now() } : item

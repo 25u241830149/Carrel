@@ -299,7 +299,7 @@ export function MindMapCanvas ({
               ↗ {selectedNode.source.title}
               {selectedNode.source.page ? ` · 第 ${selectedNode.source.page} 页` : ''}
             </button>
-          ) : null}
+          ) : !artifact.isDemo ? <span className="hint">来源未核实</span> : null}
 
           <div className="mm-detail-actions">
             <button type="button" className="btn btn-primary btn-small" onClick={() => onAskNode(selectedNode)}>

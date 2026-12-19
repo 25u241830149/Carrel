@@ -245,7 +245,9 @@ export function createNoteSessionManager (initial: SessionHooks = {}) {
     setSelection (noteId: string, from: number, to: number): void {
       const session = sessions.get(noteId)
       if (!session) return
-      session.selection = { from: Math.min(from, to), to: Math.max(from, to) }
+      const next = { from: Math.min(from, to), to: Math.max(from, to) }
+      if (session.selection.from === next.from && session.selection.to === next.to) return
+      session.selection = next
       session.writingPosition = positionOf(session)
       persistSoon(session)
     },
@@ -253,7 +255,9 @@ export function createNoteSessionManager (initial: SessionHooks = {}) {
     setScroll (noteId: string, scrollTop: number): void {
       const session = sessions.get(noteId)
       if (!session) return
-      session.scrollTop = Math.max(0, scrollTop)
+      const next = Math.max(0, Math.round(scrollTop))
+      if (Math.abs(session.scrollTop - next) < 1) return
+      session.scrollTop = next
       session.writingPosition = positionOf(session)
       persistSoon(session)
     },

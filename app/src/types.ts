@@ -65,6 +65,8 @@ export interface Session {
   contextResetAfterId?: string
   /** Document to reopen when the session is selected. */
   lastFileId: string | null
+  /** Only auto-archived conversations reopen when their files are restored. */
+  archivedByRemoval?: boolean
   title: string
   pinned?: boolean
   createdAt: number
@@ -534,6 +536,7 @@ export interface TrashedNote extends Note {
 
 export interface PersistedState {
   files: FileRec[]
+  fileTrash: Array<FileRec & { deletedAt: number }>
   notes: Note[]
   courses: Course[]
   sessions: Session[]
@@ -588,7 +591,9 @@ export interface AIEvent {
 
 export interface Bridge {
   getState(): Promise<{ state: PersistedState | null; auth: Record<string, ProviderAuthState>; version: string }>
-  saveState(state: PersistedState): Promise<void>
+  restoreBackup(): Promise<void>
+  showDataFolder(): Promise<string>
+  saveState(state: PersistedState, purgedFileIds?: string[]): Promise<void>
   pickFiles(): Promise<string[]>
   probe(path: string): Promise<{ path: string; name: string; ext: string; size: number; mtime: number; hash: string }>
   readBytes(path: string): Promise<Uint8Array>

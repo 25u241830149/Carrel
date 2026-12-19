@@ -16,6 +16,17 @@ export interface SourceDocInput {
   pages: string[]
 }
 
+/** The composer, screenshot, annotations and outgoing message share one page. */
+export function questionTarget<T extends { fileId: string; page: number }> (
+  workspace: { activeTab: string | null; pages: Record<string, number>; contextScope: ContextScope },
+  selected: T | null
+) {
+  const fileId = workspace.activeTab
+  const selection = workspace.contextScope !== 'page' && selected?.fileId === fileId ? selected : null
+  const page = selection?.page ?? (fileId ? workspace.pages[fileId] ?? 1 : 1)
+  return { selection, page }
+}
+
 export interface SourceNoteInput {
   id: string
   title: string
@@ -457,13 +468,16 @@ function formatAnnotations (page: number, annotations: PageAnnotationInput[]): s
 
 export function assembleContext (input: ContextAssemblyInput): ContextAssemblyResult {
   const budget = allocateBudget(input.contextWindow)
-  const notes = input.scopedNotes ?? []
+  // A saved association is not permission to include it in a page-only turn.
+  const isFullScope = input.scope === 'file'
+  const notes = isFullScope ? input.scopedNotes ?? [] : []
+  const selection = input.scope === 'page' ? null : input.selection
   const annotations = input.pageAnnotations ?? []
 
   // Build deterministic doc registry in session order so docKeys stay stable across turns.
   const orderedDocs: SourceDocInput[] = []
   const seenIds = new Set<string>()
-  for (const f of input.scopedFiles) {
+  for (const f of isFullScope ? input.scopedFiles : [input.activeFile]) {
     if (!seenIds.has(f.id)) {
       seenIds.add(f.id)
       orderedDocs.push(f)
@@ -483,15 +497,14 @@ export function assembleContext (input: ContextAssemblyInput): ContextAssemblyRe
   const activeKey = keyByFileId.get(input.activeFile.id) ?? 'D1'
 
   const pagesTotal = orderedDocs.reduce((sum, d) => sum + Math.max(1, d.pages.length), 0)
-  const isFullScope = input.scope === 'file' || multiDoc || notes.length > 0
 
   // Format volatile focus block (NEVER placed in the cached prefix).
   const focusParts: string[] = []
   const today = new Date().toISOString().slice(0, 10)
   const activeDocLabel = multiDoc ? `${activeKey}《${input.activeFile.name}》` : `《${input.activeFile.name}》`
   focusParts.push(`当前日期：${today}\n当前阅读位置：${activeDocLabel} · 第 ${input.page} 页`)
-  if (input.selection?.text?.trim()) {
-    focusParts.push(`【当前划选内容】\n${trimToTokenBudget(input.selection.text.trim(), Math.min(2000, Math.floor(budget.sourceBudget * 0.25)))}`)
+  if (selection?.text?.trim()) {
+    focusParts.push(`【当前划选内容】\n${trimToTokenBudget(selection.text.trim(), Math.min(2000, Math.floor(budget.sourceBudget * 0.25)))}`)
   }
   const annBlock = formatAnnotations(input.page, annotations)
   if (annBlock) focusParts.push(trimToTokenBudget(annBlock, 1200))
@@ -564,7 +577,7 @@ export function assembleContext (input: ContextAssemblyInput): ContextAssemblyRe
       const prevUser = [...input.history].reverse().find((m) => m.role === 'user' && m.content.trim())
       const retrievalQuery = [
         input.question,
-        input.selection?.text?.slice(0, 160) ?? '',
+        selection?.text?.slice(0, 160) ?? '',
         prevUser ? prevUser.content.slice(0, 180) : ''
       ].filter(Boolean).join(' ')
 
@@ -707,7 +720,7 @@ export function assembleContext (input: ContextAssemblyInput): ContextAssemblyRe
   // Compact human-readable label for the message bubble header.
   const baseLabel = `${input.activeFile.name} · 第 ${input.page} 页`
   const extras: string[] = []
-  if (input.selection?.text?.trim()) extras.push('选中内容')
+  if (selection?.text?.trim()) extras.push('选中内容')
   else if (mode === 'full') extras.push(multiDoc ? `共 ${orderedDocs.length} 份资料` : '整份资料')
   else if (mode === 'retrieved') extras.push(`智能召回 ${pagesIncluded}/${pagesTotal} 页`)
   if (notes.length > 0) extras.push(`${notes.length} 篇笔记`)

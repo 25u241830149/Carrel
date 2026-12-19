@@ -2,8 +2,19 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { migrateCourseState } from '../src/courses/migrate.ts'
 import { courseForImport } from '../src/courses/import.ts'
-import { closeDocumentTab, sessionForFile } from '../src/courses/documentTabs.ts'
+import { restoreTrashedFile, trashFile } from '../src/courses/fileTrash.ts'
+import { planResourceSync } from '../src/index/resources.ts'
+import { closeDocumentTab, questionBlockReason, sessionForFile } from '../src/courses/documentTabs.ts'
 import { clearSentDraft, currentDraft, editDraft } from '../src/courses/questionDrafts.ts'
+
+test('only a deliberately new session or a matching active session can send a question', () => {
+  const session = { id: 's', scopeFileIds: ['b'] }
+  assert.equal(questionBlockReason(null, undefined, 'a'), null)
+  assert.equal(questionBlockReason('s', session, 'b'), null)
+  assert.match(questionBlockReason('s', session, 'a'), /关联资料/)
+  assert.match(questionBlockReason('s', undefined, 'a'), /新建会话/)
+  assert.match(questionBlockReason('s', { ...session, archivedAt: 1 }, 'b'), /归档/)
+})
 
 const workspace = {
   tabs: [],
@@ -33,6 +44,54 @@ const file = (id, name) => ({
 })
 
 const message = (id, fileId, createdAt) => ({ id, role: 'user', content: id, createdAt, fileId })
+
+test('file recovery keeps annotation targets and restores only automatically archived sessions', () => {
+  const a = file('a', 'a.pdf')
+  const b = file('b', 'b.pdf')
+  let state = {
+    files: [a, b], fileTrash: [], notes: [], messages: [], resources: {},
+    sessions: [
+      { id: 'both', scopeFileIds: ['a', 'b'] },
+      { id: 'manual', scopeFileIds: ['a'], archivedAt: 2 },
+      { id: 'second', scopeFileIds: ['b'] }
+    ],
+    workspace: { ...workspace, tabs: ['a', 'b'], activeTab: 'a', activeSessionId: 'both' }
+  }
+  const first = planResourceSync(state)
+  const resourceId = first.bySource.document.get('a')
+  state.resources = first.resources
+  state.annotations = [{ id: 'highlight', resourceId }]
+  state = { ...state, ...trashFile(state, a, {}, 10) }
+  assert.equal(state.workspace.activeTab, 'b')
+  assert.equal(state.workspace.activeSessionId, 'second')
+  assert.equal(state.sessions[0].archivedAt, 10)
+  assert.equal(state.sessions[1].archivedAt, 2)
+  state.resources = planResourceSync(state).resources
+  assert.equal(state.resources[resourceId].availability, 'deleted')
+  state = { ...state, ...trashFile(state, b, {}, 11) }
+  state = JSON.parse(JSON.stringify(state))
+  state = { ...state, ...restoreTrashedFile(state, 'a') }
+  assert.equal(state.sessions[0].archivedAt, 10)
+  assert.deepEqual(state.files[0], { ...a, missing: false })
+  assert.equal(restoreTrashedFile(state, 'a'), null)
+  state = { ...state, ...restoreTrashedFile(state, 'b') }
+  assert.equal(state.sessions[0].archivedAt, undefined)
+  assert.equal(state.sessions[1].archivedAt, 2)
+  assert.equal(state.sessions[2].archivedAt, undefined)
+  assert.deepEqual(state.fileTrash, [])
+  const recovered = planResourceSync(state)
+  assert.equal(recovered.bySource.document.get('a'), state.annotations[0].resourceId)
+  assert.equal(recovered.resources[resourceId].availability, 'available')
+})
+
+test('restoring a trashed file never replaces another item at the same path', () => {
+  const old = file('old', 'a.pdf')
+  const current = file('new', 'a.pdf')
+  const state = { files: [current], fileTrash: [old], sessions: [], workspace }
+  assert.equal(restoreTrashedFile(state, 'old'), null)
+  assert.deepEqual(state.files, [current])
+  assert.deepEqual(state.fileTrash, [old])
+})
 
 test('Ctrl+O and drop target the open course only on its detail page', () => {
   assert.equal(courseForImport({ view: 'course', courseId: 'algorithms' }), 'algorithms')

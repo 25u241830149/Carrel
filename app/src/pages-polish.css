@@ -52,7 +52,7 @@
 .library-layout .library-table th:nth-child(4) { width: 15%; }
 .library-layout .library-table th:last-child { width: 116px; }
 
-.library-layout .row-actions { gap: 4px; }
+.library-layout .row-actions button + button { margin-inline-start: 4px; }
 .library-layout .row-actions button {
   width: 28px;
   height: 28px;

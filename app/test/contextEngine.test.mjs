@@ -6,9 +6,53 @@ import {
   buildCompactionPrompt,
   estimateSourceFootprint,
   estimateTokens,
+  questionTarget,
   microCompactTurn,
   selectHistoryWindow
 } from '../src/lib/contextEngine.ts'
+
+test('turning a page keeps an explicit quote on its original page until it is removed', () => {
+  const workspace = { activeTab: 'a', pages: { a: 2, b: 3 }, contextScope: 'selection' }
+  const selection = { fileId: 'a', page: 1, text: 'quoted' }
+  const target = questionTarget(workspace, selection)
+  assert.deepEqual(target, { page: 1, selection })
+  const request = assembleContext({
+    ...target, activeFile: { id: 'a', name: 'A', pages: ['first page', 'second page'] },
+    scope: 'selection', scopedFiles: [], question: 'explain', history: []
+  })
+  assert.match(request.label, /第 1 页/)
+  assert.match(JSON.stringify(request.messages), /first page/)
+  assert.doesNotMatch(JSON.stringify(request.messages), /second page/)
+  assert.deepEqual(questionTarget(workspace, null), { page: 2, selection: null })
+  assert.deepEqual(questionTarget({ ...workspace, contextScope: 'page' }, selection), { page: 2, selection: null })
+  assert.deepEqual(questionTarget({ ...workspace, activeTab: 'b' }, selection), { page: 3, selection: null })
+})
+
+test('page and selection scopes exclude other documents and notes, even with study tools enabled', () => {
+  const activeFile = { id: 'a', name: 'A.md', pages: ['visible page', 'private second page'] }
+  const input = {
+    activeFile, page: 1, history: [], question: 'explain',
+    scopedFiles: [activeFile, { id: 'b', name: 'B.md', pages: ['other document'] }],
+    scopedNotes: [{ id: 'n', title: 'personal title', body: 'personal text' }],
+    selection: { text: 'selected excerpt' }, toolsCapable: true, enableStudyTools: true
+  }
+  for (const scope of ['page', 'selection']) {
+    const result = assembleContext({ ...input, scope })
+    const request = JSON.stringify(result.messages)
+    assert.match(request, /visible page/)
+    assert.doesNotMatch(request, /private second page|other document|B\.md|personal title|personal text/)
+    assert.equal(request.includes('selected excerpt'), scope === 'selection')
+    assert.deepEqual(result.docRegistry.map((doc) => doc.fileId), ['a'])
+    assert.equal(result.receipt.noteCount, 0)
+    assert.equal(result.receipt.pagesIncluded, 1)
+    assert.equal(result.toolsEnabled, false)
+  }
+  const full = assembleContext({ ...input, scope: 'file' })
+  assert.match(JSON.stringify(full.messages), /private second page/)
+  assert.match(JSON.stringify(full.messages), /other document/)
+  assert.match(JSON.stringify(full.messages), /personal text/)
+  assert.equal(full.receipt.noteCount, 1)
+})
 
 test('allocateBudget scales with model contextWindow and clamps extremes', () => {
   const def = allocateBudget(undefined)

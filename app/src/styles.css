@@ -452,8 +452,9 @@ ul { margin: 0; padding: 0; list-style: none; }
 .name-cell { display: flex; align-items: center; gap: 9px; width: 100%; border: 0; background: none; padding: 0; text-align: left; }
 .name-cell .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; }
 .num { text-align: right; font-variant-numeric: tabular-nums; }
-.row-actions { display: flex; justify-content: flex-end; gap: 2px; }
+.row-actions { vertical-align: middle; text-align: right; white-space: nowrap; }
 .row-actions button {
+  vertical-align: middle;
   width: 26px;
   height: 26px;
   border: 0;
@@ -1611,7 +1612,8 @@ ul { margin: 0; padding: 0; list-style: none; }
   color: var(--faint);
   font-size: 11px;
 }
-.note-save { color: var(--faint); }
+.note-save { color: var(--faint); font-size: 11.5px; white-space: nowrap; }
+.note-save.is-error { color: var(--danger); }
 
 /* ---------- popovers ---------- */
 
@@ -1887,7 +1889,8 @@ ul { margin: 0; padding: 0; list-style: none; }
 }
 
 .page > * { max-width: 1160px; }
-.page-head .row { margin-left: auto; }
+.page-head .row { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+.boot .row { display: flex; justify-content: center; gap: 8px; }
 .home-head { align-items: flex-start; }
 .home-head .page-sub { margin-top: 6px; }
 

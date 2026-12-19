@@ -73,7 +73,7 @@ export function sourceStatus (linkId: string, input: SourceStatusInput): SourceV
     return { linkId, status: 'missing', label: '来源文件缺失', title: '原始文件已不在原位置，正文摘录已保留', link, anchor, resource }
   }
   if (resource.availability === 'deleted' || (resource.kind === 'note' && !input.notes.some((note) => note.id === resource.sourceId))) {
-    return { linkId, status: 'deleted', label: '来源已删除', title: '来源笔记已删除，正文摘录已保留', link, anchor, resource }
+    return { linkId, status: 'deleted', label: '来源已删除', title: '来源已移除，正文摘录已保留', link, anchor, resource }
   }
   const relocated = anchor.accepted.revision !== anchor.origin.revision
   const label = sourceName(resource, anchor)

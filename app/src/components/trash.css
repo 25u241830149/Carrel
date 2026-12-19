@@ -1,0 +1,136 @@
+/* Match both button widths even as the trash count changes. */
+.page-head .row.recovery-actions { display: grid; grid-template-columns: repeat(2, 1fr); }
+.page-head .recovery-actions .btn { margin-left: 0; }
+.recovery-trigger { anchor-name: --recovery-trigger; font-variant-numeric: tabular-nums; }
+.recovery-actions:has(:popover-open) .recovery-trigger {
+  color: var(--brand-primary);
+  background: var(--brand-soft);
+  border-color: var(--brand-primary);
+}
+
+/* Electron positions a native popover relative to its invoking button. */
+.popover.recovery-menu {
+  position: fixed;
+  position-anchor: --recovery-trigger;
+  inset: auto;
+  top: calc(anchor(bottom) + 6px);
+  right: anchor(right);
+  width: min(436px, 100vw - 32px);
+  max-height: min(428px, 65vh);
+  margin: 0;
+  padding: 0;
+  color: var(--ink);
+  overflow: hidden;
+}
+.recovery-menu:popover-open { display: flex; flex-direction: column; }
+.recovery-head {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  padding: 12px 16px 14px;
+  border-bottom: 1px solid var(--line);
+}
+.recovery-head strong { font-size: 15px; font-weight: 600; }
+.recovery-head .icon-btn { margin-right: -6px; }
+.recovery-head p {
+  grid-column: 1 / -1;
+  margin-top: 3px;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+.recovery-empty {
+  padding: 26px 16px;
+  text-align: center;
+  color: var(--muted);
+  font-size: 13px;
+}
+.recovery-list { padding: 0 16px; overflow-y: auto; overscroll-behavior: contain; }
+.recovery-list li {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 0;
+}
+.recovery-list li + li { border-top: 1px solid var(--line); }
+.recovery-info span {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 13.5px;
+  font-weight: 500;
+}
+.recovery-info small {
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.recovery-list .recovery-restore {
+  min-width: 68px;
+  gap: 4px;
+  color: var(--brand-primary);
+  background: var(--brand-soft);
+  border-color: transparent;
+}
+.recovery-list .recovery-restore:hover:not(:disabled) {
+  color: var(--bg-paper);
+  background: var(--brand-primary);
+}
+.recovery-menu .recovery-delete {
+  color: var(--ink-2);
+  background: transparent;
+}
+.recovery-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 16px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 12.5px;
+}
+.recovery-foot .recovery-delete {
+  margin-right: -8px;
+  border-color: transparent;
+}
+.recovery-menu .recovery-delete:is(:hover, :focus-visible):not(:disabled) {
+  color: color-mix(in srgb, var(--danger) 80%, var(--ink));
+  border-color: color-mix(in srgb, var(--danger) 25%, transparent);
+  background: color-mix(in srgb, var(--danger) 8%, transparent);
+}
+
+.trash-dialog {
+  padding: 0;
+  border: 0;
+  color: var(--ink);
+}
+.trash-dialog::backdrop { background: rgba(45, 51, 47, 0.28); }
+.trash-dialog .modal-foot { justify-content: flex-end; gap: 8px; }
+.trash-dialog .modal-body { color: var(--muted); font-size: 13px; line-height: 1.75; }
+.trash-dialog p + p { margin-top: 6px; }
+.trash-dialog .trash-permanent {
+  background: color-mix(in srgb, var(--danger) 90%, var(--ink));
+  border-color: transparent;
+  color: var(--bg-paper);
+}
+.trash-dialog .trash-permanent:hover { background: color-mix(in srgb, var(--danger) 75%, var(--ink)); }
+.trash-detail {
+  margin: -6px 0 12px;
+  font-size: 12px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.trash-item-name {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 10px;
+  color: var(--ink);
+  font-size: 14px;
+}
+.trash-item-name strong { overflow-wrap: anywhere; font-weight: 600; }
+.trash-item-name img { flex-shrink: 0; }
+.trash-item-name .ui-icon, .recovery-list li > .ui-icon { color: var(--brand-primary); }

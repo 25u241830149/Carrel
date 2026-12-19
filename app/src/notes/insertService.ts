@@ -86,6 +86,17 @@ export function createNoteInsertService (deps: NoteInsertDeps) {
   }
 
   return {
+    forgetNotes (ids: Set<string>): void {
+      for (let i = order.length - 1; i >= 0; i--) {
+        const operationId = order[i]
+        const record = records.get(operationId)
+        if (!record || !ids.has(record.noteId)) continue
+        records.delete(operationId)
+        applied.delete(operationId)
+        order.splice(i, 1)
+      }
+    },
+
     /**
      * Inserts `contentMarkdown` at a structural boundary, optionally creating the
      * source anchors/links. Everything is staged on the transaction draft; a throw

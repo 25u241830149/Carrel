@@ -1,11 +1,12 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react'
 import { currentDraft } from '../courses/questionDrafts'
+import { questionBlockReason } from '../courses/documentTabs'
 import { textCache, useStore } from '../store'
 import type { ChatMessage, ContextScope, ReasoningEffort } from '../types'
 import { activeRoute, authReady, modelOptions, supportsImage, supportsReasoning, supportsTools } from '../lib/providers'
 import { isPdfMode } from '../lib/office'
 import { renderAnswer } from '../lib/markdown'
-import { allocateBudget, estimateSourceFootprint } from '../lib/contextEngine'
+import { allocateBudget, estimateSourceFootprint, questionTarget } from '../lib/contextEngine'
 import { Popover, PopoverSubmenu } from './Popover'
 import { IconChevronRight, IconPlus } from './Icons'
 import { courseNameOf } from './CourseSelect'
@@ -22,13 +23,13 @@ import type { NoteSourceCandidate } from '../notes/contracts'
 const SCOPE_LABEL: Record<ContextScope, string> = {
   selection: '选中 + 本页',
   page: '当前页',
-  file: '整份资料'
+  file: '整份及关联资料'
 }
 
 const SCOPE_DESC: Record<ContextScope, string> = {
-  selection: '优先围绕划选文字与本页回答',
-  page: '仅读取当前所在页',
-  file: '读取整份资料，超长自动召回'
+  selection: '附上选中文字和所在页，保留对话历史',
+  page: '只附当前页，保留对话历史',
+  file: '包含已关联的资料和笔记，过长时按相关性选取'
 }
 
 function IconCheck () {
@@ -123,7 +124,7 @@ export function AiPane ({ collapsed, onExpand, onCollapse }: {
   const notes = useStore((s) => s.notes)
   const sessions = useStore((s) => s.sessions)
   const courses = useStore((s) => s.courses)
-  const selection = useStore((s) => s.selection)
+  const selected = useStore((s) => s.selection)
   const composerFocus = useStore((s) => s.composerFocus)
   const compactingSessionId = useStore((s) => s.compactingSessionId)
   const sendQuestion = useStore((s) => s.sendQuestion)
@@ -172,12 +173,13 @@ export function AiPane ({ collapsed, onExpand, onCollapse }: {
   // Touch catalogVersion so hot remote catalog updates refresh labels & capabilities.
   void catalogVersion
   const activeFile = files.find((file) => file.id === workspace.activeTab)
-  const page = activeFile ? workspace.pages[activeFile.id] ?? 1 : 1
+  const { selection, page } = questionTarget(workspace, selected)
   const active = activeRoute(connections, activeModel)
   // Only configured services belong in the picker; the rest are set up from 设置 → 模型服务.
   const options = modelOptions(connections.filter((connection) => authReady(connection)))
   const scope = workspace.contextScope
   const activeSession = sessions.find((session) => session.id === workspace.activeSessionId)
+  const blocked = activeFile ? questionBlockReason(workspace.activeSessionId, activeSession, activeFile.id) : null
   const courseSessions = activeFile
     ? sessions
         .filter((session) => !session.archivedAt && session.scopeFileIds.includes(activeFile.id))
@@ -209,12 +211,16 @@ export function AiPane ({ collapsed, onExpand, onCollapse }: {
 
   const scopedFileIds = activeSession?.scopeFileIds ?? (activeFile ? [activeFile.id] : [])
   const scopedNoteIds = activeSession?.scopeNoteIds ?? []
+  const extraSources = scopedFileIds.length > 1 || scopedNoteIds.length > 0
   const footprint = estimateSourceFootprint({
-    files: scopedFileIds
+    files: (scope === 'file' ? scopedFileIds : activeFile ? [activeFile.id] : [])
       .map((fid) => files.find((f) => f.id === fid))
       .filter((f): f is NonNullable<typeof f> => Boolean(f))
-      .map((f) => ({ id: f.id, name: f.name, pages: textCache.get(f.id) ?? [] })),
-    notes: scopedNoteIds
+      .map((f) => {
+        const pages = textCache.get(f.id) ?? []
+        return { id: f.id, name: f.name, pages: scope === 'file' ? pages : [pages[page - 1] ?? ''] }
+      }),
+    notes: (scope === 'file' ? scopedNoteIds : [])
       .map((nid) => notes.find((n) => n.id === nid))
       .filter((n): n is NonNullable<typeof n> => Boolean(n))
       .map((n) => ({ id: n.id, title: n.title || '未命名笔记', body: n.body })),
@@ -350,7 +356,7 @@ export function AiPane ({ collapsed, onExpand, onCollapse }: {
             </div>
             <div className="suggestions">
               {['解释这一页的核心概念', '这一页有哪些容易混淆的地方', '帮我总结本页要点'].map((question) => (
-                <button key={question} type="button" disabled={!activeFile} onClick={() => void sendQuestion(question)}>
+                <button key={question} type="button" disabled={!activeFile || !!blocked} onClick={() => void sendQuestion(question)}>
                   {question}
                 </button>
               ))}
@@ -378,10 +384,16 @@ export function AiPane ({ collapsed, onExpand, onCollapse }: {
       </div>
 
       <div className="composer">
-        {((selection && activeFile && selection.fileId === activeFile.id) || (workspace.attachPageImage && isPdfMode(activeFile) && supportsImage(active?.model))) ? (
+        {blocked ? <p className="hint" role="status">{blocked}</p> : null}
+        {((scope === 'file' && extraSources) || selection || (workspace.attachPageImage && isPdfMode(activeFile) && supportsImage(active?.model))) ? (
           <div className="ctx-row">
-            {selection && activeFile && selection.fileId === activeFile.id ? (
-              <span className="ctx-chip">
+            {scope === 'file' && extraSources ? (
+              <span className="ctx-chip is-subtle">
+                本次参考 {scopedFileIds.length} 份资料、{scopedNoteIds.length} 篇笔记
+              </span>
+            ) : null}
+            {selection ? (
+              <span className="ctx-chip" title={selection.text}>
                 第 {page} 页 · 选中 {selection.text.length} 字
                 <button type="button" aria-label="移除选中内容" onClick={() => setSelection(null)}>
                   ✕
@@ -403,7 +415,7 @@ export function AiPane ({ collapsed, onExpand, onCollapse }: {
             ref={inputRef}
             rows={1}
             value={input}
-            disabled={!activeFile}
+            disabled={!activeFile || !!blocked}
             placeholder={activeFile ? `针对第 ${page} 页提问` : '先打开一份资料'}
             onChange={(event) => setInput(event.target.value)}
             onKeyDown={(event) => {
@@ -502,11 +514,16 @@ export function AiPane ({ collapsed, onExpand, onCollapse }: {
                         }
                       >
                         <div className="cmenu-list">
+                          {scope !== 'file' ? (
+                            <button type="button" className="cmenu-row" onClick={() => setContextScope('file')}>
+                              切换到「整份及关联资料」以使用下列来源
+                            </button>
+                          ) : null}
                           <p className="menu-group">课程资料</p>
                           {sameCourseFiles.map((f) => {
                             const checked = activeSession.scopeFileIds.includes(f.id)
                             const isCurrent = f.id === activeFile.id
-                            const locked = isCurrent && checked && activeSession.scopeFileIds.length === 1
+                            const locked = isCurrent && checked
                             const cachedPages = textCache.get(f.id)
                             const pageLabel = cachedPages?.length
                               ? `${cachedPages.length} 页`
@@ -516,6 +533,7 @@ export function AiPane ({ collapsed, onExpand, onCollapse }: {
                                 key={f.id}
                                 type="button"
                                 disabled={locked}
+                                title={locked ? '请先切换到要保留的资料，再取消当前资料的关联' : undefined}
                                 className={`cmenu-check-row is-compact${checked ? ' is-selected' : ''}`}
                                 onClick={() => {
                                   const next = checked
@@ -526,7 +544,7 @@ export function AiPane ({ collapsed, onExpand, onCollapse }: {
                               >
                                 <span className="cmenu-check-slot">{checked ? <IconCheck /> : null}</span>
                                 <span className="cmenu-name">{f.name}</span>
-                                {pageLabel ? <span className="multi-src-size">{pageLabel}</span> : null}
+                                {locked || pageLabel ? <span className="multi-src-size">{locked ? '当前资料' : pageLabel}</span> : null}
                               </button>
                             )
                           })}
@@ -788,7 +806,7 @@ export function AiPane ({ collapsed, onExpand, onCollapse }: {
                   className="composer-send-btn"
                   title="发送"
                   aria-label="发送"
-                  disabled={!input.trim() || !activeFile}
+                  disabled={!input.trim() || !activeFile || !!blocked}
                   onClick={send}
                 >
                   <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">

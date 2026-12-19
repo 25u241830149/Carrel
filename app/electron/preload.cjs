@@ -3,7 +3,9 @@ const { contextBridge, ipcRenderer, webUtils } = require('electron')
 
 contextBridge.exposeInMainWorld('cs', {
   getState: () => ipcRenderer.invoke('app:state'),
-  saveState: (state) => ipcRenderer.invoke('app:save', state),
+  restoreBackup: () => ipcRenderer.invoke('app:restoreBackup'),
+  showDataFolder: () => ipcRenderer.invoke('app:showDataFolder'),
+  saveState: (state, purgedFileIds) => ipcRenderer.invoke('app:save', state, purgedFileIds),
   pickFiles: () => ipcRenderer.invoke('files:pick'),
   probe: (filePath) => ipcRenderer.invoke('files:probe', filePath),
   readBytes: (filePath) => ipcRenderer.invoke('files:readBytes', filePath),

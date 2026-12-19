@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { useStore } from '../store'
 import { NoteEditor } from './NoteEditor'
+import { RecoveryMenu } from './RecoveryMenu'
 import { IconSearch } from './Icons'
 import { formatTime, truncate } from '../lib/format'
 import { courseNameOf } from './CourseSelect'
@@ -16,6 +17,8 @@ export function NotesPage () {
   const activeNoteId = useStore((s) => s.workspace.activeNoteId)
   const selectNote = useStore((s) => s.selectNote)
   const createNote = useStore((s) => s.createNote)
+  const noteTrash = useStore((s) => s.noteTrash)
+  const restoreNote = useStore((s) => s.restoreNote)
   const [query, setQuery] = useState('')
   const [course, setCourse] = useState('all')
 
@@ -40,7 +43,19 @@ export function NotesPage () {
           <h1>笔记</h1>
         </div>
         {/* >>> integration:note-capture-editing */}
-        <div className="row">
+        <div className="row recovery-actions">
+          <RecoveryMenu
+            kind="note"
+            items={noteTrash.map((note) => ({
+              id: note.id, deletedAt: note.deletedAt, name: note.title || '未命名笔记',
+              preview: truncate(plain(note.body.slice(0, 180)), 80) || '空白笔记'
+            }))}
+            restore={(id) => {
+              setCourse('all')
+              setQuery('')
+              restoreNote(id)
+            }}
+          />
           <button type="button" className="btn btn-primary" onClick={() => createNote()}>
             新建笔记
           </button>

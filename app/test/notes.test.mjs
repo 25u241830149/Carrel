@@ -337,6 +337,18 @@ test('insertCapture stages body, block map and source link together', async () =
   assert.equal(result.placementFallback, false)
 })
 
+test('permanent deletion forgets capture undo and retry state only for the targeted note', async () => {
+  const harness = fakeInsertDeps()
+  const service = createNoteInsertService(harness.deps)
+  const result = await service.insertCapture(captureCommand(harness.getBlocks()), {})
+  harness.applyStaged()
+  service.forgetNotes(new Set(['n2']))
+  assert.equal(service.appliedResult('op-1'), result)
+  service.forgetNotes(new Set(['n1']))
+  assert.equal(service.appliedResult('op-1'), undefined)
+  assert.equal(await service.undo('op-1', {}), null)
+})
+
 test('retrying the same operationId never inserts twice', async () => {
   const harness = fakeInsertDeps()
   const service = createNoteInsertService(harness.deps)
@@ -451,6 +463,26 @@ test('undo replaces only the separators introduced into an empty paragraph', () 
   const insertion = computeInsertion(body, blocks, { kind: 'at-empty-block', blockId: blank.blockId }, '插入')
   assert.equal(removeInsertion('xyz' + insertion.body, insertion).body, 'xyz' + body)
   assert.equal(removeInsertion(insertion.body + '\n\n插入', insertion), null)
+})
+
+test('note session skips redundant scroll and selection writes', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  let persists = 0
+  const manager = createNoteSessionManager({
+    now: () => 1000,
+    persist: () => { persists += 1 }
+  })
+  manager.ensure('n1', 'hello world')
+  manager.setSelection('n1', 2, 5)
+  t.mock.timers.tick(400)
+  manager.setSelection('n1', 2, 5)
+  t.mock.timers.tick(400)
+  manager.setScroll('n1', 120)
+  t.mock.timers.tick(400)
+  manager.setScroll('n1', 120.4)
+  t.mock.timers.tick(400)
+  assert.equal(persists, 2)
+  assert.equal(manager.positionOf('n1').scrollTop, 120)
 })
 
 test('undo and redo of later typing cannot resurrect a capture after banner undo', () => {

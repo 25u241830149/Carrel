@@ -20,16 +20,22 @@ export default function App () {
   const view = useStore((s) => s.view)
   const settingsOpen = useStore((s) => s.settingsOpen)
   const [dragging, setDragging] = useState(false)
+  const [loadError, setLoadError] = useState('')
+  const [restoring, setRestoring] = useState(false)
   // >>> integration:unified-content-index
   useIndexRuntime()
   // <<< integration:unified-content-index
 
   useEffect(() => {
-    const ready = useStore.getState().hydrate()
+    const ready = useStore.getState().hydrate().catch(() => {
+      setLoadError('请检查存档文件及读取权限，然后重试。原存档未被覆盖。')
+    })
     const off = window.cs.onAI((event) => useStore.getState().handleAIEvent(event))
     const offFlush = window.cs.onFlush(async () => {
       await ready
-      return useStore.getState().flushState()
+      const state = useStore.getState()
+      // The recovery screen has no editable document to flush on exit.
+      return !state.hydrated || state.flushState()
     })
     return () => {
       offFlush()
@@ -42,6 +48,7 @@ export default function App () {
       const mod = event.metaKey || event.ctrlKey
       if (!mod) return
       const state = useStore.getState()
+      if (!state.hydrated) return
       if (event.key.toLowerCase() === 'o') {
         event.preventDefault()
         void state.importDialog(courseForImport(state))
@@ -62,6 +69,32 @@ export default function App () {
     return () => window.removeEventListener('keydown', onKey)
   }, [])
 
+  if (!hydrated && loadError) {
+    const restore = async () => {
+      if (!confirm('恢复上一次备份？备份之后的修改可能不在其中。损坏的原文件将另存到存档目录。')) return
+      setRestoring(true)
+      try {
+        await window.cs.restoreBackup()
+        window.location.reload()
+      } catch {
+        setLoadError('未能恢复备份。请检查存档目录中的 state.json 和 state.json.bak，或重试打开。')
+        setRestoring(false)
+      }
+    }
+    return (
+      <main className="boot">
+        <div className="empty-block">
+          <h2>无法打开学习存档</h2>
+          <p role="alert">{loadError}</p>
+          <div className="row">
+            <button className="btn btn-primary" disabled={restoring} onClick={() => window.location.reload()}>重试打开</button>
+            <button className="btn" disabled={restoring} onClick={() => void restore()}>恢复备份</button>
+            <button className="btn" onClick={() => void window.cs.showDataFolder()}>打开存档目录</button>
+          </div>
+        </div>
+      </main>
+    )
+  }
   if (!hydrated) return <div className="boot">正在打开学习空间…</div>
 
   return (

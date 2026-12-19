@@ -199,7 +199,7 @@ export function QuizRunner ({
                           ↗ {q.source.title}
                           {q.source.page ? ` · 第 ${q.source.page} 页` : ''}
                         </button>
-                      ) : null}
+                      ) : !quiz.isDemo ? <span className="hint">来源未核实</span> : null}
                       <span className="tool-spacer" />
                       <button type="button" className="link" onClick={() => onAskQuestion(q)}>
                         向 AI 追问

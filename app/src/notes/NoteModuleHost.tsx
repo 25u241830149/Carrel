@@ -39,7 +39,7 @@ function NoteShortcuts () {
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       const mod = event.metaKey || event.ctrlKey
-      if (!mod || event.altKey) return
+      if (!mod || event.altKey || (event.target instanceof Element && event.target.closest('dialog:modal'))) return
       const key = event.key.toLowerCase()
       if (key === 'j' && !event.shiftKey) {
         event.preventDefault()

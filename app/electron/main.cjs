@@ -93,10 +93,9 @@ function registerIpc () {
     return { credential: await store.getSecret(secretKey(route.connectionId, route.endpointId)) }
   }
 
-  const authSnapshot = async () => {
-    const state = store.loadState()
+  const authSnapshot = async (connections) => {
     const auth = {}
-    for (const item of state?.connections || state?.providers || []) {
+    for (const item of connections) {
       const [token, hasClient, subscription] = await Promise.all([
         oauth.status(item.id),
         oauth.hasClientSecret(item.id),
@@ -120,14 +119,16 @@ function registerIpc () {
     return auth
   }
 
-  ipcMain.handle('app:state', async () => ({
-    state: store.loadState(),
-    auth: await authSnapshot(),
-    version: app.getVersion()
-  }))
-  ipcMain.handle('auth:state', () => authSnapshot())
+  ipcMain.handle('app:state', async () => {
+    const state = store.loadState()
+    const auth = await authSnapshot(state?.connections ?? state?.providers ?? [])
+    return { state, auth, version: app.getVersion() }
+  })
+  ipcMain.handle('auth:state', () => authSnapshot(store.savedConnections()))
+  ipcMain.handle('app:restoreBackup', () => store.restoreBackup())
+  ipcMain.handle('app:showDataFolder', () => shell.openPath(app.getPath('userData')))
 
-  ipcMain.handle('app:save', (_event, state) => store.saveState(state))
+  ipcMain.handle('app:save', (_event, state, purgedFileIds) => store.saveState(state, purgedFileIds))
 
   ipcMain.handle('files:pick', async () => {
     const result = await dialog.showOpenDialog(mainWindow, {

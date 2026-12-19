@@ -2,6 +2,9 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { EventEmitter } from 'node:events'
 import { createRequire } from 'node:module'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
 import { setImmediate as nextTurn } from 'node:timers/promises'
 import { createStateSaver } from '../src/lib/stateSaver.ts'
 import { createNoteSessionManager } from '../src/notes/session.ts'
@@ -9,20 +12,57 @@ import { installCloseGuard } from '../electron/closeGuard.cjs'
 
 const require = createRequire(import.meta.url)
 
-test('state writes report disk and rename errors while keeping later writes in order', async (t) => {
-  // No user profile or real file operations.
+function isolatedStore (t) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'carrel-state-'))
   const electron = require.resolve('electron')
   const previous = require.cache[electron]
-  require.cache[electron] = { exports: { app: { getPath: () => 'fake-data' } } }
+  require.cache[electron] = { exports: { app: { getPath: () => dir } } }
   t.after(() => {
     delete require.cache[require.resolve('../electron/store.cjs')]
     if (previous) require.cache[electron] = previous
     else delete require.cache[electron]
+    fs.rmSync(dir, { recursive: true, force: true })
   })
-  const { saveState } = require('../electron/store.cjs')
+  return {
+    ...require('../electron/store.cjs'), dir,
+    primary: path.join(dir, 'state.json'), backup: path.join(dir, 'state.json.bak'),
+    errors: t.mock.method(console, 'error', () => {})
+  }
+}
+
+const example = (id) => ({ id, workspace: {}, files: [], notes: [{ id: 'n', title: '', body: String(id), refs: [] }] })
+
+test('purging a file only evicts its own text cache after a successful save', async (t) => {
+  const store = isolatedStore(t)
+  const original = path.join(store.dir, 'original.md')
+  fs.writeFileSync(original, 'original content')
+  const file = { id: 'document-1', name: 'original.md', path: original }
+  const other = { ...file, id: 'document-2' }
+  const active = { ...file, id: 'document-3' }
+  const before = { ...example(1), files: [active], fileTrash: [file, other] }
+  const after = { ...before, fileTrash: [other] }
+  fs.writeFileSync(store.primary, JSON.stringify(before))
+  store.loadState()
+  for (const entry of [file, other, active]) await store.saveText(entry.id, ['content'])
+  const io = require('node:fs/promises')
+  const fail = t.mock.method(io, 'rename', async () => { throw new Error('EACCES') })
+  await assert.rejects(store.saveState(after, [file.id]), /EACCES/)
+  assert.deepEqual(store.loadText(file.id), ['content'])
+  fail.mock.restore()
+  await store.saveState(after, [file.id, other.id, active.id, '../state', 'missing-id'])
+  assert.deepEqual(store.loadState(), after)
+  assert.deepEqual(JSON.parse(fs.readFileSync(store.backup, 'utf8')), before)
+  assert.equal(store.loadText(file.id), null)
+  assert.deepEqual(store.loadText(other.id), ['content'])
+  assert.deepEqual(store.loadText(active.id), ['content'])
+  assert.equal(fs.readFileSync(original, 'utf8'), 'original content')
+})
+
+test('state writes report disk and rename errors while keeping later writes in order', async (t) => {
+  const { loadState, saveState, errors } = isolatedStore(t)
+  assert.equal(loadState(), null)
   const fs = require('node:fs/promises')
   const writes = []
-  const errors = t.mock.method(console, 'error', () => {})
   t.mock.method(fs, 'writeFile', async (_path, data) => {
     writes.push(JSON.parse(data).id)
     if (writes.length === 1) throw new Error('ENOSPC')
@@ -31,14 +71,87 @@ test('state writes report disk and rename errors while keeping later writes in o
     if (writes.length === 2) throw new Error('EACCES')
     writes.push('renamed')
   })
-  const first = saveState({ id: 1 })
-  const second = saveState({ id: 2 })
-  const third = saveState({ id: 3 })
+  const first = saveState(example(1))
+  const second = saveState(example(2))
+  const third = saveState(example(3))
   await assert.rejects(first, /ENOSPC/)
   await assert.rejects(second, /EACCES/)
   await third
   assert.deepEqual(writes, [1, 2, 3, 'renamed'])
   assert.equal(errors.mock.callCount(), 2)
+})
+
+test('a failed read blocks new writes even after a previous valid load', async (t) => {
+  const { primary, loadState, saveState } = isolatedStore(t)
+  assert.equal(loadState(), null)
+  await saveState(example(1))
+  assert.deepEqual(loadState(), example(1))
+  const read = t.mock.method(fs, 'readFileSync', () => {
+    throw Object.assign(new Error('access denied'), { code: 'EACCES' })
+  })
+  assert.throws(loadState, /access denied/)
+  read.mock.restore()
+  await assert.rejects(saveState(example(2)), /阻止写入/)
+  assert.deepEqual(JSON.parse(fs.readFileSync(primary, 'utf8')), example(1))
+  for (const raw of ['{broken', 'null', '{}', '{"workspace":{},"files":[],"notes":null}']) {
+    fs.writeFileSync(primary, raw)
+    assert.throws(loadState)
+    await assert.rejects(saveState(example(3)), /阻止写入/)
+    assert.equal(fs.readFileSync(primary, 'utf8'), raw)
+  }
+})
+
+test('incomplete records cannot be opened, saved over or restored as a backup', async (t) => {
+  const { primary, backup, loadState, saveState, restoreBackup } = isolatedStore(t)
+  const note = example(1).notes[0]
+  for (const invalid of [
+    { notes: [{ ...note, refs: undefined }] },
+    { notes: [{ ...note, refs: [null] }] },
+    { noteTrash: [{ ...note, body: null }] },
+    { files: [null] },
+    { fileTrash: [{ id: 'f' }] },
+    { sessions: [{ id: 's', scopeFileIds: null }] }
+  ]) {
+    const raw = JSON.stringify({ ...example(1), ...invalid })
+    fs.writeFileSync(primary, raw)
+    assert.throws(loadState, /格式异常/)
+    await assert.rejects(saveState(example(2)), /阻止写入/)
+    assert.equal(fs.readFileSync(primary, 'utf8'), raw)
+    fs.writeFileSync(primary, '{damaged')
+    fs.writeFileSync(backup, raw)
+    await assert.rejects(restoreBackup(), /格式异常/)
+    assert.equal(fs.readFileSync(primary, 'utf8'), '{damaged')
+  }
+})
+
+test('recovery uses a validated pre-edit backup, keeps damaged bytes and never replaces a good primary', async (t) => {
+  const { dir, primary, backup, loadState, saveState, restoreBackup } = isolatedStore(t)
+  fs.writeFileSync(primary, JSON.stringify(example(1)))
+  loadState()
+  await saveState(example(2))
+  await saveState(example(3))
+  assert.deepEqual(JSON.parse(fs.readFileSync(backup, 'utf8')), example(1))
+  const damaged = Buffer.from([0xff, 0xfe, 0x7b])
+  fs.writeFileSync(primary, damaged)
+  assert.throws(loadState)
+  await restoreBackup()
+  const copy = fs.readdirSync(dir).find((name) => name.startsWith('state.damaged-'))
+  assert.deepEqual(fs.readFileSync(path.join(dir, copy)), damaged)
+  await assert.rejects(restoreBackup(), /可读取/)
+  assert.deepEqual(loadState(), example(1))
+  await assert.rejects(restoreBackup(), /已打开/)
+})
+
+test('missing primary with backup is never treated as a fresh install', async (t) => {
+  const { primary, backup, loadState, saveState, restoreBackup } = isolatedStore(t)
+  fs.writeFileSync(backup, 'null')
+  assert.throws(loadState, /主存档缺失/)
+  await assert.rejects(saveState(example(2)), /阻止写入/)
+  await assert.rejects(restoreBackup(), /必要数据/)
+  assert.equal(fs.existsSync(primary), false)
+  fs.writeFileSync(backup, JSON.stringify(example(1)))
+  await restoreBackup()
+  assert.deepEqual(loadState(), example(1))
 })
 
 function setupSaver (t) {
