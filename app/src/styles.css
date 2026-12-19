@@ -147,10 +147,25 @@ ul { margin: 0; padding: 0; list-style: none; }
 
 ::selection { background: rgba(79, 104, 88, 0.18); }
 
-::-webkit-scrollbar { width: 10px; height: 10px; }
-::-webkit-scrollbar-thumb { background: #d8d3c7; border: 3px solid transparent; background-clip: content-box; border-radius: 8px; }
-::-webkit-scrollbar-thumb:hover { background: #c3bdaf; border: 3px solid transparent; background-clip: content-box; }
-::-webkit-scrollbar-track { background: transparent; }
+/* Keep the native hit area and gutter stable. Only the moving pane shows a thumb. */
+@property --scroll-thumb-opacity {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 0;
+}
+@media (forced-colors: none) {
+  ::-webkit-scrollbar { width: 10px; height: 10px; }
+  ::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
+  ::-webkit-scrollbar-thumb {
+    --scroll-thumb-opacity: inherit;
+    background-color: rgb(216 211 199 / var(--scroll-thumb-opacity));
+    background-clip: content-box;
+    border: 3px solid transparent;
+    border-radius: 8px;
+  }
+  ::-webkit-scrollbar-thumb:hover { background-color: rgb(195 189 175 / var(--scroll-thumb-opacity)); }
+  ::-webkit-scrollbar-thumb:active { background-color: #c3bdaf; }
+}
 
 .app { display: flex; flex-direction: column; height: 100vh; }
 .app.is-dragging .view { outline: 2px dashed var(--accent); outline-offset: -10px; }
