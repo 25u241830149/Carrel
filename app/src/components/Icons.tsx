@@ -172,6 +172,15 @@ export function IconPenTool (props: IconProps) {
   )
 }
 
+export function IconTrash (props: IconProps) {
+  return (
+    <Svg {...props}>
+      <path d="M2 4.25h12M6 4.25V3a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v1.25" />
+      <path d="m3.5 4.25.65 8.45A1.4 1.4 0 0 0 5.55 14h4.9a1.4 1.4 0 0 0 1.4-1.3l.65-8.45M6.5 7v4.25M9.5 7v4.25" />
+    </Svg>
+  )
+}
+
 export function IconArchive (props: IconProps) {
   return (
     <Svg {...props}>

@@ -45,7 +45,6 @@ import { createNoteInsertService, type NoteDocumentCommit } from './notes/insert
 import { ensureNoteState } from './notes/migrate'
 import { migrateCourseState } from './courses/migrate'
 import { restoreTrashedFile, trashFile } from './courses/fileTrash'
-import { fileRelationSummary } from './shared/services/relations'
 import { closeDocumentTab, questionBlockReason, sessionForFile } from './courses/documentTabs'
 import { clearSentDraft, currentDraft, editDraft, type QuestionDraft, type QuestionDrafts } from './courses/questionDrafts'
 import { revisionOf } from './notes/blocks'
@@ -1262,13 +1261,6 @@ export const useStore = create<Store>((set, get) => {
       const state = get()
       const file = state.files.find((item) => item.id === id)
       if (!file) return
-      const { annotationCount, sessionCount, noteCount } = fileRelationSummary(id, state)
-      if (!window.confirm([
-        `将「${file.name}」移入资料回收站？`,
-        `保留 ${annotationCount} 条标注，归档 ${sessionCount} 个关联会话。`,
-        `${noteCount} 篇关联笔记将保留，恢复资料后可再次跳转原文。`,
-        '原始文件不会被删除。'
-      ].join('\n'))) return
       set((s) => ({
         ...trashFile(s, file, s.questionDrafts, Date.now()),
         selection: s.selection?.fileId === id ? null : s.selection

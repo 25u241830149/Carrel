@@ -4,6 +4,7 @@ import type { Session } from '../types'
 import { formatTime } from '../lib/format'
 import { Popover } from './Popover'
 import { CourseSelect } from './CourseSelect'
+import { FileTrashButton } from './TrashDialog'
 import { DocIcon, TypeBadge } from './TypeBadge'
 import { IconArchive, IconClose, IconMore, IconPenTool, IconRotateCcw, IconStar } from './Icons'
 import { fileRelationSummary } from '../shared/services/relations'
@@ -41,7 +42,6 @@ export function CoursePage () {
   const restoreSession = useStore((s) => s.restoreSession)
   const deleteSession = useStore((s) => s.deleteSession)
   const importDialog = useStore((s) => s.importDialog)
-  const removeFile = useStore((s) => s.removeFile)
   const setFileCourse = useStore((s) => s.setFileCourse)
   const setSessionCourse = useStore((s) => s.setSessionCourse)
   const setNoteCourse = useStore((s) => s.setNoteCourse)
@@ -283,14 +283,7 @@ export function CoursePage () {
                     )}
                     <td className="muted">{formatTime(file.lastOpenedAt)}</td>
                     <td className="row-actions">
-                      <button
-                        type="button"
-                        title="移入资料回收站"
-                        aria-label="移入资料回收站"
-                        onClick={() => removeFile(file.id)}
-                      >
-                        <IconClose size={14} />
-                      </button>
+                      <FileTrashButton file={file} />
                     </td>
                   </tr>
                   )

@@ -5,8 +5,9 @@ import { formatBytes, formatTime } from '../lib/format'
 import { DocIcon, TypeBadge } from './TypeBadge'
 import { FilePreview } from './FilePreview'
 import { RecoveryMenu } from './RecoveryMenu'
+import { FileTrashButton } from './TrashDialog'
 import { CourseSelect, courseNameOf } from './CourseSelect'
-import { IconClose, IconFolderPin, IconSearch, IconStar } from './Icons'
+import { IconFolderPin, IconSearch, IconStar } from './Icons'
 
 import { isPagedFile } from '../lib/office'
 import '../pages-polish.css'
@@ -34,7 +35,6 @@ export function LibraryPage () {
   const selectNote = useStore((s) => s.selectNote)
   const setView = useStore((s) => s.setView)
   const toggleFavorite = useStore((s) => s.toggleFavorite)
-  const removeFile = useStore((s) => s.removeFile)
   const fileTrash = useStore((s) => s.fileTrash)
   const restoreFile = useStore((s) => s.restoreFile)
   const revealFile = useStore((s) => s.revealFile)
@@ -94,8 +94,8 @@ export function LibraryPage () {
         <div>
           <h1>资料</h1>
         </div>
-        <div className="row">
-          <RecoveryMenu items={fileTrash} restore={restoreFile} />
+        <div className="row recovery-actions">
+          <RecoveryMenu kind="file" items={fileTrash} restore={restoreFile} />
           <button type="button" className="btn btn-primary" onClick={() => void importDialog()}>
             导入资料
           </button>
@@ -199,17 +199,7 @@ export function LibraryPage () {
                           <button type="button" title="在文件夹中显示" aria-label="在文件夹中显示" onClick={() => revealFile(file.id)}>
                             <IconFolderPin size={15} />
                           </button>
-                          <button
-                            type="button"
-                            title="移入回收站"
-                            aria-label="移入回收站"
-                            onClick={(event) => {
-                              event.stopPropagation()
-                              removeFile(file.id)
-                            }}
-                          >
-                            <IconClose size={14} />
-                          </button>
+                          <FileTrashButton file={file} />
                         </td>
                       </tr>
                     ))}

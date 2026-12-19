@@ -5,6 +5,7 @@ import { matchesRewriteTarget, touchesSourceLink } from '../notes/rewrite'
 import { truncate } from '../lib/format'
 import { CourseSelect } from './CourseSelect'
 import { IconMore } from './Icons'
+import { TrashDialog } from './TrashDialog'
 // >>> integration:note-capture-editing
 import { noteSessions } from '../notes/session'
 import { sourceStatus, type SourceStatusInput } from '../notes/sourceStatus'
@@ -15,7 +16,6 @@ import { WysiwygEditor, type WysiwygHandle, type WysiwygSelection } from '../not
 
 export function NoteEditor ({ note, variant }: { note: Note; variant: 'pane' | 'page' }) {
   const updateNote = useStore((s) => s.updateNote)
-  const deleteNote = useStore((s) => s.deleteNote)
   const setNoteCourse = useStore((s) => s.setNoteCourse)
   const files = useStore((s) => s.files)
   const openFile = useStore((s) => s.openFile)
@@ -44,6 +44,7 @@ export function NoteEditor ({ note, variant }: { note: Note; variant: 'pane' | '
 
   const [sourceMode, setSourceMode] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
+  const [trashNoteId, setTrashNoteId] = useState<string | null>(null)
   const [instruction, setInstruction] = useState('润色，保持原意')
   const [range, setRange] = useState<RewriteTarget | null>(null)
   const [sourceTriggerTick, setSourceTriggerTick] = useState(0)
@@ -51,6 +52,7 @@ export function NoteEditor ({ note, variant }: { note: Note; variant: 'pane' | '
   const wysiwygRef = useRef<WysiwygHandle>(null)
   const areaRef = useRef<HTMLTextAreaElement>(null)
   const menuRef = useRef<HTMLDivElement>(null)
+  const menuTriggerRef = useRef<HTMLButtonElement>(null)
   const titleRef = useRef<HTMLInputElement>(null)
   const composingRef = useRef(false)
   const lastBodyRef = useRef(note.body)
@@ -312,6 +314,7 @@ export function NoteEditor ({ note, variant }: { note: Note; variant: 'pane' | '
             <button
               type="button"
               className="icon-btn note-more"
+              ref={menuTriggerRef}
               aria-haspopup="menu"
               aria-expanded={menuOpen}
               aria-label="笔记操作"
@@ -338,10 +341,11 @@ export function NoteEditor ({ note, variant }: { note: Note; variant: 'pane' | '
                   className="menu-item is-danger"
                   onClick={() => {
                     setMenuOpen(false)
-                    if (confirm(`将「${note.title || '未命名笔记'}」移入回收站？可在「笔记」页恢复。`)) deleteNote(note.id)
+                    menuTriggerRef.current?.focus({ preventScroll: true })
+                    setTrashNoteId(note.id)
                   }}
                 >
-                  删除笔记
+                  移入回收站
                 </button>
               </div>
             ) : null}
@@ -349,6 +353,9 @@ export function NoteEditor ({ note, variant }: { note: Note; variant: 'pane' | '
         </div>
       </div>
 
+      {trashNoteId === note.id && (
+        <TrashDialog kind="note" item={note} onClose={() => setTrashNoteId(null)} />
+      )}
       <div className="note-toolbar">
         {sourceMode ? (
           <button
