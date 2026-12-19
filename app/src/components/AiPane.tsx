@@ -385,13 +385,11 @@ export function AiPane ({ collapsed, onExpand, onCollapse }: {
 
       <div className="composer">
         {blocked ? <p className="hint" role="status">{blocked}</p> : null}
-        {(extraSources || selection || (workspace.attachPageImage && isPdfMode(activeFile) && supportsImage(active?.model))) ? (
+        {((scope === 'file' && extraSources) || selection || (workspace.attachPageImage && isPdfMode(activeFile) && supportsImage(active?.model))) ? (
           <div className="ctx-row">
-            {extraSources ? (
+            {scope === 'file' && extraSources ? (
               <span className="ctx-chip is-subtle">
-                {scope === 'file'
-                  ? `本次参考 ${scopedFileIds.length} 份资料、${scopedNoteIds.length} 篇笔记`
-                  : '本次不附带其他资料和笔记'}
+                本次参考 {scopedFileIds.length} 份资料、{scopedNoteIds.length} 篇笔记
               </span>
             ) : null}
             {selection ? (
