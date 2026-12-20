@@ -9,14 +9,16 @@ import { DocIcon, TypeBadge } from './TypeBadge'
 import { IconArchive, IconClose, IconMore, IconPenTool, IconRotateCcw, IconStar } from './Icons'
 import { fileRelationSummary } from '../shared/services/relations'
 import { StudyStudio } from '../studio/StudyStudio'
+import { useDoubts, DoubtList } from '../reader/components/Doubts'
 import '../pages-polish.css'
 
-type Tab = 'files' | 'sessions' | 'notes' | 'studio'
+type Tab = 'files' | 'sessions' | 'notes' | 'doubts' | 'studio'
 
 const TABS: { id: Tab; label: string }[] = [
   { id: 'files', label: '资料' },
   { id: 'sessions', label: '会话' },
   { id: 'notes', label: '笔记' },
+  { id: 'doubts', label: '疑问' },
   { id: 'studio', label: '学习工坊' }
 ]
 
@@ -64,6 +66,7 @@ export function CoursePage () {
     .filter((file) => (file.courseId ?? null) === courseId)
     .sort((a, b) => b.lastOpenedAt - a.lastOpenedAt)
   const courseSessions = sessions.filter((session) => (session.courseId ?? null) === courseId)
+  const doubts = useDoubts(courseFiles)
   const activeSessions = courseSessions
     .filter((session) => !session.archivedAt)
     .sort((a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)) || b.updatedAt - a.updatedAt)
@@ -212,12 +215,20 @@ export function CoursePage () {
                   ? courseSessions.length
                   : item.id === 'notes'
                     ? courseNotes.length
-                    : quizzes.filter((q) => (q.courseId ?? null) === courseId).length +
+                    : item.id === 'doubts'
+                      ? doubts.filter(row => row.annotation.doubt === 'open').length
+                      : quizzes.filter((q) => (q.courseId ?? null) === courseId).length +
                       mindMaps.filter((m) => (m.courseId ?? null) === courseId).length}
             </span>
           </button>
         ))}
       </div>
+
+      {tab === 'doubts' ? (
+        <section className="section">
+          <DoubtList rows={doubts} />
+        </section>
+      ) : null}
 
       {tab === 'studio' ? (
         <section className="section">

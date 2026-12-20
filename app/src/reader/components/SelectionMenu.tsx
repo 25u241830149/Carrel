@@ -15,6 +15,7 @@ interface SelectionMenuProps {
   onClose: () => void
   onHighlight: (kind: Extract<AnnotationKind, 'highlight' | 'underline' | 'strikethrough'>) => void
   onNote: (body: string) => void
+  onDoubt: () => void
   onCopy: () => void
   onAsk: () => void
   onExplain: () => void
@@ -59,6 +60,7 @@ function SelectionActions ({
   onClose,
   onHighlight,
   onNote,
+  onDoubt,
   onCopy,
   onAsk,
   onExplain,
@@ -133,6 +135,9 @@ function SelectionActions ({
           </button>
         </>
       ) : null}
+      <button type="button" className="selection-doubt" onClick={onDoubt}>
+        标为疑问
+      </button>
       <button type="button" onClick={onCopy}>
         复制
       </button>

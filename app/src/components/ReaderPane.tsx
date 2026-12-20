@@ -22,6 +22,8 @@ import { useNoteUi } from '../notes/ui'
 import { relationsForDocument } from '../shared/services/relations'
 import { readerBacklinks, forAnnotation } from '../reader/backlinks'
 import { DocumentBacklinks, BacklinkRows } from '../reader/components/Backlinks'
+import { ReaderDoubts } from '../reader/components/Doubts'
+import { markDoubt, openDoubt } from '../reader/doubtActions'
 import { effectivePdfPath, effectivePdfRevision, isPagedFile, isPdfMode } from '../lib/office'
 import type { DomSelectPayload } from '../lib/domPreview'
 import type { AnnotationStyle, ResolvedAnnotation, SelectionDraft } from '../shared/contracts/reader'
@@ -360,10 +362,10 @@ export function ReaderPane ({ collapsed, onExpand, onCollapse }: {
     return {
       kind: 'text',
       resourceId,
-      revision: file.hash,
+      revision: effectivePdfRevision(file),
       selector: {
         type: 'document-text',
-        page,
+        page: payload.page,
         quote: { exact: payload.text },
         rects: payload.rects,
         rotation
@@ -389,7 +391,8 @@ export function ReaderPane ({ collapsed, onExpand, onCollapse }: {
       void commitCreate(draftInput, tool)
       return
     }
-    setPopup({ draft: draftInput, text: payload.text, page, x: payload.x, y: payload.y, note: tool === 'note', allowAnnotate: true })
+    const targetPage = draftInput.selector.type === 'document-text' ? draftInput.selector.page : payload.page
+    setPopup({ draft: draftInput, text: payload.text, page: targetPage, x: payload.x, y: payload.y, note: tool === 'note', allowAnnotate: true })
   }
 
   const handleDomSelect = useCallback((payload: DomSelectPayload) => {
@@ -429,11 +432,11 @@ export function ReaderPane ({ collapsed, onExpand, onCollapse }: {
   }
 
   const handleRegion = (payload: PdfRegionPayload) => {
-    if (!adapterRef.current || !resourceId) return
+    if (!adapterRef.current || !resourceId || !file) return
     const selection: SelectionDraft = {
       kind: 'region',
       resourceId,
-      revision: file?.hash ?? '0',
+      revision: effectivePdfRevision(file),
       selector: {
         type: 'document-region',
         page: payload.page,
@@ -482,6 +485,12 @@ export function ReaderPane ({ collapsed, onExpand, onCollapse }: {
 
   const askAbout = (item: ResolvedAnnotation) => {
     if (!file) return
+    if (item.annotation.doubt) {
+      setPopup(null)
+      setSelected(null)
+      void openDoubt({ annotation: item.annotation, file, page: item.page ?? page }, true)
+      return
+    }
     const anchor = anchors[item.annotation.anchorId]
     const selector = anchor?.accepted.selector
     if (anchor && selector?.type === 'document-region') {
@@ -516,6 +525,7 @@ export function ReaderPane ({ collapsed, onExpand, onCollapse }: {
       selector,
       text: selector.quote.exact
     }
+    setPage(file.id, item.page ?? selector.page)
     if (workspace.contextScope === 'page') setContextScope('selection')
     setSelection({
       fileId: file.id,
@@ -879,6 +889,7 @@ export function ReaderPane ({ collapsed, onExpand, onCollapse }: {
             <span>{formatBytes(file.size)}</span>
             <span>{file.ext.toUpperCase()}</span>
             <span className="tool-spacer" />
+            {resourceId && <ReaderDoubts page={page} file={file} resourceId={resourceId} />}
             <DocumentBacklinks rows={backlinks} page={page} />
             {file.changed ? <span className="flag is-error">文件已在外部修改</span> : null}
           </div>
@@ -898,18 +909,28 @@ export function ReaderPane ({ collapsed, onExpand, onCollapse }: {
               onNote={(body) => {
                 if (popup.draft) void commitCreate(popup.draft, 'note', body)
               }}
+              onDoubt={() => {
+                if (!resourceId) return notify('正在准备资料，请稍后再试')
+                void markDoubt(popup.draft ?? {
+                  kind: 'text', resourceId, revision: file.hash, text: popup.text,
+                  selector: { type: 'document-text', page: popup.page, quote: { exact: popup.text } }
+                })
+                setPopup(null)
+              }}
               onCopy={() => {
                 void navigator.clipboard.writeText(popup.text)
                 notify('已复制选中内容')
                 setPopup(null)
               }}
               onAsk={() => {
+                if (page !== popup.page) setPage(file.id, popup.page)
                 if (workspace.contextScope === 'page') setContextScope('selection')
                 setSelection({ fileId: file.id, page: popup.page, text: popup.text, draft: popup.draft ?? undefined })
                 setPopup(null)
                 focusComposer()
               }}
               onExplain={() => {
+                if (page !== popup.page) setPage(file.id, popup.page)
                 if (workspace.contextScope === 'page') setContextScope('selection')
                 setSelection({ fileId: file.id, page: popup.page, text: popup.text, draft: popup.draft ?? undefined })
                 setPopup(null)
@@ -927,7 +948,7 @@ export function ReaderPane ({ collapsed, onExpand, onCollapse }: {
               <AnnotationPopover
               x={selected.x}
               y={selected.y}
-              items={selected.items}
+              items={selected.items.map(item => displayResolved.find(entry => entry.annotation.id === item.annotation.id) ?? item)}
               quoteOf={quoteOf}
               noteLinks={noteLinks}
               onClose={() => setSelected(null)}

@@ -2,6 +2,7 @@
 // the rendered page box, so zoom and window size never move a highlight.
 // Invalid resolve states are never painted as valid highlights.
 
+import { Fragment } from 'react'
 import type { Rect, ShapeGeometry } from '../../shared/contracts/content'
 import type { ResolveStatus } from '../../shared/contracts/content'
 import type { AnnotationKind, ResolvedAnnotation } from '../../shared/contracts/reader'
@@ -69,16 +70,29 @@ export function AnnotationOverlay ({
 
   return (
     <div className="anno-overlay">
-      {items.map((item) => (
-        <AnnotationShape
-          key={item.annotation.id}
-          item={item}
-          pageWidth={pageWidth}
-          pageHeight={pageHeight}
-          selected={selectedId === item.annotation.id}
-          onSelect={onSelect}
-        />
-      ))}
+      {items.map(item => {
+        const { annotation } = item
+        const box = textRects(item)[0]
+        return (
+          <Fragment key={annotation.id}>
+            <AnnotationShape
+              item={item}
+              pageWidth={pageWidth}
+              pageHeight={pageHeight}
+              selected={selectedId === annotation.id}
+              onSelect={onSelect}
+            />
+            {annotation.doubt && annotation.kind !== 'note' && box && (
+              <button type="button" className={'anno-note-marker is-doubt is-' + annotation.doubt}
+                title={annotation.doubt === 'open' ? '查看疑问' : '查看已解决疑问'}
+                style={{ left: Math.max(11, box[0] * pageWidth - 11), top: Math.max(11, box[1] * pageHeight) }}
+                onClick={event => { event.stopPropagation(); onSelect(annotation.id) }}>
+                {annotation.doubt === 'open' ? '?' : '✓'}
+              </button>
+            )}
+          </Fragment>
+        )
+      })}
     </div>
   )
 }
@@ -138,21 +152,21 @@ function AnnotationShape ({
     return (
       <button
         type="button"
-        className={`${className} anno-note-marker`}
+        className={`${className} anno-note-marker${annotation.doubt ? ' is-doubt is-' + annotation.doubt : ''}`}
         title={annotation.body || '批注'}
         aria-label={annotation.body ? `批注：${annotation.body.slice(0, 30)}` : '批注'}
         style={{
           left: center[0] * pageWidth,
           top: center[1] * pageHeight,
-          borderColor: color,
-          color
+          borderColor: annotation.doubt ? undefined : color,
+          color: annotation.doubt ? undefined : color
         }}
         onClick={(event) => {
           event.stopPropagation()
           onSelect(annotation.id)
         }}
       >
-        ✎
+        {annotation.doubt === 'open' ? '?' : annotation.doubt ? '✓' : '✎'}
       </button>
     )
   }

@@ -45,6 +45,7 @@ export interface PdfViewState {
 }
 
 export interface PdfSelectPayload {
+  page: number
   text: string
   rects: Rect[]
   x: number
@@ -473,7 +474,7 @@ export function PdfViewer ({
     if (!Number.isFinite(targetPage)) return
     const picked = pageTextSelection(pageElement)
     if (picked) {
-      callbacks.current.onSelect({ ...picked, x: clientX, y: clientY })
+      callbacks.current.onSelect({ ...picked, page: targetPage, x: clientX, y: clientY })
       return
     }
     const info = infoByPage.current.get(targetPage)
@@ -702,7 +703,7 @@ export function PdfViewer ({
       applyDragSelection()
       // A drag reports text only; its end point is not a click on an annotation.
       const picked = pageTextSelection(selectDrag.page)
-      if (picked) callbacks.current.onSelect({ ...picked, x: point.x, y: point.y })
+      if (picked) callbacks.current.onSelect({ ...picked, page: Number(selectDrag.page.dataset.pdfPage), x: point.x, y: point.y })
       return
     }
     if (selectDrag) {

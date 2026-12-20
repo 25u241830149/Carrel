@@ -5,6 +5,7 @@ import { useState } from 'react'
 import type { AnnotationStyle, ResolvedAnnotation } from '../../shared/contracts/reader'
 import { STATUS_HINT, STATUS_LABEL } from '../annotationResolve'
 import { KIND_LABEL } from './AnnotationSidebar'
+import { DoubtToggle } from './Doubts'
 
 const PALETTE = ['#d9c48f', '#5f6f79', '#6d8272', '#a4685c', '#8a7ba6']
 
@@ -67,6 +68,7 @@ export function AnnotationPopover ({
       <div className="anno-popover-head">
         <span className="ann-swatch" style={{ background: annotation.style.color }} />
         <span className="anno-popover-kind">{KIND_LABEL[annotation.kind]}</span>
+        {annotation.doubt && <span className={'doubt-tag is-' + annotation.doubt}>{annotation.doubt === 'open' ? '待解决' : '已解决'}</span>}
         {item.page ? <span className="anno-popover-page">第 {item.page} 页</span> : null}
         <span className="tool-spacer" />
         <button type="button" className="icon-btn" aria-label="关闭" onClick={onClose}>
@@ -133,6 +135,7 @@ export function AnnotationPopover ({
           {annotation.body && annotation.body !== quote ? <p className="anno-popover-body">{annotation.body}</p> : null}
           {noteLinks(item)}
           <div className="anno-popover-actions">
+            <DoubtToggle annotation={annotation} />
             <button type="button" className="link" onClick={startEdit}>
               编辑
             </button>
