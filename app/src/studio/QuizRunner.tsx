@@ -267,7 +267,7 @@ export function QuizRunner ({
                       <button type="button" className="link" disabled={generating}
                         title="将原题、参考解析和关联原文摘录发送给当前模型，另存为专项练习"
                         onClick={() => onSimilar(q)}>生成类似题</button>
-                      <button type="button" className="link" onClick={() => onAskQuestion(q)}>
+                      <button type="button" className="link" data-nav-jump onClick={() => onAskQuestion(q)}>
                         向 AI 追问
                       </button>
                       <button type="button" className="link" onClick={() => onSaveToNote(q)}>
