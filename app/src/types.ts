@@ -342,6 +342,7 @@ export interface ProviderConnection {
   defaultModelId?: string
   /** Credential state reported by the main process, never the secret itself. */
   hasKey?: boolean
+  environmentKeyUrl?: string
   /** Per-endpoint key presence reported by the main process (non-persisted). */
   endpointKeys?: Record<string, boolean>
   hasOAuth?: boolean
@@ -465,6 +466,7 @@ export interface OAuthBeginPayload {
 
 export interface ProviderAuthState {
   hasKey: boolean
+  environmentKeyUrl?: string
   endpointKeys?: Record<string, boolean>
   hasOAuth: boolean
   hasOAuthClient: boolean

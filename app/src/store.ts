@@ -22,7 +22,7 @@ import type { ReadingStatePatch } from './reader/readingState'
 // <<< integration:course-reading-annotation
 import {
   DEFAULT_ACTIVE_MODEL, DEFAULT_CONNECTIONS,
-  activeRoute, adoptSaved, authReady, hasEndpointKey, mergeDiscovered, presetOf,
+  activeRoute, adoptSaved, authReady, mergeDiscovered, presetOf,
   reconcileEnabled, routeOf, setRemoteCatalog, supportsImage, supportsReasoning, supportsTools
 } from './lib/providers'
 import { endpointOf, hotPresetModels } from './lib/catalog'
@@ -305,7 +305,7 @@ function snapshot (state: Store): PersistedState {
     links: state.links,
     quizzes: state.quizzes,
     mindMaps: state.mindMaps,
-    connections: state.connections.map(({ hasKey: _hasKey, endpointKeys: _endpointKeys, ...rest }) => rest),
+    connections: state.connections.map(({ hasKey, endpointKeys, environmentKeyUrl, ...rest }) => rest),
     activeModel: state.activeModel,
     workspace: state.workspace
   }
@@ -333,6 +333,7 @@ function withAuth (connection: ProviderConnection, auth?: ProviderAuthState): Pr
   return {
     ...connection,
     hasKey,
+    environmentKeyUrl: auth?.environmentKeyUrl,
     endpointKeys,
     hasOAuth: Boolean(auth?.hasOAuth),
     hasOAuthClient: Boolean(auth?.hasOAuthClient),
@@ -676,7 +677,7 @@ export const useStore = create<Store>((set, get) => {
       } else {
         const note = starterNote()
         set({
-          connections: DEFAULT_CONNECTIONS.map((item) => withAuth(item)),
+          connections: DEFAULT_CONNECTIONS.map((item) => withAuth(item, auth[item.id])),
           activeModel: DEFAULT_ACTIVE_MODEL,
           notes: [note],
           courses: [],
@@ -2016,7 +2017,6 @@ export const useStore = create<Store>((set, get) => {
         const preset = presetOf(c)
         if (!preset || preset.modelList !== 'api') return false
         if (!authReady(c)) return false
-        if (c.authMethod === 'api-key' && !hasEndpointKey(c)) return false
         return !c.models?.length || !c.modelsFetchedAt || now - c.modelsFetchedAt > MODEL_REFRESH_TTL_MS
       })
       if (!candidates.length) return
