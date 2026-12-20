@@ -66,11 +66,11 @@
 
 * { box-sizing: border-box; }
 
-html, body, #root { height: 100%; }
+/* Panel-local scrollIntoView must never scroll the desktop shell itself. */
+html, body, #root { height: 100%; overflow: clip; }
 
 body {
   margin: 0;
-  overflow: hidden;
   background: var(--bg-app);
   color: var(--text-primary);
   font: 14px/1.6 var(--font-ui);
