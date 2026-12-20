@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useStore } from '../store'
 import { formatTime } from '../lib/format'
 import { recentActivity } from './CourseSelect'
-import { IconChevronRight, IconClose } from './Icons'
+import { IconChevronRight, IconClose, IconDisclosure } from './Icons'
 import '../pages-polish.css'
 
 function defaultTerm (): string {
@@ -132,8 +132,8 @@ export function CoursesPage () {
           {archived.length ? (
             <section className="section">
               <div className="section-head">
-                <button type="button" className="link" onClick={() => setShowArchived((value) => !value)}>
-                  已归档（{archived.length}）{showArchived ? ' ⌃' : ' ⌄'}
+                <button type="button" className="link icon-label" aria-expanded={showArchived} onClick={() => setShowArchived((value) => !value)}>
+                  已归档（{archived.length}）<IconDisclosure expanded={showArchived} size={14} />
                 </button>
               </div>
               {showArchived ? shelf(archived, true) : null}
@@ -177,8 +177,8 @@ function NewCourseDialog ({ onClose, onCreate }: {
       >
         <div className="modal-head">
           <h2>新建课程</h2>
-          <button type="button" className="icon-btn" onClick={onClose} aria-label="关闭">
-            <IconClose size={14} />
+          <button type="button" className="icon-btn" onClick={onClose} aria-label="关闭" title="关闭">
+            <IconClose />
           </button>
         </div>
         <div className="modal-body">

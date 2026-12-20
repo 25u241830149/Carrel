@@ -194,10 +194,10 @@ export function LibraryPage () {
                             aria-pressed={file.favorite}
                             onClick={() => toggleFavorite(file.id)}
                           >
-                            <IconStar size={15} filled={file.favorite} />
+                            <IconStar filled={file.favorite} />
                           </button>
                           <button type="button" title="在文件夹中显示" aria-label="在文件夹中显示" onClick={() => revealFile(file.id)}>
-                            <IconFolderPin size={15} />
+                            <IconFolderPin />
                           </button>
                           <FileTrashButton file={file} />
                         </td>

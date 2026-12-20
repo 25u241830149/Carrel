@@ -210,7 +210,7 @@ export function SearchPanel() {
     }}>
       <div className="search-panel" role="dialog" aria-modal="true" aria-label="统一内容检索">
         <div className="search-head">
-          <IconSearch className="search-icon" size={15} />
+          <IconSearch className="search-icon" />
           <input
             ref={inputRef}
             value={query}

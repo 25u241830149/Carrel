@@ -31,7 +31,7 @@ import {
 import type { MindMapArtifact, MindMapNode, QuizQuestion, QuizSet, StudySourceRef } from './types'
 import { MindMapCanvas } from './MindMapCanvas'
 import { QuizRunner } from './QuizRunner'
-import { IconClose } from '../components/Icons'
+import { IconClose, IconTrash } from '../components/Icons'
 import './studio.css'
 
 type StudioTab = 'quiz' | 'mindmap'
@@ -376,8 +376,8 @@ export function StudyStudio ({
               </button>
             </div>
           </div>
-          <button type="button" className="icon-btn" aria-label="关闭学习工坊" onClick={onClose}>
-            <IconClose size={15} />
+          <button type="button" className="icon-btn" aria-label="关闭学习工坊" title="关闭学习工坊" onClick={onClose}>
+            <IconClose />
           </button>
         </div>
       ) : null}
@@ -496,9 +496,10 @@ export function StudyStudio ({
                         type="button"
                         className="studio-saved-del icon-danger"
                         aria-label="删除题库"
+                        title={`删除题库「${q.title}」`}
                         onClick={() => deleteQuiz(q.id)}
                       >
-                        ×
+                        <IconTrash />
                       </button>
                     </div>
                   ))
@@ -519,9 +520,10 @@ export function StudyStudio ({
                         type="button"
                         className="studio-saved-del icon-danger"
                         aria-label="删除导图"
+                        title={`删除导图「${m.title}」`}
                         onClick={() => deleteMindMap(m.id)}
                       >
-                        ×
+                        <IconTrash />
                       </button>
                     </div>
                   ))

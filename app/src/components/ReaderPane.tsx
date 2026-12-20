@@ -564,7 +564,7 @@ export function ReaderPane ({ collapsed, onExpand, onCollapse }: {
                 title={tabFile.name}
                 onClick={() => void openFile(id)}
                 onKeyDown={(event) => {
-                  if (event.key === 'Enter') void openFile(id)
+                  if (event.target === event.currentTarget && event.key === 'Enter') void openFile(id)
                 }}
               >
                 <TypeBadge kind={tabFile.kind} ext={tabFile.ext} />
@@ -572,23 +572,24 @@ export function ReaderPane ({ collapsed, onExpand, onCollapse }: {
                 <button
                   type="button"
                   className="tab-close"
+                  title="关闭资料页签"
                   aria-label={`关闭 ${tabFile.name}`}
                   onClick={(event) => {
                     event.stopPropagation()
                     closeTab(id)
                   }}
                 >
-                  <IconClose size={12} />
+                  <IconClose size={14} />
                 </button>
               </div>
             )
           })}
         </div>
-        <button type="button" className="tab-add" title="导入资料" aria-label="导入资料" onClick={() => void importDialog()}>
+        <button type="button" className="tab-add" title="导入资料（Ctrl+O）" aria-label="导入资料" onClick={() => void importDialog()}>
           <IconPlus size={14} />
         </button>
         <button type="button" className="icon-btn" title="收起课件区" aria-label="收起课件区" onClick={onCollapse}>
-          <IconChevronLeft size={15} />
+          <IconChevronLeft />
         </button>
       </div>
 
@@ -611,7 +612,7 @@ export function ReaderPane ({ collapsed, onExpand, onCollapse }: {
               <>
                 <div className="tool-group">
                   <button type="button" className="tool" title="上一页" aria-label="上一页" disabled={page <= 1} onClick={() => setPage(file.id, page - 1)}>
-                    <IconChevronLeft size={15} />
+                    <IconChevronLeft />
                   </button>
                   <label className="page-input">
                     <input
@@ -629,7 +630,7 @@ export function ReaderPane ({ collapsed, onExpand, onCollapse }: {
                     <span>/ {pageCount}</span>
                   </label>
                   <button type="button" className="tool" title="下一页" aria-label="下一页" disabled={page >= pageCount} onClick={() => setPage(file.id, page + 1)}>
-                    <IconChevronRight size={15} />
+                    <IconChevronRight />
                   </button>
                 </div>
 

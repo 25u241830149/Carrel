@@ -318,8 +318,6 @@
 }
 
 .wysiwyg-csref-arrow {
-  flex-shrink: 0;
-  font-size: 11px;
   opacity: 0.85;
 }
 
@@ -344,6 +342,7 @@
 }
 
 .wysiwyg-csref-wrap:hover .wysiwyg-csref-del,
+.wysiwyg-csref-del:focus-visible,
 .wysiwyg-csref-wrap.is-selected .wysiwyg-csref-del {
   width: 16px;
   padding: 1px 4px 1px 0;
@@ -477,6 +476,7 @@
   right: 6px;
   width: 24px;
   height: 24px;
+  padding: 0;
   border-radius: 50%;
   border: none;
   background: rgba(31, 38, 34, 0.72);
@@ -489,8 +489,13 @@
 }
 
 .wysiwyg-image-figure:hover .wysiwyg-image-del,
+.wysiwyg-image-del:focus-visible,
 .wysiwyg-image-wrap.is-selected .wysiwyg-image-del {
   opacity: 1;
+}
+
+.wysiwyg-image-del:focus-visible {
+  outline-color: var(--text-inverse);
 }
 
 /* Floating Bubble selection bar */

@@ -8,7 +8,10 @@ import { isPdfMode } from '../lib/office'
 import { renderAnswer } from '../lib/markdown'
 import { allocateBudget, estimateSourceFootprint, questionTarget } from '../lib/contextEngine'
 import { Popover, PopoverSubmenu } from './Popover'
-import { IconChevronRight, IconPlus } from './Icons'
+import {
+  IconArrowUp, IconCheck, IconChevronRight, IconClose, IconDisclosure, IconExternalLink,
+  IconGlobe, IconImage, IconPlus, IconRefresh, IconScope, IconSource, IconStack, IconStop
+} from './Icons'
 import { courseNameOf } from './CourseSelect'
 import { notesLinkedToMessage } from '../shared/services/relations'
 // >>> integration:note-capture-editing
@@ -30,51 +33,6 @@ const SCOPE_DESC: Record<ContextScope, string> = {
   selection: '附上选中文字和所在页，保留对话历史',
   page: '只附当前页，保留对话历史',
   file: '包含已关联的资料和笔记，过长时按相关性选取'
-}
-
-function IconCheck () {
-  return (
-    <svg className="cmenu-check-icon" width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="M3.2 8.4 6.4 11.6 12.8 4.8" />
-    </svg>
-  )
-}
-
-function IconScope () {
-  return (
-    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.45" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <rect x="3" y="2.5" width="10" height="11" rx="1.8" />
-      <path d="M5.5 6h5M5.5 8.8h5M5.5 11.4h3" />
-    </svg>
-  )
-}
-
-function IconStack () {
-  return (
-    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.45" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="M8 2.4 2.5 5.4 8 8.4l5.5-3-5.5-3Z" />
-      <path d="M2.5 8.2 8 11.2l5.5-3M2.5 11 8 14l5.5-3" />
-    </svg>
-  )
-}
-
-function IconGlobe () {
-  return (
-    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.45" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <circle cx="8" cy="8" r="5.5" />
-      <path d="M2.6 8h10.8M8 2.5c1.6 1.5 2.4 3.4 2.4 5.5S9.6 12 8 13.5C6.4 12 5.6 10.1 5.6 8S6.4 4 8 2.5Z" />
-    </svg>
-  )
-}
-
-function IconImage () {
-  return (
-    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.45" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <rect x="2.5" y="3" width="11" height="10" rx="1.8" />
-      <circle cx="6" cy="6.4" r="1" fill="currentColor" stroke="none" />
-      <path d="M3 11.2 6.4 8.2l2.4 2.1 1.7-1.5L13 11.2" />
-    </svg>
-  )
 }
 
 const EFFORT_OPTIONS: Array<{ id: ReasoningEffort; label: string; short: string }> = [
@@ -292,16 +250,16 @@ export function AiPane ({ collapsed, onExpand, onCollapse }: {
           align="left"
           width={340}
           dismissOnClick
-          trigger={() => (
+          trigger={(open) => (
             <span className="session-chip">
               <span className="session-chip-title">{activeSession?.title ?? '新会话'}</span>
-              <span aria-hidden="true">▾</span>
+              <IconDisclosure size={12} expanded={open} />
             </span>
           )}
         >
           <button type="button" className="menu-item" onClick={() => newSession()}>
             <span className="menu-name">新建会话</span>
-            <span className="menu-meta">＋</span>
+            <IconPlus className="menu-meta" size={14} />
           </button>
           <div className="menu-sep" />
           <input
@@ -395,16 +353,16 @@ export function AiPane ({ collapsed, onExpand, onCollapse }: {
             {selection ? (
               <span className="ctx-chip" title={selection.text}>
                 第 {page} 页 · 选中 {selection.text.length} 字
-                <button type="button" aria-label="移除选中内容" onClick={() => setSelection(null)}>
-                  ✕
+                <button type="button" title="移除选中内容" aria-label="移除选中内容" onClick={() => setSelection(null)}>
+                  <IconClose size={12} />
                 </button>
               </span>
             ) : null}
             {workspace.attachPageImage && isPdfMode(activeFile) && supportsImage(active?.model) ? (
               <span className="ctx-chip is-subtle">
                 已附第 {page} 页截图
-                <button type="button" aria-label="取消附带截图" onClick={() => setAttachPageImage(false)}>
-                  ✕
+                <button type="button" title="取消附带截图" aria-label="取消附带截图" onClick={() => setAttachPageImage(false)}>
+                  <IconClose size={12} />
                 </button>
               </span>
             ) : null}
@@ -431,6 +389,7 @@ export function AiPane ({ collapsed, onExpand, onCollapse }: {
                 align="left"
                 width={232}
                 className="cmenu"
+                triggerLabel="更多提问选项"
                 onOpenChange={(open) => {
                   if (!open) {
                     cancelSubClose()
@@ -441,7 +400,6 @@ export function AiPane ({ collapsed, onExpand, onCollapse }: {
                   <span
                     className={`composer-plus-btn${open ? ' is-open' : ''}`}
                     title="资料范围、附本页截图与联网搜索"
-                    aria-label="更多提问选项"
                   >
                     <IconPlus size={16} />
                   </span>
@@ -463,7 +421,7 @@ export function AiPane ({ collapsed, onExpand, onCollapse }: {
                         <span className="cmenu-icon"><IconScope /></span>
                         <span className="cmenu-label">提问范围</span>
                         <span className="cmenu-meta">{SCOPE_LABEL[scope]}</span>
-                        <span className="cmenu-arrow" aria-hidden="true">›</span>
+                        <IconChevronRight size={14} className="cmenu-arrow" />
                       </button>
                     }
                   >
@@ -477,7 +435,7 @@ export function AiPane ({ collapsed, onExpand, onCollapse }: {
                             className={`cmenu-check-row${activeItem ? ' is-selected' : ''}`}
                             onClick={() => setContextScope(item)}
                           >
-                            <span className="cmenu-check-slot">{activeItem ? <IconCheck /> : null}</span>
+                            <span className="cmenu-check-slot">{activeItem ? <IconCheck size={14} /> : null}</span>
                             <span className="cmenu-text">
                               <span className="cmenu-title">{SCOPE_LABEL[item]}</span>
                               <span className="cmenu-sub">{SCOPE_DESC[item]}</span>
@@ -509,7 +467,7 @@ export function AiPane ({ collapsed, onExpand, onCollapse }: {
                             <span className="cmenu-icon"><IconStack /></span>
                             <span className="cmenu-label">关联资料与笔记</span>
                             <span className="cmenu-meta">{selectedTotal}</span>
-                            <span className="cmenu-arrow" aria-hidden="true">›</span>
+                            <IconChevronRight size={14} className="cmenu-arrow" />
                           </button>
                         }
                       >
@@ -542,7 +500,7 @@ export function AiPane ({ collapsed, onExpand, onCollapse }: {
                                   if (next.length > 0) setSessionScope(activeSession.id, next)
                                 }}
                               >
-                                <span className="cmenu-check-slot">{checked ? <IconCheck /> : null}</span>
+                                <span className="cmenu-check-slot">{checked ? <IconCheck size={14} /> : null}</span>
                                 <span className="cmenu-name">{f.name}</span>
                                 {locked || pageLabel ? <span className="multi-src-size">{locked ? '当前资料' : pageLabel}</span> : null}
                               </button>
@@ -565,7 +523,7 @@ export function AiPane ({ collapsed, onExpand, onCollapse }: {
                                       setSessionNoteScope(activeSession.id, next)
                                     }}
                                   >
-                                    <span className="cmenu-check-slot">{checked ? <IconCheck /> : null}</span>
+                                    <span className="cmenu-check-slot">{checked ? <IconCheck size={14} /> : null}</span>
                                     <span className="cmenu-name">{n.title || '未命名笔记'}</span>
                                   </button>
                                 )
@@ -578,7 +536,7 @@ export function AiPane ({ collapsed, onExpand, onCollapse }: {
                             className={`cmenu-check-row is-compact${includeAnnotations ? ' is-selected' : ''}`}
                             onClick={() => setSessionIncludeAnnotations(activeSession.id, !includeAnnotations)}
                           >
-                            <span className="cmenu-check-slot">{includeAnnotations ? <IconCheck /> : null}</span>
+                            <span className="cmenu-check-slot">{includeAnnotations ? <IconCheck size={14} /> : null}</span>
                             <span className="cmenu-name">附带当前页批注</span>
                           </button>
                         </div>
@@ -597,7 +555,7 @@ export function AiPane ({ collapsed, onExpand, onCollapse }: {
                   >
                     <span className="cmenu-icon"><IconGlobe /></span>
                     <span className="cmenu-label">联网搜索</span>
-                    <span className="cmenu-right-check">{enableWebSearch && modelSupportsWebSearch ? <IconCheck /> : null}</span>
+                    <span className="cmenu-right-check">{enableWebSearch && modelSupportsWebSearch ? <IconCheck size={14} /> : null}</span>
                   </button>
 
                   {isPdfMode(activeFile) && supportsImage(active?.model) ? (
@@ -609,7 +567,7 @@ export function AiPane ({ collapsed, onExpand, onCollapse }: {
                     >
                       <span className="cmenu-icon"><IconImage /></span>
                       <span className="cmenu-label">附本页截图</span>
-                      <span className="cmenu-right-check">{workspace.attachPageImage ? <IconCheck /> : null}</span>
+                      <span className="cmenu-right-check">{workspace.attachPageImage ? <IconCheck size={14} /> : null}</span>
                     </button>
                   ) : null}
                 </div>
@@ -624,7 +582,7 @@ export function AiPane ({ collapsed, onExpand, onCollapse }: {
                 onOpenChange={(open) => {
                   if (open) void refreshStaleModels()
                 }}
-                trigger={() => (
+                trigger={(open) => (
                   <span
                     className="composer-model-btn"
                     title={active ? `${active.connection.name} · ${active.model.displayName}` : '选择模型'}
@@ -633,7 +591,7 @@ export function AiPane ({ collapsed, onExpand, onCollapse }: {
                       {active ? active.model.displayName : '选择模型'}
                     </span>
                     {effortShort ? <span className="composer-model-effort">{effortShort}</span> : null}
-                    <span className="composer-model-caret" aria-hidden="true">▾</span>
+                    <IconDisclosure size={12} className="composer-model-caret" expanded={open} />
                   </span>
                 )}
               >
@@ -687,14 +645,14 @@ export function AiPane ({ collapsed, onExpand, onCollapse }: {
                   </button>
                   <button
                     type="button"
-                    className="model-refresh-btn"
+                    className="model-refresh-btn icon-label"
                     data-keep-open="true"
                     aria-busy={refreshingModels}
                     disabled={refreshingModels}
                     title="更新模型列表"
                     onClick={() => void refreshAllReadyModels()}
                   >
-                    {refreshingModels ? '更新中…' : '↻ 更新'}
+                    {refreshingModels ? '更新中…' : <><IconRefresh size={14} />更新</>}
                   </button>
                 </div>
               </Popover>
@@ -702,11 +660,11 @@ export function AiPane ({ collapsed, onExpand, onCollapse }: {
               <Popover
                 align="right"
                 width={276}
+                triggerLabel={`查看上下文详情，当前占用 ${Math.round(liveRatio * 100)}%`}
                 trigger={() => (
                   <span
                     className="ctx-ring-btn"
                     title={`上下文占用 ${Math.round(liveRatio * 100)}%`}
-                    aria-label={`查看上下文详情，当前占用 ${Math.round(liveRatio * 100)}%`}
                   >
                     <ContextRing ratio={liveRatio} warn={liveRatio >= 0.78} />
                   </span>
@@ -755,8 +713,8 @@ export function AiPane ({ collapsed, onExpand, onCollapse }: {
                   {activeSession?.summary ? (
                     <div className="ctx-summary-box">
                       <div className="ctx-summary-head">
-                        <button type="button" className="link" onClick={() => setSummaryExpanded((v) => !v)}>
-                          {summaryExpanded ? '收起早期摘要 ▴' : '查看早期摘要 ▾'}
+                        <button type="button" className="link icon-label" aria-expanded={summaryExpanded} onClick={() => setSummaryExpanded((v) => !v)}>
+                          {summaryExpanded ? '收起早期摘要' : '查看早期摘要'}<IconDisclosure size={12} expanded={summaryExpanded} />
                         </button>
                         <button type="button" className="link" onClick={() => clearSessionSummary(activeSession.id)}>
                           清除摘要
@@ -773,7 +731,7 @@ export function AiPane ({ collapsed, onExpand, onCollapse }: {
                       className={`cmenu-check-row is-compact${autoCompact ? ' is-selected' : ''}`}
                       onClick={() => setAutoCompact(!autoCompact)}
                     >
-                      <span className="cmenu-check-slot">{autoCompact ? <IconCheck /> : null}</span>
+                      <span className="cmenu-check-slot">{autoCompact ? <IconCheck size={14} /> : null}</span>
                       <span className="cmenu-name">长对话自动压缩</span>
                     </button>
                     {modelSupportsTools ? (
@@ -782,7 +740,7 @@ export function AiPane ({ collapsed, onExpand, onCollapse }: {
                         className={`cmenu-check-row is-compact${enableStudyTools ? ' is-selected' : ''}`}
                         onClick={() => setEnableStudyTools(!enableStudyTools)}
                       >
-                        <span className="cmenu-check-slot">{enableStudyTools ? <IconCheck /> : null}</span>
+                        <span className="cmenu-check-slot">{enableStudyTools ? <IconCheck size={14} /> : null}</span>
                         <span className="cmenu-name">超长资料自动翻页</span>
                       </button>
                     ) : null}
@@ -798,22 +756,18 @@ export function AiPane ({ collapsed, onExpand, onCollapse }: {
                   aria-label="停止生成"
                   onClick={stopAnswer}
                 >
-                  <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
-                    <rect x="2" y="2" width="8" height="8" rx="1.5" fill="currentColor" />
-                  </svg>
+                  <IconStop />
                 </button>
               ) : (
                 <button
                   type="button"
                   className="composer-send-btn"
-                  title="发送"
+                  title="发送（Enter），换行（Shift+Enter）"
                   aria-label="发送"
                   disabled={!input.trim() || !activeFile || !!blocked}
                   onClick={send}
                 >
-                  <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                    <path d="M8 12.5V3.5M4 7.2 8 3.2l4 4" />
-                  </svg>
+                  <IconArrowUp />
                 </button>
               )}
             </div>
@@ -965,10 +919,11 @@ function Message ({ message }: { message: ChatMessage }) {
           <button
             type="button"
             className="reasoning-toggle"
+            aria-expanded={reasoningOpen}
             onClick={() => setReasoningOpen((v) => !v)}
           >
             <span>{message.status === 'streaming' && !message.content ? '正在思考…' : '思考过程'}</span>
-            <span aria-hidden="true">{reasoningOpen ? '▴' : '▾'}</span>
+            <IconDisclosure size={14} expanded={reasoningOpen} />
           </button>
           {reasoningOpen ? <div className="reasoning-body">{message.reasoning}</div> : null}
         </div>
@@ -978,6 +933,7 @@ function Message ({ message }: { message: ChatMessage }) {
           <button
             type="button"
             className="tool-trace-toggle"
+            aria-expanded={traceOpen}
             onClick={() => setTraceOpen((v) => !v)}
           >
             <span>
@@ -985,7 +941,7 @@ function Message ({ message }: { message: ChatMessage }) {
                 ? `正在查阅资料：${toolTrace[toolTrace.length - 1]?.label}`
                 : `已自主查阅 ${toolTrace.length} 处资料`}
             </span>
-            <span aria-hidden="true">{traceOpen ? '▴' : '▾'}</span>
+            <IconDisclosure size={14} expanded={traceOpen} />
           </button>
           {traceOpen ? (
             <ul className="tool-trace-list">
@@ -1025,10 +981,11 @@ function Message ({ message }: { message: ChatMessage }) {
           <button
             type="button"
             className="web-sources-toggle"
+            aria-expanded={webSourcesOpen}
             onClick={() => setWebSourcesOpen((v) => !v)}
           >
             <span>参考网页（{webSources.length}）</span>
-            <span aria-hidden="true">{webSourcesOpen ? '▴' : '▾'}</span>
+            <IconDisclosure size={14} expanded={webSourcesOpen} />
           </button>
           {webSourcesOpen ? (
             <ul className="web-sources-list">
@@ -1053,7 +1010,7 @@ function Message ({ message }: { message: ChatMessage }) {
                   className="web-source-chip"
                   title={src.title}
                 >
-                  {src.siteName || src.title} ↗
+                  {src.siteName || src.title} <IconExternalLink size={12} />
                 </a>
               ))}
               {webSources.length > 4 ? (
@@ -1142,7 +1099,7 @@ function MessageBacklinks ({ messageId }: { messageId: string }) {
             useNoteUi.getState().requestFocus(item.noteId, item.blockId ? 'block' : 'end', item.blockId)
           }}
         >
-          已收入《{item.title}》↗
+          已收入《{item.title}》<IconSource size={12} />
         </button>
       ))}
     </div>

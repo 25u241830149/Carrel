@@ -1,3 +1,4 @@
+import { IconCheck, IconDisclosure } from './Icons'
 import { useStore } from '../store'
 import type { FileRec } from '../types'
 import { Popover } from './Popover'
@@ -15,33 +16,38 @@ export function CourseSelect ({ value, onChange, className = '', label = '课程
 
   return (
     <Popover
+      triggerLabel={`${label}：${name}`}
       align="left"
       width={200}
       dismissOnClick
-      trigger={() => (
+      trigger={(open) => (
         <span className={`course-tag${className ? ` ${className}` : ''}`} title={`${label}：${name}`}>
           <span className="course-tag-name">{name}</span>
-          <span className="course-tag-caret" aria-hidden="true">▾</span>
+          <IconDisclosure size={12} expanded={open} className="course-tag-caret" />
         </span>
       )}
     >
       <button
         type="button"
+        role="menuitemradio"
+        aria-checked={!value}
         className={`menu-item${!value ? ' is-active' : ''}`}
         onClick={() => onChange(null)}
       >
         <span className="menu-name">未归类</span>
-        {!value ? <span className="menu-check">✓</span> : null}
+        {!value ? <IconCheck className="menu-check" size={14} /> : null}
       </button>
       {courses.map((item) => (
         <button
           key={item.id}
           type="button"
+          role="menuitemradio"
+          aria-checked={value === item.id}
           className={`menu-item${value === item.id ? ' is-active' : ''}`}
           onClick={() => onChange(item.id)}
         >
           <span className="menu-name">{item.name}</span>
-          {value === item.id ? <span className="menu-check">✓</span> : null}
+          {value === item.id ? <IconCheck className="menu-check" size={14} /> : null}
         </button>
       ))}
     </Popover>

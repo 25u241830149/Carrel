@@ -258,6 +258,12 @@
   flex-shrink: 0;
 }
 
+.icon-label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
 .app .topbar-search-btn {
   gap: 5px;
 }
@@ -266,6 +272,11 @@
 .app .tool,
 .app .tab-close,
 .app .tab-add,
+.app .note-tab-add,
+.app .studio-saved-del,
+.app .ctx-chip button,
+.wysiwyg-image-del,
+.wysiwyg-csref-del,
 .app .row-actions button,
 .app .session-actions button,
 .app .note-tools button,

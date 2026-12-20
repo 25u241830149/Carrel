@@ -72,7 +72,7 @@ export function RecoveryMenu ({ kind, items, restore }: {
       >
         <header className="recovery-head">
           <strong>{label}回收站</strong>
-          <button type="button" className="icon-btn" aria-label="关闭回收站" popoverTarget={id} popoverTargetAction="hide">
+          <button type="button" className="icon-btn" aria-label="关闭回收站" title="关闭回收站" popoverTarget={id} popoverTargetAction="hide">
             <IconClose size={16} />
           </button>
           <p>回收站不会自动清空。{kind === 'file' ? '恢复时请确保原文件仍在原路径。' : '恢复后会保留笔记内容和引用。'}</p>

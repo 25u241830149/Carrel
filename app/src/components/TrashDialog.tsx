@@ -12,7 +12,7 @@ export function FileTrashButton ({ file }: { file: FileRec }) {
   return (
     <>
       <button type="button" className="icon-danger" title="移入回收站" aria-label="移入回收站" aria-haspopup="dialog" onClick={() => setOpen(true)}>
-        <IconTrash size={15} />
+        <IconTrash />
       </button>
       {open && <TrashDialog kind="file" item={file} onClose={() => setOpen(false)} />}
     </>
@@ -91,7 +91,7 @@ export function TrashConfirm ({ title, action, permanent, children, onClose, onC
     >
       <header className="modal-head">
         <h2 id={titleId}>{title}</h2>
-        <button type="button" className="icon-btn" aria-label="关闭" onClick={onClose}>
+        <button type="button" className="icon-btn" aria-label="关闭" title="关闭" onClick={onClose}>
           <IconClose size={16} />
         </button>
       </header>

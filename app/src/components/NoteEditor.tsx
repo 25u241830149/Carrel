@@ -4,7 +4,7 @@ import type { Note, RewriteTarget } from '../types'
 import { matchesRewriteTarget, touchesSourceLink } from '../notes/rewrite'
 import { truncate } from '../lib/format'
 import { CourseSelect } from './CourseSelect'
-import { IconMore } from './Icons'
+import { IconMore, IconSource } from './Icons'
 import { TrashDialog } from './TrashDialog'
 // >>> integration:note-capture-editing
 import { noteSessions } from '../notes/session'
@@ -321,7 +321,7 @@ export function NoteEditor ({ note, variant }: { note: Note; variant: 'pane' | '
               title="笔记操作"
               onClick={() => setMenuOpen((value) => !value)}
             >
-              <IconMore size={15} />
+              <IconMore />
             </button>
             {menuOpen ? (
               <div className="popover popover-right note-menu-panel" role="menu">
@@ -548,6 +548,7 @@ export function NoteEditor ({ note, variant }: { note: Note; variant: 'pane' | '
                 onClick={() => void openRef(ref.id)}
                 title={view.title}
               >
+                <IconSource size={12} />
                 <span className="ref-chip-label">{ref.label}</span>
                 <span className="ref-chip-quote">{truncate(ref.quote, 24)}</span>
               </button>

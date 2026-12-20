@@ -2,8 +2,9 @@ import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type 
 import { createPortal } from 'react-dom'
 import '../motion.css'
 
-export function Popover ({ trigger, children, align = 'left', width = 240, dismissOnClick = false, className, onOpenChange }: {
+export function Popover ({ trigger, triggerLabel, children, align = 'left', width = 240, dismissOnClick = false, className, onOpenChange }: {
   trigger: (open: boolean) => ReactNode
+  triggerLabel?: string
   children: ReactNode
   align?: 'left' | 'right'
   width?: number
@@ -114,6 +115,7 @@ export function Popover ({ trigger, children, align = 'left', width = 240, dismi
         ref={triggerRef}
         type="button"
         className="popover-trigger"
+        aria-label={triggerLabel}
         aria-expanded={open}
         onClick={() => setOpen((value) => !value)}
       >

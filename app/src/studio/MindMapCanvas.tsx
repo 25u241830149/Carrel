@@ -4,6 +4,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type WheelEvent as ReactWheelEvent } from 'react'
 import type { MindMapArtifact, MindMapNode, StudySourceRef } from './types'
+import { IconMinus, IconPlus, IconSource } from '../components/Icons'
 
 interface LayoutNode {
   node: MindMapNode
@@ -168,12 +169,12 @@ export function MindMapCanvas ({
           {artifact.isDemo ? <span className="studio-demo-pill">HCI 本地演示</span> : null}
         </div>
         <div className="mm-controls">
-          <button type="button" className="btn btn-ghost btn-small" onClick={() => setZoom((z) => Math.max(0.45, Number((z - 0.12).toFixed(2))))}>
-            −
+          <button type="button" className="btn btn-ghost btn-small" title="缩小导图" aria-label="缩小导图" onClick={() => setZoom((z) => Math.max(0.45, Number((z - 0.12).toFixed(2))))}>
+            <IconMinus size={14} />
           </button>
           <span className="mm-zoom-val">{Math.round(zoom * 100)}%</span>
-          <button type="button" className="btn btn-ghost btn-small" onClick={() => setZoom((z) => Math.min(1.8, Number((z + 0.12).toFixed(2))))}>
-            ＋
+          <button type="button" className="btn btn-ghost btn-small" title="放大导图" aria-label="放大导图" onClick={() => setZoom((z) => Math.min(1.8, Number((z + 0.12).toFixed(2))))}>
+            <IconPlus size={14} />
           </button>
           <button type="button" className="btn btn-ghost btn-small" onClick={resetView}>
             适应画布
@@ -262,15 +263,26 @@ export function MindMapCanvas ({
                     <g
                       transform={`translate(${item.w - 11}, ${item.h / 2})`}
                       className="mm-toggle"
+                      role="button"
+                      tabIndex={0}
+                      aria-expanded={!item.collapsed}
+                      aria-label={`${item.collapsed ? '展开' : '收起'}「${item.node.label}」分支`}
+                      onKeyDown={(event) => {
+                        if (event.key !== 'Enter' && event.key !== ' ') return
+                        event.preventDefault()
+                        event.stopPropagation()
+                        if (!event.repeat) toggleCollapse(item.node.id)
+                      }}
                       onClick={(e) => {
                         e.stopPropagation()
                         toggleCollapse(item.node.id)
                       }}
                     >
+                      <title>{item.collapsed ? '展开分支' : '收起分支'}</title>
                       <circle r={9.5} fill="var(--bg-surface)" stroke="#c8c2b4" strokeWidth={1.2} />
-                      <text textAnchor="middle" y={4} fontSize={12} fontWeight={700} fill="var(--brand-primary)">
-                        {item.collapsed ? '+' : '−'}
-                      </text>
+                      <g transform="translate(-7 -7)" color="var(--brand-primary)">
+                        {item.collapsed ? <IconPlus size={14} /> : <IconMinus size={14} />}
+                      </g>
                     </g>
                   ) : null}
                 </g>
@@ -296,8 +308,8 @@ export function MindMapCanvas ({
               onClick={() => onOpenSource(selectedNode.source!)}
               title="点击回跳到对应资料或笔记"
             >
-              ↗ {selectedNode.source.title}
-              {selectedNode.source.page ? ` · 第 ${selectedNode.source.page} 页` : ''}
+              <IconSource size={12} />
+              <span>{selectedNode.source.title}{selectedNode.source.page ? ` · 第 ${selectedNode.source.page} 页` : ''}</span>
             </button>
           ) : !artifact.isDemo ? <span className="hint">来源未核实</span> : null}
 

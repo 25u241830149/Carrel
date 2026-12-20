@@ -74,7 +74,7 @@ export function NotePane ({ collapsed, onExpand, onCollapse }: {
               <IconSearch size={14} />
             </button>
             <button type="button" className="icon-btn" title="收起笔记区" aria-label="收起笔记区" onClick={onCollapse}>
-              <IconChevronRight size={15} />
+              <IconChevronRight size={14} />
             </button>
           </>
         }

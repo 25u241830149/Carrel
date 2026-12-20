@@ -1,6 +1,7 @@
 // Note module host: tabs, quick switcher, keyboard shortcuts and capture feedback.
 // Mounted from the note pane and the notes page; owns no persisted state.
 
+import { IconClose, IconPlus } from '../components/Icons'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useStore } from '../store'
 import { truncate } from '../lib/format'
@@ -83,28 +84,29 @@ export function NoteTabs ({ trailing }: { trailing?: ReactNode }) {
               title={note.title || '未命名笔记'}
               onClick={() => selectNote(note.id)}
               onKeyDown={(event) => {
-                if (event.key === 'Enter') selectNote(note.id)
+                if (event.target === event.currentTarget && event.key === 'Enter') selectNote(note.id)
               }}
             >
               <span className="note-tab-title">{note.title || '未命名笔记'}</span>
               <button
                 type="button"
                 className="note-tab-close"
+                title="关闭笔记页签"
                 aria-label={`从页签移除 ${note.title || '未命名笔记'}`}
                 onClick={(event) => {
                   event.stopPropagation()
                   closeNoteTab(note.id)
                 }}
               >
-                ✕
+                <IconClose size={14} />
               </button>
             </div>
           )
         })}
       </div>
       <div className="note-tabs-actions">
-        <button type="button" className="note-tab-add" title="新建笔记（Ctrl+N）" onClick={() => newNoteAndFocusTitle()}>
-          ＋
+        <button type="button" className="note-tab-add" aria-label="新建笔记" title="新建笔记（Ctrl+N）" onClick={() => newNoteAndFocusTitle()}>
+          <IconPlus size={14} />
         </button>
         {trailing}
       </div>
@@ -210,8 +212,8 @@ function NoteCaptureFeedback () {
       >
         撤销
       </button>
-      <button type="button" className="link" aria-label="关闭提示" onClick={() => setFeedback(null)}>
-        ✕
+      <button type="button" className="link" aria-label="关闭提示" title="关闭提示" onClick={() => setFeedback(null)}>
+        <IconClose size={14} />
       </button>
     </div>
   )
@@ -236,8 +238,8 @@ function NoteUndoBanner () {
       >
         撤销
       </button>
-      <button type="button" aria-label="关闭提示" onClick={() => showUndo(null)}>
-        ✕
+      <button type="button" aria-label="关闭提示" title="关闭提示" onClick={() => showUndo(null)}>
+        <IconClose size={14} />
       </button>
     </div>
   )

@@ -5,6 +5,7 @@
 // Includes source backlink jump, AI follow-up, and one-click save to course note.
 
 import { useMemo, useState } from 'react'
+import { IconSource } from '../components/Icons'
 import type { QuizQuestion, QuizQuestionType, QuizSet, StudySourceRef } from './types'
 
 const TYPE_LABEL: Record<QuizQuestionType, string> = {
@@ -196,8 +197,8 @@ export function QuizRunner ({
                           className="studio-source-chip"
                           onClick={() => onOpenSource(q.source!)}
                         >
-                          ↗ {q.source.title}
-                          {q.source.page ? ` · 第 ${q.source.page} 页` : ''}
+                          <IconSource size={12} />
+                          <span>{q.source.title}{q.source.page ? ` · 第 ${q.source.page} 页` : ''}</span>
                         </button>
                       ) : !quiz.isDemo ? <span className="hint">来源未核实</span> : null}
                       <span className="tool-spacer" />

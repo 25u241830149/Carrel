@@ -3,6 +3,7 @@
 // Invalid resolve states are never painted as valid highlights.
 
 import type { Rect, ShapeGeometry } from '../../shared/contracts/content'
+import { IconPenTool } from '../../components/Icons'
 import type { ResolveStatus } from '../../shared/contracts/content'
 import type { AnnotationKind, ResolvedAnnotation } from '../../shared/contracts/reader'
 import { isRenderableStatus } from '../annotationResolve'
@@ -152,7 +153,7 @@ function AnnotationShape ({
           onSelect(annotation.id)
         }}
       >
-        ✎
+        <IconPenTool size={12} />
       </button>
     )
   }

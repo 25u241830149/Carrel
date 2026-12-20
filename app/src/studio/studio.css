@@ -237,6 +237,7 @@
   flex: none;
   width: var(--icon-button-size);
   height: var(--icon-button-size);
+  border-radius: var(--radius-icon);
   border: none;
   background: transparent;
   color: var(--faint);
@@ -325,6 +326,11 @@
 
 .studio-source-chip:hover {
   background: var(--evidence-hover);
+}
+
+.studio-source-chip > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 /* ─── Quiz Runner ─── */
@@ -645,6 +651,11 @@
 
 .mm-toggle {
   cursor: pointer;
+}
+
+.mm-toggle:is(:hover, :focus-visible) circle {
+  stroke: var(--brand-primary);
+  stroke-width: 2;
 }
 
 .mm-detail {

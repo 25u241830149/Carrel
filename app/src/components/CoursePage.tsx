@@ -6,7 +6,7 @@ import { Popover } from './Popover'
 import { CourseSelect } from './CourseSelect'
 import { FileTrashButton } from './TrashDialog'
 import { DocIcon, TypeBadge } from './TypeBadge'
-import { IconArchive, IconClose, IconMore, IconPenTool, IconRotateCcw, IconStar } from './Icons'
+import { IconArchive, IconArrowLeft, IconDisclosure, IconMore, IconPenTool, IconPin, IconRotateCcw, IconTrash } from './Icons'
 import { fileRelationSummary } from '../shared/services/relations'
 import { StudyStudio } from '../studio/StudyStudio'
 import '../pages-polish.css'
@@ -116,7 +116,9 @@ export function CoursePage () {
   return (
     <div className="page course-page">
       <div className="course-back">
-        <button type="button" className="link" onClick={() => setView('courses')}>← 课程</button>
+        <button type="button" className="link icon-label" onClick={() => setView('courses')}>
+          <IconArrowLeft size={14} />课程
+        </button>
       </div>
 
       <header className="page-head">
@@ -163,12 +165,13 @@ export function CoursePage () {
               </button>
             ) : null}
             <Popover
+              triggerLabel="更多课程操作"
               align="right"
               width={180}
               dismissOnClick
               trigger={() => (
-                <span className="btn btn-ghost" aria-label="更多课程操作" title="更多操作">
-                  <IconMore size={15} />
+                <span className="btn btn-ghost" title="更多课程操作">
+                  <IconMore />
                 </span>
               )}
             >
@@ -362,7 +365,7 @@ export function CoursePage () {
                           aria-pressed={Boolean(session.pinned)}
                           onClick={() => toggleSessionPin(session.id)}
                         >
-                          <IconStar size={14} filled={Boolean(session.pinned)} />
+                          <IconPin size={14} filled={Boolean(session.pinned)} />
                         </button>
                         <button type="button" title="重命名" aria-label="重命名" onClick={() => setEditingSession(session.id)}>
                           <IconPenTool size={14} />
@@ -378,8 +381,8 @@ export function CoursePage () {
 
               {archivedSessions.length ? (
                 <div className="session-group">
-                  <button type="button" className="link session-archived-toggle" onClick={() => setShowArchived((value) => !value)}>
-                    已归档（{archivedSessions.length}）{showArchived ? ' ⌃' : ' ⌄'}
+                  <button type="button" className="link icon-label session-archived-toggle" aria-expanded={showArchived} onClick={() => setShowArchived((value) => !value)}>
+                    已归档（{archivedSessions.length}）<IconDisclosure expanded={showArchived} size={14} />
                   </button>
                   {showArchived
                     ? archivedSessions.map((session) => (
@@ -403,7 +406,7 @@ export function CoursePage () {
                                 if (confirm(`删除会话「${session.title}」及其消息？`)) deleteSession(session.id)
                               }}
                             >
-                              <IconClose size={14} />
+                              <IconTrash size={14} />
                             </button>
                           </div>
                         </div>

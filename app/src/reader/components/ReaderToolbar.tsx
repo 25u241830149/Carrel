@@ -4,6 +4,7 @@
 // The left cluster wraps as a unit so a narrow pane never breaks a button.
 
 import { useEffect, useRef, useState } from 'react'
+import { IconCheck, IconDisclosure, IconRotateCcw } from '../../components/Icons'
 import type { ResolveStatus } from '../../shared/contracts/content'
 import type { AnnotationKind } from '../../shared/contracts/reader'
 import type { AnnotationFilters } from './AnnotationOverlay'
@@ -167,7 +168,7 @@ export function ReaderToolbar ({
                 onClick={() => setMenu(menu === 'mark' ? null : 'mark')}
               >
                 {activeMark ? activeMark.label : '标记'}
-                <span className="tool-caret" aria-hidden="true">▾</span>
+                <IconDisclosure className="tool-caret" size={12} expanded={menu === 'mark'} />
               </button>
               {menu === 'mark' ? (
                 <div className="tool-menu-panel" role="menu" aria-label="文字标记">
@@ -181,7 +182,7 @@ export function ReaderToolbar ({
                       onClick={() => choose(item.tool)}
                     >
                       {item.label}
-                      {tool === item.tool ? <span className="tool-menu-check">✓</span> : null}
+                      {tool === item.tool ? <IconCheck className="tool-menu-check" size={14} /> : null}
                     </button>
                   ))}
                 </div>
@@ -198,7 +199,7 @@ export function ReaderToolbar ({
                 onClick={() => setMenu(menu === 'draw' ? null : 'draw')}
               >
                 {activeDraw ? activeDraw.label : '绘图'}
-                <span className="tool-caret" aria-hidden="true">▾</span>
+                <IconDisclosure className="tool-caret" size={12} expanded={menu === 'draw'} />
               </button>
               {menu === 'draw' ? (
                 <div className="tool-menu-panel" role="menu" aria-label="绘图">
@@ -212,7 +213,7 @@ export function ReaderToolbar ({
                       onClick={() => choose(item.tool)}
                     >
                       {item.label}
-                      {tool === item.tool ? <span className="tool-menu-check">✓</span> : null}
+                      {tool === item.tool ? <IconCheck className="tool-menu-check" size={14} /> : null}
                     </button>
                   ))}
                 </div>
@@ -228,10 +229,11 @@ export function ReaderToolbar ({
                 aria-haspopup="menu"
                 aria-expanded={menu === 'color'}
                 title="标注颜色"
+                aria-label="标注颜色"
                 onClick={() => setMenu(menu === 'color' ? null : 'color')}
               >
                 <span className="ann-color" style={{ background: color }} />
-                <span className="tool-caret" aria-hidden="true">▾</span>
+                <IconDisclosure className="tool-caret" size={12} expanded={menu === 'color'} />
               </button>
               {menu === 'color' ? (
                 <div className="tool-menu-panel color-panel is-right" role="menu" aria-label="标注颜色">
@@ -244,6 +246,7 @@ export function ReaderToolbar ({
                       className={`ann-color${color === swatch ? ' is-active' : ''}`}
                       style={{ background: swatch }}
                       aria-label={`颜色 ${swatch}`}
+                      title={`标注颜色 ${swatch}`}
                       onClick={() => {
                         onColor(swatch)
                         setMenu(null)
@@ -259,12 +262,12 @@ export function ReaderToolbar ({
         <div className="reader-toolbar-side">
           <button
             type="button"
-            className="tool reader-tool"
+            className="tool reader-tool icon-label"
             disabled={!canUndo}
-            title={undoLabel ? `撤销：${undoLabel}` : '没有可撤销的标注操作'}
+            title={undoLabel ? `撤销：${undoLabel}（Ctrl+Z）` : '没有可撤销的标注操作'}
             onClick={onUndo}
           >
-            ↶ 撤销
+            <IconRotateCcw size={14} />撤销
           </button>
 
           <div className="tool-menu">
@@ -278,7 +281,7 @@ export function ReaderToolbar ({
             >
               标注管理
               {!showAnnotations || filtersActive ? <span className="tool-state-dot" aria-hidden="true" /> : null}
-              <span className="tool-caret" aria-hidden="true">▾</span>
+              <IconDisclosure className="tool-caret" size={12} expanded={menu === 'manage'} />
             </button>
             {menu === 'manage' ? (
               <div className="tool-menu-panel is-wide is-right anno-manage-panel" role="menu" aria-label="标注管理">
@@ -359,6 +362,7 @@ export function ReaderToolbar ({
                             className={`filter-swatch${checked ? ' is-checked' : ''}`}
                             style={{ background: swatch }}
                             aria-label={`筛选颜色 ${swatch}`}
+                            title={`筛选颜色 ${swatch}`}
                             aria-pressed={checked}
                             onClick={() => onFilters({ ...filters, colors: toggle(filters.colors, swatch, PALETTE) })}
                           >

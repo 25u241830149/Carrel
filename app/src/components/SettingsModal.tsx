@@ -1,3 +1,4 @@
+import { IconClose } from './Icons'
 import { useEffect, useState } from 'react'
 import { useStore } from '../store'
 import {
@@ -240,8 +241,8 @@ export function SettingsModal () {
       <div className="modal settings-modal" role="dialog" aria-modal="true" aria-labelledby="settings-title">
         <header className="modal-head">
           <h2 id="settings-title">模型服务</h2>
-          <button type="button" className="icon-btn" aria-label="关闭" onClick={closeSettings}>
-            ✕
+          <button type="button" className="icon-btn" aria-label="关闭" title="关闭" onClick={closeSettings}>
+            <IconClose />
           </button>
         </header>
 

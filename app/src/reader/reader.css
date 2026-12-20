@@ -27,8 +27,10 @@
   align-items: center;
   flex-wrap: wrap;
   gap: 6px;
-  flex: 0 0 auto;
+  max-width: 100%;
 }
+
+.reader-toolbar-main > .tool-group { flex-wrap: wrap; }
 
 .reader-toolbar-side {
   display: flex;
@@ -52,7 +54,7 @@
 
 .tool-menu { position: relative; display: inline-flex; }
 .tool-menu-trigger { display: inline-flex; align-items: center; gap: 3px; }
-.tool-caret { font-size: 9px; opacity: 0.55; }
+.tool-caret { opacity: 0.8; }
 .tool-state-dot { width: 5px; height: 5px; border-radius: 50%; background: var(--accent-gold); }
 
 .tool-menu-panel {
@@ -175,7 +177,7 @@
 }
 .tool-menu-item:hover { background: var(--bg-hover); color: var(--text-primary); }
 .tool-menu-item.is-active { background: var(--brand-soft); color: var(--brand-primary); font-weight: 600; }
-.tool-menu-check { color: var(--brand-primary); font-size: 11px; }
+.tool-menu-check { color: var(--brand-primary); }
 
 .tool-menu-row {
   display: flex;

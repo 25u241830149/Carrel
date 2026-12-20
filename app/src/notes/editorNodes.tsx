@@ -4,6 +4,7 @@
 // 3. MathBlockNode  — `$$latex$$` live KaTeX display formula with inline editor
 // 4. NoteImageNode  — `![alt](note-asset:id)` local-first image resolved from userData/note-assets
 
+import { IconClose, IconSource, IconTrash } from '../components/Icons'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Node, mergeAttributes, nodeInputRule } from '@tiptap/core'
 import { NodeViewWrapper, ReactNodeViewRenderer, type NodeViewProps } from '@tiptap/react'
@@ -41,7 +42,7 @@ function CsRefView ({ node, extension, deleteNode, selected }: NodeViewProps) {
           opts.onOpenRef(linkId)
         }}
       >
-        <span className="wysiwyg-csref-arrow" aria-hidden="true">↗</span>
+        <IconSource className="wysiwyg-csref-arrow" size={12} />
         <span className="wysiwyg-csref-text">{displayLabel}</span>
       </button>
       <button
@@ -56,7 +57,7 @@ function CsRefView ({ node, extension, deleteNode, selected }: NodeViewProps) {
           deleteNode()
         }}
       >
-        ×
+        <IconClose size={12} />
       </button>
     </NodeViewWrapper>
   )
@@ -366,7 +367,7 @@ function NoteImageView ({ node, deleteNode, selected }: NodeViewProps) {
           aria-label="删除图片"
           onClick={() => deleteNode()}
         >
-          ×
+          <IconTrash size={14} />
         </button>
       </figure>
     </NodeViewWrapper>
