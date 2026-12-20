@@ -414,8 +414,10 @@ export const useStore = create<Store>((set, get) => {
     async openDocument (sourceId, location) {
       if (!get().files.some((item) => item.id === sourceId)) throw new Error('来源文件不可访问')
       await get().openFile(sourceId)
+      if (get().workspace.activeTab !== sourceId) return
+      get().setReaderPanel('doc')
       if (location?.page) get().setPage(sourceId, location.page)
-      if (location?.quote) get().focusOn(sourceId, location.page ?? 1, location.quote)
+      if (location?.quote || location?.rects?.length) get().focusOn(sourceId, location.page ?? 1, location.quote ?? '', location.rects)
     },
     openNote (sourceId, location) {
       if (!get().notes.some((item) => item.id === sourceId)) throw new Error('目标笔记不存在')

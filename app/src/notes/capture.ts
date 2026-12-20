@@ -69,9 +69,9 @@ export function buildAnswerCaptureMarkdown (input: {
       const docKey = rawKey?.toUpperCase()
       const mappedResId = docKey ? input.docKeyToResourceId?.[docKey] : undefined
       const bucketKey = mappedResId ? `${mappedResId}:${page}` : `p:${page}`
-      const list = mappedResId
-        ? (docIndicesByResPage.get(bucketKey) ?? docIndicesByPage.get(page))
-        : docIndicesByPage.get(page)
+      // A deselected document must not silently borrow another document's page.
+      if (docKey && !mappedResId) return ''
+      const list = mappedResId ? docIndicesByResPage.get(bucketKey) : docIndicesByPage.get(page)
       if (!list || list.length === 0) return ''
       const pos = keyCursor.get(bucketKey) ?? 0
       const placeholderIndex = list[Math.min(pos, list.length - 1)]

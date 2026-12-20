@@ -14,6 +14,11 @@ export function normalize (input: string): string {
     .replace(/[\s\p{P}]/gu, char => '!%&*+-/:?@_#\\'.includes(char) ? char : '')
 }
 
+// Verification needs stricter matching than search for formulas and source code.
+function evidenceText (input: string): string {
+  return input.normalize('NFC').replace(/[\s，。；、“”‘’]/gu, '')
+}
+
 export interface ParsedAnswer {
   content: string
   citations: Citation[]
@@ -42,7 +47,7 @@ export function parseAnswer (raw: string, pages: string[]): ParsedAnswer {
     if (!quote || quote.length < 4) continue
     const found = locateQuote(quote, pages, page)
     if (!found) continue
-    const key = `${found.page}:${normalize(quote)}`
+    const key = `${found.page}:${evidenceText(quote)}`
     if (seen.has(key)) continue
     seen.add(key)
     citations.push({
@@ -101,7 +106,7 @@ export function parseAnswerMulti (
     }
     if (!hit) continue
 
-    const dedupe = `${hit.doc.fileId}:${hit.page}:${normalize(quote)}`
+    const dedupe = `${hit.doc.fileId}:${hit.page}:${evidenceText(quote)}`
     if (seen.has(dedupe)) continue
     seen.add(dedupe)
     citations.push({
@@ -131,13 +136,13 @@ export function stripCiteLines (text: string): string {
 
 /** Find the page that actually contains the quote. Cited page wins ties. */
 export function locateQuote (quote: string, pages: string[], preferredPage?: number): { page: number } | null {
-  const needle = normalize(quote)
+  const needle = evidenceText(quote)
   if (needle.length < 4) return null
   const order: number[] = []
   if (preferredPage && preferredPage >= 1 && preferredPage <= pages.length) order.push(preferredPage)
   for (let i = 1; i <= pages.length; i++) if (i !== preferredPage) order.push(i)
   for (const page of order) {
-    if (normalize(pages[page - 1] || '').includes(needle)) return { page }
+    if (evidenceText(pages[page - 1] || '').includes(needle)) return { page }
   }
   return null
 }

@@ -7,12 +7,14 @@ import type {
   SearchResult
 } from '../contracts/content'
 import type { SharedDataPort } from './port'
+import type { Rect } from '../contracts/content'
+import { cropBounds } from '../../region/bounds.ts'
 
 /** Host actions supplied by the data layer (store). */
 export interface NavigationHost {
   openDocument(
     sourceId: string,
-    location?: { page?: number; quote?: string }
+    location?: { page?: number; quote?: string; rects?: Rect[] }
   ): Promise<void>
   openNote(sourceId: string, location?: { blockId?: string }): void
   openConversation(sourceId: string, messageId?: string): void
@@ -21,6 +23,7 @@ export interface NavigationHost {
 interface Located {
   page?: number
   quote?: string
+  rects?: Rect[]
   blockId?: string
   messageId?: string
 }
@@ -28,9 +31,11 @@ interface Located {
 function locate(selector: ContentSelector): Located {
   switch (selector.type) {
     case 'document-text':
-      return { page: selector.page, quote: selector.quote.exact }
-    case 'document-region':
-      return { page: selector.page }
+      return { page: selector.page, quote: selector.quote.exact, rects: selector.rects }
+    case 'document-region': {
+      const box = cropBounds(selector.geometry)
+      return { page: selector.page, rects: box ? [box] : undefined }
+    }
     case 'document-flow':
       return { blockId: selector.blockId }
     case 'note-block':
@@ -59,7 +64,8 @@ export function createNavigationService(
     if (resource.availability === 'missing') throw new Error('来源文件已缺失')
     const located = locate(anchor.accepted.selector)
     if (resource.kind === 'document') {
-      await host.openDocument(resource.sourceId, { page: located.page, quote: located.quote })
+      await host.openDocument(resource.sourceId, { page: located.page, quote: located.quote,
+        ...(located.rects ? { rects: located.rects } : {}) })
     } else if (resource.kind === 'note') {
       host.openNote(resource.sourceId, { blockId: located.blockId })
     } else {

@@ -1,5 +1,6 @@
 import { useStore, textCache } from '../store'
 import { currentDraft } from '../courses/questionDrafts'
+import { cropBounds } from '../region/bounds'
 import { effectivePdfRevision } from '../lib/office'
 import type { Annotation, SelectionDraft } from '../shared/contracts/reader'
 import type { Doubt } from './doubts'
@@ -51,6 +52,10 @@ export async function openDoubt ({ file, page, annotation }: Doubt, ask = false)
     return state.notify('原标注已失效，请核对资料版本后重新标记', 'error')
   }
   if (selector.type === 'document-text') state.focusOn(file.id, target, selector.quote.exact)
+  if (selector.type === 'document-region' && !annotation.wholePage) {
+    const box = cropBounds(resolved.geometry ?? selector.geometry)
+    if (box) state.focusOn(file.id, target, '', [box])
+  }
   if (!ask) return
   if (currentDraft(state.questionDrafts, state.workspace)?.text.trim()) {
     state.focusComposer()
