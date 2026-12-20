@@ -33,6 +33,7 @@ function CsRefView ({ node, extension, deleteNode, selected }: NodeViewProps) {
       <button
         type="button"
         className={`wysiwyg-csref is-${view.status}`}
+        data-ref={linkId}
         title={view.title}
         onMouseDown={(e) => e.preventDefault()}
         onClick={(e) => {

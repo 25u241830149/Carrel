@@ -28,7 +28,10 @@ mdParser.inline.ruler.before('emphasis', 'mark_highlight', (state, silent) => {
   if (state.src.charCodeAt(start) !== 0x3d || state.src.charCodeAt(start + 1) !== 0x3d) return false
   const close = state.src.indexOf('==', start + 2)
   if (close === -1 || close === start + 2) return false
-  if (silent) return true
+  if (silent) {
+    state.pos = close + 2
+    return true
+  }
   const openToken = state.push('mark_open', 'mark', 1)
   openToken.markup = '=='
   const textToken = state.push('text', '', 0)
@@ -46,7 +49,10 @@ mdParser.inline.ruler.before('link', 'csref_chip', (state, silent) => {
   const slice = state.src.slice(start)
   const match = slice.match(/^\[([^\]]+)\]\(csref:([^)\s]+)\)/)
   if (!match) return false
-  if (silent) return true
+  if (silent) {
+    state.pos = start + match[0].length
+    return true
+  }
   const token = state.push('csref_chip', '', 0)
   token.meta = { label: match[1], linkId: match[2] }
   state.pos = start + match[0].length
@@ -123,7 +129,10 @@ mdParser.inline.ruler.after('escape', 'math_inline', (state, silent) => {
     end += 1
   }
   if (end >= state.posMax || end === start + 1 || state.src[end - 1] === ' ') return false
-  if (silent) return true
+  if (silent) {
+    state.pos = end + 1
+    return true
+  }
 
   const token = state.push('math_inline', 'span', 0)
   token.content = state.src.slice(start + 1, end)
@@ -155,6 +164,13 @@ export function markdownToEditorHtml (markdown: string): string {
   if (!markdown || !markdown.trim()) return '<p></p>'
   const rendered = mdParser.render(markdown)
   return transformTaskListsHtml(rendered)
+}
+
+// Normal prose should use the editor's native paste (including rich clipboard
+// content). Intercept recognizable Markdown only, never text inside a code block.
+export function looksLikeMarkdown (text: string): boolean {
+  return /^ {0,3}(?:#{1,6}\s|[-+*>]\s|\d+\.\s|`{3}|~{3}|\$\$|\|?\s*:?-{3,}:?\s*\|)/m.test(text) ||
+    /\*\*[^*\n]+\*\*|\[[^\]\n]+\]\([^)\n]+\)|\$[^\s$\n][^$\n]*\$|`[^`\n]+`/.test(text)
 }
 
 // ─── ProseMirror JSON -> Standard Markdown ─────────────────────────────────

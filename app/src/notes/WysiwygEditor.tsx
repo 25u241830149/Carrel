@@ -23,7 +23,7 @@ import Link from '@tiptap/extension-link'
 import { Table, TableCell, TableHeader, TableRow } from '@tiptap/extension-table'
 import 'katex/dist/katex.min.css'
 import { CsRefNode, MathBlockNode, MathInlineNode, NoteImageNode } from './editorNodes'
-import { docToMarkdown, markdownToEditorHtml, type ProseNode } from './markdownCodec'
+import { docToMarkdown, looksLikeMarkdown, markdownToEditorHtml, type ProseNode } from './markdownCodec'
 import { saveBlobToNoteAsset } from './noteImageCache'
 import type { SourceStatusInput } from './sourceStatus'
 import type { RewriteTarget } from '../types'
@@ -356,7 +356,7 @@ export const WysiwygEditor = forwardRef<WysiwygHandle, WysiwygEditorProps>(funct
   const editor = useEditor({
     extensions: [
       StarterKit.configure({
-        heading: { levels: [1, 2, 3, 4] },
+        heading: { levels: [1, 2, 3, 4, 5, 6] },
         link: false
       }),
       Link.configure({
@@ -451,12 +451,21 @@ export const WysiwygEditor = forwardRef<WysiwygHandle, WysiwygEditorProps>(funct
         void view
         return false
       },
-      handlePaste: (_view, event) => {
+      handlePaste: (view, event): boolean => {
         const files = Array.from(event.clipboardData?.files ?? [])
         if (files.some((f) => f.type.startsWith('image/'))) {
           event.preventDefault()
           if (editor) void uploadAndInsertImages(editor, files)
           return true
+        }
+        const text = event.clipboardData?.getData('text/plain') ?? ''
+        if (editor && !view.state.selection.$from.parent.type.spec.code &&
+          !event.clipboardData?.getData('text/html') && looksLikeMarkdown(text)) {
+          const template = document.createElement('template')
+          template.innerHTML = markdownToEditorHtml(text).trim()
+          const first = template.content.firstElementChild
+          const inline = template.content.childElementCount === 1 && first?.tagName === 'P'
+          return editor.commands.insertContent(inline ? first.innerHTML : template.innerHTML)
         }
         return false
       },
@@ -587,9 +596,13 @@ export const WysiwygEditor = forwardRef<WysiwygHandle, WysiwygEditorProps>(funct
     scrollToText: (snippet: string) => {
       const host = hostRef.current
       if (!host || !snippet.trim()) return
-      const needle = snippet.trim().slice(0, 32)
+      const template = document.createElement('template')
+      template.innerHTML = markdownToEditorHtml(snippet)
+      const needle = (template.content.textContent || '').trim().split('\n')[0].slice(0, 32)
+      const refId = template.content.querySelector('[data-csref]')?.getAttribute('data-csref')
       const blocks = Array.from(host.querySelectorAll('.wysiwyg-prose > *'))
-      const hit = blocks.find((el) => (el.textContent || '').includes(needle))
+      const hit = (refId && blocks.find(el => el.querySelector(`[data-ref="${CSS.escape(refId)}"]`))) ||
+        (needle && blocks.find((el) => (el.textContent || '').includes(needle)))
       if (hit) {
         hit.scrollIntoView({ block: 'center', behavior: 'smooth' })
         hit.classList.add('wysiwyg-block-flash')
