@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useStore } from '../store'
+import { useResume } from '../navigation/useResume'
 import type { Note, RewriteTarget } from '../types'
 import { matchesRewriteTarget, touchesSourceLink } from '../notes/rewrite'
 import { truncate } from '../lib/format'
@@ -44,6 +45,9 @@ export function NoteEditor ({ note, variant }: { note: Note; variant: 'pane' | '
   // <<< integration:note-capture-editing
 
   const [mode, setMode] = useState<'source' | 'wysiwyg' | 'reading'>('wysiwyg')
+  useResume(({noteMode})=>{
+    if (noteMode==='reading' || noteMode==='source' || noteMode==='wysiwyg') setMode(noteMode)
+  })
   const sourceMode = mode === 'source'
   const reading = mode === 'reading'
   const readerRef = useRef<NoteReaderHandle>(null)

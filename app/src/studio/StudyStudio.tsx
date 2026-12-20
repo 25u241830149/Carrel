@@ -5,6 +5,7 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import { textCache, useStore } from '../store'
+import { useResume } from '../navigation/useResume'
 import { activeRoute, authReady } from '../lib/providers'
 import { allocateBudget } from '../lib/contextEngine'
 import { currentDraft } from '../courses/questionDrafts'
@@ -99,6 +100,12 @@ export function StudyStudio ({
   const [gradingId, setGradingId] = useState<string | null>(null)
   const [activeQuizId, setActiveQuizId] = useState<string | null>(() => courseQuizzes[0]?.id ?? null)
   const [activeMapId, setActiveMapId] = useState<string | null>(() => courseMaps[0]?.id ?? null)
+
+  useResume(location => {
+    if (location.studioTab === 'quiz' || location.studioTab === 'mindmap') setTab(location.studioTab)
+    if (location.quizId) setActiveQuizId(location.quizId)
+    if (location.mapId) setActiveMapId(location.mapId)
+  })
 
   // Keep selections synced if course changes
   useEffect(() => {
@@ -362,7 +369,7 @@ export function StudyStudio ({
   }
 
   return (
-    <div className={`studio-shell studio-${variant}`}>
+    <div className={`studio-shell studio-${variant}`} data-tab={tab} data-quiz={activeQuizId} data-map={activeMapId}>
       {variant === 'modal' ? (
         <div className="studio-modal-head">
           <div className="studio-modal-title">

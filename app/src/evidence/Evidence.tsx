@@ -49,7 +49,7 @@ export function Evidence ({ message: m }: { message: ChatMessage }) {
       </>}
       <div className="evidence-stat">回答引用 · 原文匹配 {m.citations?.length || 0} 处</div>
       {m.citations?.map((c,i) => <button type="button" key={i} className="evidence-jump" data-file-id={c.fileId ?? m.fileId}
-        data-page={c.page} onClick={() => void jump(c.fileId ?? m.fileId, c.page, c.quote)}>
+        data-page={c.page} data-quote={c.quote} onClick={() => void jump(c.fileId ?? m.fileId, c.page, c.quote)}>
         <strong>{m.docRegistry?.find(d=>d.fileId === c.fileId)?.fileName ?? name} · 第 {c.page} 页 ↗</strong>
         <span>{c.quote}</span>
       </button>)}

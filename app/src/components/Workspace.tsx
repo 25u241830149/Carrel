@@ -1,4 +1,5 @@
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { useResume } from '../navigation/useResume'
 import { Panel, PanelGroup, PanelResizeHandle, type ImperativePanelHandle } from 'react-resizable-panels'
 import { useStore } from '../store'
 import { ReaderPane } from './ReaderPane'
@@ -40,6 +41,15 @@ export function Workspace () {
   const aiRef = useRef<ImperativePanelHandle>(null)
   const notesRef = useRef<ImperativePanelHandle>(null)
   const [collapsed, setCollapsed] = useState({ reader: false, ai: false, notes: false })
+
+  useResume(location => {
+    setStudioOpen(location.studio)
+    setRelationsOpen(false)
+  })
+  useEffect(() => useStore.subscribe((s,p)=>{
+    if (s.composerFocus !== p.composerFocus || s.messageFocus !== p.messageFocus && s.messageFocus) aiRef.current?.expand()
+    if (s.focusQuote !== p.focusQuote && s.focusQuote || s.workspace.activeTab !== p.workspace.activeTab) readerRef.current?.expand()
+  }), [])
 
   const resetLayout = () => {
     readerRef.current?.resize(46)

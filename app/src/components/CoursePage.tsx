@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useResume } from '../navigation/useResume'
 import { useStore } from '../store'
 import type { Session } from '../types'
 import { formatTime } from '../lib/format'
@@ -56,6 +57,10 @@ export function CoursePage () {
   const deleteCourse = useStore((s) => s.deleteCourse)
 
   const [tab, setTab] = useState<Tab>('files')
+  useResume(location => {
+    const found = TABS.find(t=>t.id===location.courseTab)
+    if (found) setTab(found.id)
+  })
   const [renamingCourse, setRenamingCourse] = useState(false)
   const [draftName, setDraftName] = useState('')
   const [editingSession, setEditingSession] = useState<string | null>(null)
@@ -117,7 +122,7 @@ export function CoursePage () {
   }
 
   return (
-    <div className="page course-page">
+    <div className="page course-page" data-course-tab={tab}>
       <button type="button" className="link course-back" onClick={() => setView('courses')}>← 课程</button>
 
       <header className="page-head">

@@ -248,7 +248,7 @@ export function AiPane ({ collapsed, onExpand, onCollapse }: {
 
   useEffect(() => {
     if (composerFocus > 0) inputRef.current?.focus()
-  }, [composerFocus])
+  }, [composerFocus, collapsed])
 
   useLayoutEffect(() => {
     const area = inputRef.current
@@ -1144,6 +1144,7 @@ function MessageBacklinks ({ messageId }: { messageId: string }) {
           key={item.linkId}
           type="button"
           className="msg-note-chip"
+          data-link-id={item.linkId}
           title="点击定位到关联笔记段落"
           onClick={() => {
             selectNote(item.noteId)
