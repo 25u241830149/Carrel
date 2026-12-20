@@ -56,6 +56,18 @@ contextBridge.exposeInMainWorld('cs', {
       ipcRenderer.removeAllListeners('ai:error')
     }
   },
+  onEditMenu: (callback) => {
+    const listener = (_event, menu) => callback(menu)
+    ipcRenderer.on('edit:menu', listener)
+    return () => ipcRenderer.removeListener('edit:menu', listener)
+  },
+  chooseEdit: (id, command) => ipcRenderer.send('edit:choose', id, command),
+  onSaveFailure: (callback) => {
+    const listener = (_event, id) => callback(id)
+    ipcRenderer.on('app:save-failed', listener)
+    return () => ipcRenderer.removeListener('app:save-failed', listener)
+  },
+  resolveSaveFailure: (id, choice) => ipcRenderer.send('app:save-decision', id, choice),
   onFlush: (callback) => {
     const handler = async (_event, id) => {
       let saved = false

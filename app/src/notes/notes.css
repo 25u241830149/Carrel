@@ -122,15 +122,17 @@
   font-size: var(--type-control);
 }
 .capture-head { display: flex; align-items: center; gap: 6px; }
-.capture-head select {
-  flex: 1;
+.capture-head select,
+.note-draft-row select {
   min-width: 0;
-  height: 26px;
-  border: 1px solid var(--line);
-  border-radius: 4px;
-  background: var(--surface);
+  height: var(--button-height);
+  padding: 0 10px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-input);
+  background: var(--bg-surface);
   font-size: var(--type-control);
 }
+.capture-head select { flex: 1; }
 .capture-placement { margin: 8px 0 2px; color: var(--muted); font-size: var(--type-meta); }
 .capture-quote {
   margin: 4px 0 8px;
@@ -289,15 +291,8 @@
   line-height: 1.7;
   resize: vertical;
 }
-.note-draft-row { display: flex; align-items: center; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+.note-draft-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto 168px; align-items: center; gap: 8px; margin-top: 10px; }
 .note-draft-row label { color: var(--muted); font-size: var(--type-support); }
-.note-draft-row select {
-  height: 26px;
-  border: 1px solid var(--line);
-  border-radius: 4px;
-  background: var(--surface);
-  font-size: var(--type-control);
-}
 .note-draft-sources { margin-top: 10px; border-top: 1px dashed var(--line); padding-top: 8px; }
 .note-draft-sources p { margin: 0 0 6px; color: var(--muted); font-size: var(--type-support); }
 .note-draft-source { display: flex; align-items: center; gap: 7px; padding: 3px 0; font-size: var(--type-support); color: var(--ink-2); }
@@ -305,10 +300,14 @@
 .note-draft-foot {
   display: flex;
   align-items: center;
+  justify-content: flex-end;
   gap: 8px;
-  padding: 10px 14px 12px;
+  padding: var(--space-4) var(--space-5);
+  margin-top: var(--space-3);
+  border-top: 1px solid var(--border-surface);
+  background: var(--surface-2);
+  border-radius: 0 0 var(--radius-modal) var(--radius-modal);
 }
-.note-draft-foot .tool-spacer { flex: 1; }
 
 .note-flash {
   padding: 2px 8px;

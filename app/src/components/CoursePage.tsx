@@ -3,6 +3,7 @@ import { useStore } from '../store'
 import type { Session } from '../types'
 import { formatTime } from '../lib/format'
 import { Popover } from './Popover'
+import { ActionDialog } from './ActionDialog'
 import { CourseSelect } from './CourseSelect'
 import { FileTrashButton } from './TrashDialog'
 import { DocIcon, TypeBadge } from './TypeBadge'
@@ -58,6 +59,7 @@ export function CoursePage () {
   const [draftName, setDraftName] = useState('')
   const [editingSession, setEditingSession] = useState<string | null>(null)
   const [showArchived, setShowArchived] = useState(false)
+  const [pending, setPending] = useState<{ kind: 'course' | 'session'; id: string; title: string } | null>(null)
 
   const course = courses.find((item) => item.id === courseId) ?? null
   const courseFiles = files
@@ -106,15 +108,31 @@ export function CoursePage () {
   }
 
   const confirmDeleteCourse = () => {
-    if (!course) return
-    const message = course.archivedAt
-      ? `删除课程「${course.name}」？其中的资料、会话和笔记将移到未归类。`
-      : `删除课程「${course.name}」？`
-    if (confirm(message)) deleteCourse(course.id)
+    if (course) setPending({ kind: 'course', id: course.id, title: course.name })
   }
 
   return (
     <div className="page course-page">
+      {pending && (
+        <ActionDialog
+          danger
+          title={pending.kind === 'course' ? '删除课程？' : '永久删除会话？'}
+          action={pending.kind === 'course' ? '删除课程' : '永久删除'}
+          onClose={() => setPending(null)}
+          onConfirm={() => {
+            setPending(null)
+            if (pending.kind === 'course') deleteCourse(pending.id)
+            else deleteSession(pending.id)
+          }}
+        >
+          <p className="action-subject">{pending.title}</p>
+          {pending.kind === 'course' ? (
+            <p>课程删除后无法恢复。关联的资料、会话和笔记会保留并移至「未归类」。</p>
+          ) : (
+            <p>会话及其全部消息和提问草稿将被删除，无法从回收站恢复。</p>
+          )}
+        </ActionDialog>
+      )}
       <div className="course-back">
         <button type="button" className="link icon-label" onClick={() => setView('courses')}>
           <IconArrowLeft size={14} />课程
@@ -160,7 +178,7 @@ export function CoursePage () {
               {course.archivedAt ? '恢复' : '归档'}
             </button>
             {course.archivedAt ? (
-              <button type="button" className="btn btn-danger" onClick={confirmDeleteCourse}>
+              <button type="button" className="btn btn-danger" aria-haspopup="dialog" onClick={confirmDeleteCourse}>
                 删除
               </button>
             ) : null}
@@ -189,6 +207,7 @@ export function CoursePage () {
                 <button
                   type="button"
                   className="menu-item is-danger"
+                  aria-haspopup="dialog"
                   onClick={confirmDeleteCourse}
                 >
                   <span className="menu-name">删除课程</span>
@@ -241,6 +260,7 @@ export function CoursePage () {
           {courseFiles.length === 0 ? (
             <div className="empty-block">
               <h2>这门课还没有资料</h2>
+              <p>导入课件或文章，开始阅读和标注。原始文件会保留在原位置。</p>
               <button type="button" className="btn btn-primary" onClick={() => void importDialog(courseId)}>
                 导入资料
               </button>
@@ -310,11 +330,14 @@ export function CoursePage () {
           {activeSessions.length === 0 && archivedSessions.length === 0 ? (
             <div className="empty-block">
               <h2>还没有会话</h2>
+              <p>{courseFiles.length ? '围绕最近打开的资料发起一次提问。' : '先导入一份资料，再围绕原文提问。'}</p>
               {courseFiles.length ? (
                 <button type="button" className="btn btn-primary" onClick={startSession}>
                   新建会话
                 </button>
-              ) : null}
+              ) : (
+                <button type="button" className="btn btn-primary" onClick={() => void importDialog(courseId)}>导入资料</button>
+              )}
             </div>
           ) : (
             <div className="session-list">
@@ -402,9 +425,8 @@ export function CoursePage () {
                               className="icon-danger"
                               title="删除会话"
                               aria-label="删除会话"
-                              onClick={() => {
-                                if (confirm(`删除会话「${session.title}」及其消息？`)) deleteSession(session.id)
-                              }}
+                              aria-haspopup="dialog"
+                              onClick={() => setPending({ kind: 'session', id: session.id, title: session.title })}
                             >
                               <IconTrash size={14} />
                             </button>
@@ -437,6 +459,7 @@ export function CoursePage () {
           {courseNotes.length === 0 ? (
             <div className="empty-block">
               <h2>还没有笔记</h2>
+              <p>使用上方的「新建笔记」，记录这门课的重点。</p>
             </div>
           ) : (
             <table className="table course-table notes-table">

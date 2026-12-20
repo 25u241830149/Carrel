@@ -248,7 +248,11 @@ export function NoteEditor ({ note, variant }: { note: Note; variant: 'pane' | '
       if (menuRef.current && !menuRef.current.contains(event.target as Node)) setMenuOpen(false)
     }
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setMenuOpen(false)
+      if (event.key === 'Escape' && !event.defaultPrevented) {
+        event.preventDefault()
+        setMenuOpen(false)
+        menuTriggerRef.current?.focus({ preventScroll: true })
+      }
     }
     document.addEventListener('mousedown', onDown)
     document.addEventListener('keydown', onKey)

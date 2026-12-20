@@ -4,6 +4,7 @@ import type { FileKind, FileRec, Note } from '../types'
 import { formatBytes, formatTime } from '../lib/format'
 import { DocIcon, TypeBadge } from './TypeBadge'
 import { FilePreview } from './FilePreview'
+import { Select } from './Select'
 import { RecoveryMenu } from './RecoveryMenu'
 import { FileTrashButton } from './TrashDialog'
 import { CourseSelect, courseNameOf } from './CourseSelect'
@@ -120,20 +121,20 @@ export function LibraryPage () {
             </label>
             <label className="lib-select">
               <span className="lib-select-label">课程</span>
-              <select value={course} onChange={(event) => setCourse(event.target.value)} aria-label="按课程筛选">
+              <Select value={course} onChange={(event) => setCourse(event.target.value)} aria-label="按课程筛选">
                 <option value="all">全部</option>
                 <option value="unfiled">未归类</option>
                 {courses.map((item) => (
                   <option key={item.id} value={item.id}>{item.name}</option>
                 ))}
-              </select>
+              </Select>
             </label>
             <label className="lib-select">
               <span className="lib-select-label">排序</span>
-              <select value={sort} onChange={(event) => setSort(event.target.value as 'opened' | 'name')} aria-label="排序方式">
+              <Select value={sort} onChange={(event) => setSort(event.target.value as 'opened' | 'name')} aria-label="排序方式">
                 <option value="opened">最近打开</option>
                 <option value="name">名称</option>
-              </select>
+              </Select>
             </label>
           </div>
 
@@ -147,7 +148,13 @@ export function LibraryPage () {
 
           {filtered.length === 0 ? (
             <div className="empty-block">
-              <h2>没有匹配的资料</h2>
+              <h2 role="status">没有匹配的资料</h2>
+              <p>试试其他关键词，或清除筛选查看全部资料。</p>
+              <button type="button" className="btn" onClick={() => {
+                setQuery('')
+                setCourse('all')
+                setType('all')
+              }}>清除筛选</button>
             </div>
           ) : (
             <div className="library-layout">

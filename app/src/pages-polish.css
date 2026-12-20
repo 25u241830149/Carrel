@@ -21,15 +21,22 @@
 }
 .library .lib-select-label { color: var(--faint); }
 .library .lib-select select {
+  min-width: 100px;
   max-width: 180px;
   height: 100%;
   padding-inline-start: 0;
+  padding-inline-end: 12px;
   border: 0;
   outline: 0;
   background-color: transparent;
   color: var(--ink);
   font-size: var(--type-control);
 }
+.library .lib-select select::picker(select) {
+  min-width: calc(anchor-size(width) + 46px);
+  margin-inline-start: -45px;
+}
+.library .lib-select:has(select:open) { border-color: var(--brand-primary); }
 .library .lib-types { gap: var(--space-2); }
 
 /* ---------- library: table ---------- */
@@ -137,7 +144,8 @@
 .modal.settings-modal .dot { background: #b9b5aa; }
 .modal.settings-modal .dot.is-ready { background: var(--brand-primary); }
 
-.modal.settings-modal .model-row input[type='checkbox'] {
+/* Checkboxes in settings, the reader, notes and the study studio share one style. */
+input[type='checkbox'] {
   appearance: none;
   -webkit-appearance: none;
   width: 15px;
@@ -149,8 +157,10 @@
   flex: 0 0 15px;
   transition: background var(--motion-fast), border-color var(--motion-fast);
 }
-.modal.settings-modal .model-row input[type='checkbox']:hover { border-color: var(--brand-primary); }
-.modal.settings-modal .model-row input[type='checkbox']:checked {
+input[type='checkbox']:enabled { cursor: pointer; }
+input[type='checkbox']:enabled:hover { border-color: var(--brand-primary); }
+input[type='checkbox']:disabled { opacity: .65; }
+input[type='checkbox']:checked {
   border-color: var(--brand-primary);
   background: var(--brand-primary);
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.4 6.3 4.9 8.7 9.6 3.6' fill='none' stroke='%23f6f4ef' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
@@ -158,9 +168,12 @@
   background-position: center;
   background-repeat: no-repeat;
 }
-.modal.settings-modal .model-row input[type='checkbox']:focus-visible {
+input[type='checkbox']:focus-visible {
   outline: 2px solid var(--brand-primary);
   outline-offset: 1px;
+}
+@media (forced-colors: active) {
+  input[type='checkbox'], input[type='checkbox']:checked { appearance: auto; background: revert; }
 }
 
 .modal.settings-modal .demo-note {

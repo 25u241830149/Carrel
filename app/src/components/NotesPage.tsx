@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { useStore } from '../store'
 import { NoteEditor } from './NoteEditor'
+import { Select } from './Select'
 import { RecoveryMenu } from './RecoveryMenu'
 import { IconSearch } from './Icons'
 import { formatTime, truncate } from '../lib/format'
@@ -65,7 +66,7 @@ export function NotesPage () {
 
       <div className="notes-layout">
         <aside className="notes-list">
-          <select
+          <Select
             className="select notes-filter"
             value={course}
             aria-label="按课程筛选"
@@ -76,7 +77,7 @@ export function NotesPage () {
             {courses.map((item) => (
               <option key={item.id} value={item.id}>{item.name}</option>
             ))}
-          </select>
+          </Select>
           <label className="search">
             <IconSearch className="search-icon" size={14} />
             <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="搜索笔记" aria-label="搜索笔记" />
@@ -99,7 +100,15 @@ export function NotesPage () {
                 </button>
               </li>
             ))}
-            {filtered.length === 0 ? <li className="muted notes-empty">没有匹配的笔记</li> : null}
+            {filtered.length === 0 && notes.length > 0 && (
+              <li className="notes-empty">
+                <p role="status">没有匹配的笔记</p>
+                <button type="button" className="btn btn-small" onClick={() => {
+                  setQuery('')
+                  setCourse('all')
+                }}>清除筛选</button>
+              </li>
+            )}
           </ul>
         </aside>
 
@@ -113,6 +122,7 @@ export function NotesPage () {
             <div className="empty-block">
               <img src="icons/empty-notes.png" className="empty-spot-icon" alt="" />
               <h2>还没有笔记</h2>
+              <p>新建一篇笔记，或在阅读资料时选中文字加入笔记。</p>
               <button type="button" className="btn btn-primary" onClick={() => createNote()}>
                 新建笔记
               </button>

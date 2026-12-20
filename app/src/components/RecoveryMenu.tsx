@@ -5,7 +5,7 @@ import { formatTime } from '../lib/format'
 import type { FileKind } from '../types'
 import { IconClose, IconPenTool, IconRotateCcw, IconTrash } from './Icons'
 import { DocIcon } from './TypeBadge'
-import { TrashConfirm } from './TrashDialog'
+import { ActionDialog } from './ActionDialog'
 import './trash.css'
 
 interface RecoveryItem extends TrashEntry {
@@ -114,8 +114,8 @@ export function RecoveryMenu ({ kind, items, restore }: {
         )}
       </section>
       {pending && (
-        <TrashConfirm
-          permanent
+        <ActionDialog
+          danger
           title={pending.all ? `清空${label}回收站？` : `永久删除这${unit}？`}
           action={pending.all ? '清空回收站' : '永久删除'}
           onClose={() => setPending(null)}
@@ -142,7 +142,7 @@ export function RecoveryMenu ({ kind, items, restore }: {
               <p>资料、会话记录和其他笔记中的摘录都会保留。</p>
             </>
           )}
-        </TrashConfirm>
+        </ActionDialog>
       )}
     </>
   )

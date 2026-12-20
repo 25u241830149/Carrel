@@ -1,9 +1,9 @@
-import { useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { createPortal } from 'react-dom'
+import { useState } from 'react'
+import { ActionDialog } from './ActionDialog'
 import { useStore } from '../store'
 import type { FileRec, Note } from '../types'
 import { fileRelationSummary } from '../shared/services/relations'
-import { IconClose, IconPenTool, IconTrash } from './Icons'
+import { IconPenTool, IconTrash } from './Icons'
 import { DocIcon } from './TypeBadge'
 import './trash.css'
 
@@ -37,7 +37,7 @@ export function TrashDialog (props: TrashTarget & { onClose: () => void }) {
   }
 
   return (
-    <TrashConfirm
+    <ActionDialog
       title={`将${kind === 'file' ? '资料' : '笔记'}移入回收站？`}
       action="移入回收站" onConfirm={confirmMove} onClose={onClose}
     >
@@ -52,57 +52,6 @@ export function TrashDialog (props: TrashTarget & { onClose: () => void }) {
           {relations.sessionCount > 0 && <p>{relations.sessionCount} 个关联会话将暂时归档，相关资料全部恢复后会重新显示。</p>}
         </>
       ) : <p>笔记内容和引用会保留，可在「笔记」页的回收站恢复。</p>}
-    </TrashConfirm>
-  )
-}
-
-export function TrashConfirm ({ title, action, permanent, children, onClose, onConfirm }: {
-  title: string
-  action: string
-  permanent?: boolean
-  children: ReactNode
-  onClose: () => void
-  onConfirm: () => void
-}) {
-  const dialog = useRef<HTMLDialogElement>(null)
-  const cancel = useRef<HTMLButtonElement>(null)
-  const titleId = useId()
-  const descriptionId = useId()
-
-  useLayoutEffect(() => {
-    const element = dialog.current!
-    element.showModal()
-    cancel.current?.focus()
-    return () => element.close()
-  }, [])
-
-  return createPortal(
-    <dialog
-      ref={dialog}
-      className="modal modal-sm trash-dialog"
-      aria-labelledby={titleId}
-      aria-describedby={descriptionId}
-      onCancel={onClose}
-      onKeyDown={(event) => event.stopPropagation()}
-      onClick={(event) => {
-        event.stopPropagation()
-        if (event.target === event.currentTarget) onClose()
-      }}
-    >
-      <header className="modal-head">
-        <h2 id={titleId}>{title}</h2>
-        <button type="button" className="icon-btn" aria-label="关闭" title="关闭" onClick={onClose}>
-          <IconClose size={16} />
-        </button>
-      </header>
-      <div className="modal-body" id={descriptionId}>{children}</div>
-      <footer className="modal-foot">
-        <button ref={cancel} type="button" className="btn" onClick={onClose}>取消</button>
-        <button type="button" className={permanent ? 'btn trash-permanent' : 'btn btn-primary'} onClick={onConfirm}>
-          {action}
-        </button>
-      </footer>
-    </dialog>,
-    document.body
+    </ActionDialog>
   )
 }

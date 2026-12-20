@@ -3,6 +3,7 @@
 
 import { useState } from 'react'
 import { useStore } from '../store'
+import { Select } from '../components/Select'
 import { buildAnswerCaptureMarkdown, capturePlacement } from './capture'
 import { useNoteUi } from './ui'
 import './notes.css'
@@ -24,7 +25,7 @@ export function CaptureDraftPanel () {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
 
-  useModalA11y(Boolean(draft), closeDraft)
+  useModalA11y(Boolean(draft), () => { if (!busy) closeDraft() })
 
   if (!draft) return null
 
@@ -40,7 +41,8 @@ export function CaptureDraftPanel () {
   const target = notes.find((note) => note.id === draft.targetNoteId)
   const placementAtPosition = capturePlacement(positions[draft.targetNoteId], blocks[draft.targetNoteId] ?? [])
 
-  const confirm = async () => {
+  const insertDraft = async () => {
+    if (busy || !target) return
     if (!content) {
       setError('草稿为空，先写一点内容')
       return
@@ -73,7 +75,7 @@ export function CaptureDraftPanel () {
   }
 
   return (
-    <div className="note-draft-backdrop" onMouseDown={(event) => { if (event.currentTarget === event.target) closeDraft() }}>
+    <div className="note-draft-backdrop" onMouseDown={(event) => { if (!busy && event.currentTarget === event.target) closeDraft() }}>
       <section className="note-draft" role="dialog" aria-modal="true" aria-label="整理 AI 回答到笔记">
         <div className="note-draft-head">
           <h2>整理到笔记</h2>
@@ -81,6 +83,7 @@ export function CaptureDraftPanel () {
 
         <div className="note-draft-body">
           <textarea
+            disabled={busy}
             value={draft.content}
             aria-label="整理草稿"
             placeholder="删减、改写或补充自己的理解"
@@ -89,8 +92,9 @@ export function CaptureDraftPanel () {
 
           <div className="note-draft-row">
             <label htmlFor="draft-target">目标笔记</label>
-            <select
+            <Select
               id="draft-target"
+              disabled={busy || !notes.length}
               value={draft.targetNoteId}
               onChange={(event) => {
                 const targetNoteId = event.target.value
@@ -100,16 +104,18 @@ export function CaptureDraftPanel () {
                 })
               }}
             >
+              {!notes.length && <option value="">暂无笔记</option>}
               {notes.map((note) => (
                 <option key={note.id} value={note.id}>
                   {note.title || '未命名笔记'}
                 </option>
               ))}
-            </select>
+            </Select>
 
             <label htmlFor="draft-placement">落点</label>
-            <select
+            <Select
               id="draft-placement"
+              disabled={busy || !target}
               value={draft.placement.kind === 'append' ? 'append' : 'position'}
               onChange={(event) => updateDraft({
                 placement: event.target.value === 'append' ? { kind: 'append' } : placementAtPosition
@@ -117,11 +123,12 @@ export function CaptureDraftPanel () {
             >
               <option value="position">当前写作位置之后</option>
               <option value="append">文末</option>
-            </select>
+            </Select>
           </div>
 
+          {!target && <p className="hint" role="status">请先新建或选择一篇笔记。</p>}
           <div className="note-draft-sources">
-            <p>来源（默认“整理自”，可取消；取消后不创建任何来源链接）</p>
+            <p>{draft.sourceCandidates.length ? '来源 · 取消勾选后将不附带对应链接' : '没有可附加的来源，将只插入正文。'}</p>
             {draft.sourceCandidates.length === 0 ? null : (
               draft.sourceCandidates.map((candidate, index) => {
                 const resource = resources[candidate.resourceId]
@@ -134,6 +141,7 @@ export function CaptureDraftPanel () {
                   <label key={`${candidate.resourceId}-${index}`} className="note-draft-source">
                     <input
                       type="checkbox"
+                      disabled={busy}
                       checked={candidate.selected}
                       onChange={(event) => {
                         const sourceCandidates = draft.sourceCandidates.map((item, itemIndex) =>
@@ -154,13 +162,12 @@ export function CaptureDraftPanel () {
         </div>
 
         <div className="note-draft-foot">
-          <button type="button" className="btn btn-primary btn-small" disabled={busy} onClick={() => void confirm()}>
-            {busy ? '插入中…' : '确认插入'}
-          </button>
-          <button type="button" className="btn btn-ghost btn-small" onClick={closeDraft}>
+          <button type="button" className="btn" disabled={busy} onClick={closeDraft}>
             取消
           </button>
-          <span className="tool-spacer" />
+          <button type="button" className="btn btn-primary" aria-busy={busy} disabled={busy || !target} onClick={() => void insertDraft()}>
+            {busy ? '插入中…' : '确认插入'}
+          </button>
         </div>
       </section>
     </div>

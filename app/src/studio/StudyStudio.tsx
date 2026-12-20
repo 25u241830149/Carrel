@@ -4,6 +4,7 @@
 // supporting multi-file + course-note source selection and built-in HCI local demo.
 
 import { useEffect, useMemo, useState } from 'react'
+import { ActionDialog } from '../components/ActionDialog'
 import { textCache, useStore } from '../store'
 import { activeRoute, authReady } from '../lib/providers'
 import { allocateBudget } from '../lib/contextEngine'
@@ -31,10 +32,34 @@ import {
 import type { MindMapArtifact, MindMapNode, QuizQuestion, QuizSet, StudySourceRef } from './types'
 import { MindMapCanvas } from './MindMapCanvas'
 import { QuizRunner } from './QuizRunner'
-import { IconClose, IconTrash } from '../components/Icons'
+import { IconClose, IconMinus, IconPlus, IconTrash } from '../components/Icons'
 import './studio.css'
 
 type StudioTab = 'quiz' | 'mindmap'
+
+function QuestionCount ({ label, value, max, onChange }: {
+  label: string
+  value: number
+  max: number
+  onChange: (count: number) => void
+}) {
+  const name = label + '题数量'
+  return (
+    <div className="studio-count">
+      <span>{label}</span>
+      <div className="studio-stepper">
+        <button type="button" aria-label={'减少' + name} disabled={value <= 0} onClick={() => onChange(value - 1)}>
+          <IconMinus size={12} />
+        </button>
+        <input type="number" aria-label={name} min={0} max={max} value={value}
+          onChange={(e) => onChange(Math.max(0, Math.min(max, Number(e.target.value) || 0)))} />
+        <button type="button" aria-label={'增加' + name} disabled={value >= max} onClick={() => onChange(value + 1)}>
+          <IconPlus size={12} />
+        </button>
+      </div>
+    </div>
+  )
+}
 
 export function StudyStudio ({
   courseId,
@@ -59,6 +84,7 @@ export function StudyStudio ({
   const deleteQuiz = useStore((s) => s.deleteQuiz)
   const saveMindMap = useStore((s) => s.saveMindMap)
   const deleteMindMap = useStore((s) => s.deleteMindMap)
+  const [pendingDelete, setPendingDelete] = useState<{ kind: '题库' | '导图'; id: string; title: string } | null>(null)
   const openFile = useStore((s) => s.openFile)
   const setPage = useStore((s) => s.setPage)
   const focusOn = useStore((s) => s.focusOn)
@@ -363,6 +389,22 @@ export function StudyStudio ({
 
   return (
     <div className={`studio-shell studio-${variant}`}>
+      {pendingDelete && (
+        <ActionDialog
+          danger
+          title={`永久删除${pendingDelete.kind}？`}
+          action="永久删除"
+          onClose={() => setPendingDelete(null)}
+          onConfirm={() => {
+            setPendingDelete(null)
+            if (pendingDelete.kind === '题库') deleteQuiz(pendingDelete.id)
+            else deleteMindMap(pendingDelete.id)
+          }}
+        >
+          <p className="action-subject">{pendingDelete.title}</p>
+          <p>{pendingDelete.kind === '题库' ? '题目及答题记录' : '导图及所有分支'}将永久删除，无法恢复。原资料和笔记会保留。</p>
+        </ActionDialog>
+      )}
       {variant === 'modal' ? (
         <div className="studio-modal-head">
           <div className="studio-modal-title">
@@ -436,18 +478,9 @@ export function StudyStudio ({
             />
             {tab === 'quiz' ? (
               <div className="studio-counts">
-                <label>
-                  <span>选择</span>
-                  <input type="number" min={0} max={6} value={choiceCount} onChange={(e) => setChoiceCount(Math.max(0, Math.min(6, Number(e.target.value) || 0)))} />
-                </label>
-                <label>
-                  <span>概念</span>
-                  <input type="number" min={0} max={5} value={conceptCount} onChange={(e) => setConceptCount(Math.max(0, Math.min(5, Number(e.target.value) || 0)))} />
-                </label>
-                <label>
-                  <span>情景</span>
-                  <input type="number" min={0} max={4} value={scenarioCount} onChange={(e) => setScenarioCount(Math.max(0, Math.min(4, Number(e.target.value) || 0)))} />
-                </label>
+                <QuestionCount label="选择" value={choiceCount} max={6} onChange={setChoiceCount} />
+                <QuestionCount label="概念" value={conceptCount} max={5} onChange={setConceptCount} />
+                <QuestionCount label="情景" value={scenarioCount} max={4} onChange={setScenarioCount} />
               </div>
             ) : null}
 
@@ -497,7 +530,8 @@ export function StudyStudio ({
                         className="studio-saved-del icon-danger"
                         aria-label="删除题库"
                         title={`删除题库「${q.title}」`}
-                        onClick={() => deleteQuiz(q.id)}
+                        aria-haspopup="dialog"
+                        onClick={() => setPendingDelete({ kind: '题库', id: q.id, title: q.title })}
                       >
                         <IconTrash />
                       </button>
@@ -521,7 +555,8 @@ export function StudyStudio ({
                         className="studio-saved-del icon-danger"
                         aria-label="删除导图"
                         title={`删除导图「${m.title}」`}
-                        onClick={() => deleteMindMap(m.id)}
+                        aria-haspopup="dialog"
+                        onClick={() => setPendingDelete({ kind: '导图', id: m.id, title: m.title })}
                       >
                         <IconTrash />
                       </button>

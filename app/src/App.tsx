@@ -10,6 +10,9 @@ import { NotesPage } from './components/NotesPage'
 import { Workspace } from './components/Workspace'
 import { SettingsModal } from './components/SettingsModal'
 import { Toasts } from './components/Toasts'
+import { ActionDialog } from './components/ActionDialog'
+import { EditMenu } from './components/EditMenu'
+import type { SaveDecision } from './types'
 // >>> integration:unified-content-index
 import { SearchPanel } from './index/SearchPanel'
 import { useIndexRuntime } from './index/runtime'
@@ -22,6 +25,8 @@ export default function App () {
   const [dragging, setDragging] = useState(false)
   const [loadError, setLoadError] = useState('')
   const [restoring, setRestoring] = useState(false)
+  const [confirmRestore, setConfirmRestore] = useState(false)
+  const [saveFailure, setSaveFailure] = useState<number | null>(null)
   // >>> integration:unified-content-index
   useIndexRuntime()
   // <<< integration:unified-content-index
@@ -52,13 +57,16 @@ export default function App () {
       setLoadError('请检查存档文件及读取权限，然后重试。原存档未被覆盖。')
     })
     const off = window.cs.onAI((event) => useStore.getState().handleAIEvent(event))
+    const offFailure = window.cs.onSaveFailure(setSaveFailure)
     const offFlush = window.cs.onFlush(async () => {
+      setSaveFailure(null)
       await ready
       const state = useStore.getState()
       // The recovery screen has no editable document to flush on exit.
       return !state.hydrated || state.flushState()
     })
     return () => {
+      offFailure()
       offFlush()
       off()
     }
@@ -92,7 +100,8 @@ export default function App () {
 
   if (!hydrated && loadError) {
     const restore = async () => {
-      if (!confirm('恢复上一次备份？备份之后的修改可能不在其中。损坏的原文件将另存到存档目录。')) return
+      setConfirmRestore(false)
+      if (restoring) return
       setRestoring(true)
       try {
         await window.cs.restoreBackup()
@@ -109,14 +118,30 @@ export default function App () {
           <p role="alert">{loadError}</p>
           <div className="row">
             <button className="btn btn-primary" disabled={restoring} onClick={() => window.location.reload()}>重试打开</button>
-            <button className="btn" disabled={restoring} onClick={() => void restore()}>恢复备份</button>
+            <button className="btn" aria-haspopup="dialog" disabled={restoring} aria-busy={restoring} onClick={() => setConfirmRestore(true)}>
+              {restoring ? '恢复中…' : '恢复备份'}
+            </button>
             <button className="btn" onClick={() => void window.cs.showDataFolder()}>打开存档目录</button>
           </div>
         </div>
+        {confirmRestore && (
+          <ActionDialog
+            title="恢复上一次备份？" action="恢复备份" danger
+            onClose={() => setConfirmRestore(false)} onConfirm={() => void restore()}
+          >
+            <p>备份之后的修改可能无法找回。损坏的原文件将另存到存档目录。</p>
+          </ActionDialog>
+        )}
       </main>
     )
   }
-  if (!hydrated) return <div className="boot">正在打开学习空间…</div>
+  if (!hydrated) return <div className="boot" role="status" aria-busy="true">正在打开学习空间…</div>
+
+  const resolveFailure = (choice: SaveDecision) => {
+    if (saveFailure === null) return
+    window.cs.resolveSaveFailure(saveFailure, choice)
+    setSaveFailure(null)
+  }
 
   return (
     <div
@@ -153,6 +178,20 @@ export default function App () {
       <SearchPanel />
       {/* <<< integration:unified-content-index */}
       <Toasts />
+      <EditMenu />
+      {saveFailure !== null && (
+        <ActionDialog
+          title="未能保存到本地" action="重试保存" cancelLabel="返回编辑"
+          onClose={() => resolveFailure('cancel')} onConfirm={() => resolveFailure('retry')}
+          extraAction={
+            <button className="btn btn-danger action-extra" type="button" onClick={() => resolveFailure('discard')}>
+              不保存并退出
+            </button>
+          }
+        >
+          <p>请检查磁盘空间和写入权限后重试，或返回编辑并备份内容。直接退出可能丢失最近的修改。</p>
+        </ActionDialog>
+      )}
     </div>
   )
 }

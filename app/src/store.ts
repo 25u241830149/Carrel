@@ -110,6 +110,7 @@ interface Store extends PersistedState {
   importDialog: (courseId?: string | null) => Promise<void>
   setView: (view: View) => void
   notify: (text: string, tone?: 'info' | 'error') => void
+  dismissToast: (id: string) => void
 
   openCourse: (id: string | null) => void
   createCourse: (name: string, term?: string) => string
@@ -742,9 +743,9 @@ export const useStore = create<Store>((set, get) => {
     setView: (view) => set({ view }),
     notify: (text, tone = 'info') => {
       const id = uid()
-      set((s) => ({ toasts: [...s.toasts, { id, text, tone }] }))
-      setTimeout(() => set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) })), 2800)
+      set((s) => ({ toasts: [...s.toasts.filter((t) => t.text !== text || t.tone !== tone), { id, text, tone }] }))
     },
+    dismissToast: (id) => set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) })),
 
     openCourse: (id) => set({ courseId: id, view: 'course' }),
 

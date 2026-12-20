@@ -65,7 +65,7 @@
 /* ---------- modal backdrops & dialogs ---------- */
 
 .modal-backdrop,
-.trash-dialog::backdrop,
+.action-dialog::backdrop,
 .search-backdrop,
 .search-overlay,
 .note-switcher-backdrop,
@@ -74,7 +74,7 @@
 }
 
 .modal-backdrop .modal,
-.trash-dialog[open],
+.action-dialog[open],
 .search-backdrop .search-panel,
 .search-overlay .search-panel,
 .note-switcher-backdrop .note-switcher,
@@ -324,8 +324,8 @@
   .anno-popover,
   .reader-toolbar,
   .modal-backdrop,
-  .trash-dialog::backdrop,
-  .trash-dialog[open],
+  .action-dialog::backdrop,
+  .action-dialog[open],
   .search-backdrop,
   .search-overlay,
   .note-switcher-backdrop,

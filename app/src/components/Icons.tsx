@@ -41,6 +41,15 @@ export function IconSearch (props: IconProps) {
   )
 }
 
+export function IconNotice ({ error, ...props }: IconProps & { error?: boolean }) {
+  return (
+    <Svg {...props}>
+      <circle cx="8" cy="8" r="6.4" />
+      <path d={error ? 'M8 4.8v4M8 11.3v.1' : 'M8 4.6v.1M8 7.2v4'} />
+    </Svg>
+  )
+}
+
 export function IconFolderPin (props: IconProps) {
   return (
     <Svg {...props}>
