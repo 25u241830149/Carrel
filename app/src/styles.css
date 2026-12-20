@@ -666,9 +666,10 @@ button.ws-crumb:hover { color: var(--brand-primary); }
   overflow-wrap: anywhere;
   pointer-events: none;
   visibility: hidden;
-  animation: ws-name-reveal 0s 300ms forwards;
+  animation: ws-name-reveal 0s 1.5s forwards;
 }
 @keyframes ws-name-reveal { to { visibility: visible; } }
+.workspace-tab-tip { position: fixed; z-index: 60; animation: none; visibility: visible; }
 .ws-sep { color: var(--line-strong); }
 .ws-file { font-size: var(--type-body); font-weight: 600; max-width: 40ch; }
 .ws-path > :not(.ws-name), .ws-actions { flex: none; }
@@ -733,13 +734,15 @@ button.ws-crumb:hover { color: var(--brand-primary); }
   -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 16px), transparent 100%);
 }
 .tabs::-webkit-scrollbar { display: none; }
+.tabs, .note-tabs { scroll-padding-inline-end: 12px; }
 
 .tab {
   display: flex;
   align-items: center;
   gap: 7px;
   height: 28px;
-  max-width: 190px;
+  max-width: min(190px, 100%);
+  cursor: pointer;
   padding: 0 6px 0 8px;
   border: 1px solid transparent;
   border-radius: var(--radius-icon);
@@ -1071,7 +1074,10 @@ button.ws-crumb:hover { color: var(--brand-primary); }
 .md-page .md-table-wrap table tr > :last-child { border-right: 0; }
 .md-page th { background: var(--surface-2); font-weight: 600; white-space: nowrap; }
 .md-page img { max-width: 100%; height: auto; border-radius: 2px; }
+.md-page .md-image-fallback { color: var(--muted); font-size: 0.92em; overflow-wrap: anywhere; }
 .md-page a { color: var(--accent); }
+.md-page p[align="center"] a { display: inline-block; max-width: 100%; }
+.md-page a[href]:hover { text-decoration: underline; }
 .md-page .katex-display { overflow-x: auto; overflow-y: hidden; padding: 4px 0; }
 
 .anno-list { flex: 1; overflow: auto; padding: 12px; }
@@ -1646,7 +1652,8 @@ button.ws-crumb:hover { color: var(--brand-primary); }
 .note-editor-pane .note-course { max-width: 160px; margin: 0; }
 .note-menu { position: relative; display: flex; flex: 0 0 auto; }
 .note-more { width: var(--compact-height); height: var(--compact-height); color: var(--muted); font-size: 15px; }
-.note-menu-panel { width: 150px; }
+.note-menu-panel { width: max-content; min-width: 172px; }
+.note-menu-panel .menu-item { white-space: nowrap; }
 .note-select { max-width: 200px; height: 26px; border: 1px solid var(--line); border-radius: 4px; background: var(--surface); color: var(--ink-2); font-size: var(--type-control); }
 .note-title {
   flex: 1;
@@ -2185,34 +2192,27 @@ select option:focus-visible { outline: 1px solid var(--brand-primary); outline-o
   display: grid;
   place-items: center;
 }
-.file-preview img { width: 100%; height: 100%; object-fit: cover; object-position: top center; display: block; }
+.file-preview > img { width: 100%; height: 100%; object-fit: cover; object-position: top center; display: block; }
 .file-preview.is-landscape { aspect-ratio: 16 / 10; }
 .file-preview.is-landscape img { object-fit: contain; object-position: center; background: var(--bg-paper); }
 .file-preview-fallback { color: var(--faint); }
-.file-preview.is-text { display: block; }
-.file-preview-text {
+.file-preview.is-text { grid-template: minmax(0, 1fr) / minmax(0, 1fr); }
+.file-preview-text.md-page {
   width: 100%;
   height: 100%;
-  padding: 16px 18px;
-  overflow: hidden;
-  background: var(--bg-paper);
-  mask-image: linear-gradient(to bottom, #000 62%, transparent 100%);
-  -webkit-mask-image: linear-gradient(to bottom, #000 62%, transparent 100%);
-}
-.file-preview-text p {
-  margin: 0 0 7px;
-  font-size: 9.5px;
-  line-height: 1.65;
-  color: #8f968e;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.file-preview-text p:first-child {
-  font-size: 11px;
+  margin: 0;
+  padding: 13px 12px;
+  overflow: clip;
+  box-shadow: none;
+  font-size: 10px;
+  line-height: 1.55;
   color: var(--text-secondary);
-  margin-bottom: 9px;
+  mask-image: linear-gradient(to bottom, #000 78%, transparent 100%);
 }
+.file-preview-text.md-page > :first-child { margin-top: 0; }
+.file-preview-text.md-page img { vertical-align: middle; }
+.file-preview-text.md-page :is(pre, .md-table-wrap, .katex-display) { overflow: clip; }
+.file-preview-text.md-page :is(th, td, pre) { padding: 0.35em 0.55em; }
 
 /* continue reading */
 .continue-card {
@@ -2320,7 +2320,7 @@ select option:focus-visible { outline: 1px solid var(--brand-primary); outline-o
   border-radius: 0;
   box-shadow: none;
 }
-.detail-thumb img { object-fit: cover; object-position: top center; }
+.detail-thumb > img { object-fit: cover; object-position: top center; }
 .detail-thumb.is-landscape {
   aspect-ratio: auto;
   padding: 12px 14px;

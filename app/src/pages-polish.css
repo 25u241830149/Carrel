@@ -77,7 +77,7 @@
   background: var(--bg-pdf-stage);
   box-shadow: none;
 }
-.library-detail .detail-thumb img {
+.library-detail .detail-thumb > img {
   object-fit: contain;
   object-position: center top;
   border-radius: 2px;
@@ -85,7 +85,7 @@
   background: var(--bg-paper);
 }
 .library-detail .detail-thumb.file-preview.is-text { background: var(--bg-pdf-stage); }
-.library-detail .detail-thumb .file-preview-text { background: var(--bg-paper); border-radius: 2px; box-shadow: 0 1px 4px rgba(38, 42, 36, 0.14); }
+.library-detail .detail-thumb .file-preview-text { padding: 14px 16px; font-size: 11px; border-radius: 2px; box-shadow: 0 1px 4px rgba(38, 42, 36, 0.14); }
 
 /* ---------- courses: list page ---------- */
 

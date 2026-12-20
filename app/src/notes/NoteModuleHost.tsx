@@ -2,7 +2,8 @@
 // Mounted from the note pane and the notes page; owns no persisted state.
 
 import { IconClose, IconPlus } from '../components/Icons'
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { WorkspaceTabs } from '../components/WorkspaceTabs'
 import { useStore } from '../store'
 import { truncate } from '../lib/format'
 import { CaptureMenu } from './CaptureMenu'
@@ -65,45 +66,24 @@ export function NoteTabs ({ trailing }: { trailing?: ReactNode }) {
   const selectNote = useStore((s) => s.selectNote)
   const closeNoteTab = useStore((s) => s.closeNoteTab)
 
-  const tabs = tabIds
-    .map((id) => notes.find((note) => note.id === id))
-    .filter((note): note is NonNullable<typeof note> => Boolean(note))
+  // The store tracks recency for eviction. Keep already open tabs in visual order.
+  const previous = useRef<string[]>([])
+  const order = previous.current.filter((id) => tabIds.includes(id))
+  order.push(...tabIds.filter((id) => !order.includes(id)))
+  useLayoutEffect(() => { previous.current = order }, [order])
 
   return (
     <div className="note-tabs-bar">
-      <div className="note-tabs" role="tablist" aria-label="最近使用的笔记">
-        {tabs.map((note) => {
-          const active = note.id === activeNoteId
-          return (
-            <div
-              key={note.id}
-              className={`note-tab${active ? ' is-active' : ''}`}
-              role="tab"
-              aria-selected={active}
-              tabIndex={0}
-              title={note.title || '未命名笔记'}
-              onClick={() => selectNote(note.id)}
-              onKeyDown={(event) => {
-                if (event.target === event.currentTarget && event.key === 'Enter') selectNote(note.id)
-              }}
-            >
-              <span className="note-tab-title">{note.title || '未命名笔记'}</span>
-              <button
-                type="button"
-                className="note-tab-close"
-                title="关闭笔记页签"
-                aria-label={`从页签移除 ${note.title || '未命名笔记'}`}
-                onClick={(event) => {
-                  event.stopPropagation()
-                  closeNoteTab(note.id)
-                }}
-              >
-                <IconClose size={14} />
-              </button>
-            </div>
-          )
+      <WorkspaceTabs
+        kind="note"
+        tabs={order.flatMap((id) => {
+          const item = notes.find((note) => note.id === id)
+          return item ? [{ id, name: item.title || '未命名笔记' }] : []
         })}
-      </div>
+        activeId={activeNoteId}
+        onSelect={selectNote}
+        onClose={closeNoteTab}
+      />
       <div className="note-tabs-actions">
         <button type="button" className="note-tab-add" aria-label="新建笔记" title="新建笔记（Ctrl+N）" onClick={() => newNoteAndFocusTitle()}>
           <IconPlus size={14} />

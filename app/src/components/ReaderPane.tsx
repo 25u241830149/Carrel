@@ -5,6 +5,7 @@ import type { Rect } from '../types'
 import { PdfViewer, type PdfPointPayload, type PdfRegionPayload, type PdfSelectPayload, type PdfViewState } from './PdfViewer'
 import { DocViewer } from './DocViewer'
 import { TypeBadge } from './TypeBadge'
+import { WorkspaceTabs } from './WorkspaceTabs'
 import {
   IconArrowDown,
   IconArrowUp,
@@ -549,42 +550,16 @@ export function ReaderPane ({ collapsed, onExpand, onCollapse }: {
   return (
     <section className="pane reader-pane">
       <div className="pane-head reader-head">
-        <div className="tabs" role="tablist" aria-label="打开的资料">
-          {workspace.tabs.map((id) => {
-            const tabFile = files.find((item) => item.id === id)
-            if (!tabFile) return null
-            const active = id === workspace.activeTab
-            return (
-              <div
-                key={id}
-                className={`tab${active ? ' is-active' : ''}`}
-                role="tab"
-                aria-selected={active}
-                tabIndex={0}
-                title={tabFile.name}
-                onClick={() => void openFile(id)}
-                onKeyDown={(event) => {
-                  if (event.target === event.currentTarget && event.key === 'Enter') void openFile(id)
-                }}
-              >
-                <TypeBadge kind={tabFile.kind} ext={tabFile.ext} />
-                <span className="tab-name">{tabFile.name}</span>
-                <button
-                  type="button"
-                  className="tab-close"
-                  title="关闭资料页签"
-                  aria-label={`关闭 ${tabFile.name}`}
-                  onClick={(event) => {
-                    event.stopPropagation()
-                    closeTab(id)
-                  }}
-                >
-                  <IconClose size={14} />
-                </button>
-              </div>
-            )
+        <WorkspaceTabs
+          kind="file"
+          tabs={workspace.tabs.flatMap((id) => {
+            const item = files.find((f) => f.id === id)
+            return item ? [{ id, name: item.name, icon: <TypeBadge kind={item.kind} ext={item.ext} /> }] : []
           })}
-        </div>
+          activeId={workspace.activeTab}
+          onSelect={openFile}
+          onClose={closeTab}
+        />
         <button type="button" className="tab-add" title="导入资料（Ctrl+O）" aria-label="导入资料" onClick={() => void importDialog()}>
           <IconPlus size={14} />
         </button>
