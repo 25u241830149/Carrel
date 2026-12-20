@@ -470,6 +470,24 @@
   gap: 12px;
 }
 
+.app .course-book-card,
+.app .course-shelf-card,
+.app .home .note-previews .note-preview {
+  transition-property: transform, box-shadow, border-color;
+  transition-duration: var(--dur-enter-sm);
+  transition-timing-function: var(--ease-enter);
+}
+
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .app .course-book-card:hover,
+  .app .course-shelf-card:hover {
+    transform: translateY(-2px);
+  }
+  .app .home .note-previews .note-preview:hover {
+    transform: translateY(-1px);
+  }
+}
+
 .app .course-book-card {
   position: relative;
   display: flex;
@@ -484,7 +502,6 @@
   box-shadow: var(--shadow-sm);
   text-align: left;
   overflow: hidden;
-  transition: box-shadow var(--motion-fast), border-color var(--motion-fast);
 }
 .app .course-book-card::before {
   content: "";
@@ -584,7 +601,6 @@
   background: var(--bg-paper);
   box-shadow: var(--shadow-sm);
   overflow: hidden;
-  transition: box-shadow var(--motion-fast), border-color var(--motion-fast);
 }
 .app .home .note-previews .note-preview.has-refs::before {
   content: "";
@@ -616,7 +632,6 @@
   box-shadow: var(--shadow-sm);
   text-align: left;
   overflow: hidden;
-  transition: box-shadow var(--motion-fast), border-color var(--motion-fast);
 }
 .app .course-shelf-card::before {
   content: "";
@@ -794,9 +809,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .app .course-book-card:hover,
-  .app .course-shelf-card:hover,
-  .app .home .note-previews .note-preview:hover,
   .app .file-row:hover .file-row-arrow,
   .app .course-shelf-card:hover .course-shelf-enter {
     transform: none;
