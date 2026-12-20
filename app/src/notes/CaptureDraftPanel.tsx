@@ -1,15 +1,27 @@
 // AI answer draft: the user edits the excerpt before anything reaches a note.
 // Cancelling writes nothing; confirming inserts body and selected sources together.
 
-import { useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
+import DOMPurify from 'dompurify'
 import { useStore } from '../store'
-import { buildAnswerCaptureMarkdown, capturePlacement } from './capture'
+import { buildAnswerCaptureMarkdown, capturePlacement, stripCiteMarkers } from './capture'
+import { streamAnswerSummary, summaryFormats, summaryMarkdown, type SummaryFormat } from './answerSummary'
+import type { CaptureDraft } from './contracts'
+import { activeRoute, authReady, routeOf } from '../lib/providers'
+import { md } from '../lib/markdown'
 import { useNoteUi } from './ui'
 import './notes.css'
+import './answerSummary.css'
 import { useModalA11y } from '../lib/useModalA11y'
 
 export function CaptureDraftPanel () {
   const draft = useNoteUi((s) => s.draft)
+  // Portal outside the resizable AI pane so narrow layouts cannot clip the dialog.
+  return draft ? createPortal(<DraftEditor key={draft.id} draft={draft} />, document.body) : null
+}
+
+function DraftEditor ({ draft }: { draft: CaptureDraft }) {
   const updateDraft = useNoteUi((s) => s.updateDraft)
   const closeDraft = useNoteUi((s) => s.closeDraft)
   const notes = useStore((s) => s.notes)
@@ -23,15 +35,57 @@ export function CaptureDraftPanel () {
 
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [summarize, setSummarize] = useState(Boolean(draft.summarize))
+  const [format, setFormat] = useState<SummaryFormat>('精简要点')
+  const [instructions, setInstructions] = useState('')
+  const [summary, setSummary] = useState<string | null>(null)
+  const [reflection, setReflection] = useState('')
+  const [preview, setPreview] = useState(false)
+  const [partial, setPartial] = useState<string | null>(null)
+  const generating = partial !== null
+  const connections = useStore(s => s.connections)
+  const activeModel = useStore(s => s.activeModel)
+  const active = useMemo(() => activeRoute(connections, activeModel), [connections, activeModel])
+  const ready = active && active.connection.protocol !== 'demo' && authReady(active.connection)
+  const request = useRef<AbortController | null>(null)
+  const instructionsRef = useRef<HTMLTextAreaElement>(null)
+  const original = useRef(draft.content).current
+  const passage = stripCiteMarkers(original)
+  const dismiss = () => {
+    if (busy) return
+    if (request.current) request.current.abort()
+    else closeDraft()
+  }
 
-  useModalA11y(Boolean(draft), closeDraft)
+  useModalA11y(true, dismiss)
+  useEffect(() => () => { request.current?.abort() }, [])
+  useEffect(() => { if (summarize) instructionsRef.current?.focus() }, [summarize])
 
-  if (!draft) return null
+  const generate = async () => {
+    if (!active || !ready || request.current) return
+    const controller = new AbortController()
+    request.current = controller
+    setError('')
+    setPartial('')
+    try {
+      const result = await streamAnswerSummary(window.cs, routeOf(active.connection, active.model), passage,
+        format, instructions, controller.signal, setPartial)
+      if (!controller.signal.aborted) {
+        setSummary(result)
+        setPreview(true)
+      }
+    } catch (err) {
+      setError(controller.signal.aborted ? '已停止总结，未写入笔记。' : (err as Error).message || '总结失败，请重试')
+    } finally {
+      request.current = null
+      setPartial(null)
+    }
+  }
 
-  const content = draft.content.trim()
+  const content = (summarize ? summary ?? '' : draft.content).trim()
   const resourceTitles: Record<string, string | undefined> = {}
   for (const [id, resource] of Object.entries(resources)) resourceTitles[id] = resource.title
-  const markdown = buildAnswerCaptureMarkdown({
+  const markdown = summarize ? summaryMarkdown(draft, content, reflection, resourceTitles) : buildAnswerCaptureMarkdown({
     content,
     candidates: draft.sourceCandidates,
     resourceTitles,
@@ -41,7 +95,8 @@ export function CaptureDraftPanel () {
   const placementAtPosition = capturePlacement(positions[draft.targetNoteId], blocks[draft.targetNoteId] ?? [])
 
   const confirm = async () => {
-    if (!content) {
+    if (busy || generating) return
+    if (!content || !markdown) {
       setError('草稿为空，先写一点内容')
       return
     }
@@ -73,19 +128,63 @@ export function CaptureDraftPanel () {
   }
 
   return (
-    <div className="note-draft-backdrop" onMouseDown={(event) => { if (event.currentTarget === event.target) closeDraft() }}>
-      <section className="note-draft" role="dialog" aria-modal="true" aria-label="整理 AI 回答到笔记">
+    <div className="note-draft-backdrop" onMouseDown={(event) => { if (event.currentTarget === event.target && !summarize) dismiss() }}>
+      <section className="note-draft answer-capture" role="dialog" aria-modal="true" aria-labelledby="capture-title">
         <div className="note-draft-head">
-          <h2>整理到笔记</h2>
+          <h2 id="capture-title">{summarize ? 'AI 总结加入到笔记' : '整理到笔记'}</h2>
+          <div className="seg seg-small">
+            {[false, true].map(value => (
+              <button type="button" key={String(value)} aria-pressed={value === summarize} disabled={busy || generating}
+                onClick={() => { setSummarize(value); setError('') }}>{value ? 'AI 总结' : '摘录原文'}</button>
+            ))}
+          </div>
         </div>
 
         <div className="note-draft-body">
-          <textarea
+          {summarize ? <>
+            <details className="answer-source">
+              <summary>{draft.excerpt ? '选中片段' : '回答原文'} · {passage.length} 字</summary>
+              <div>{passage}</div>
+            </details>
+            <div className="answer-presets" role="group" aria-label="总结方式">
+              {(Object.keys(summaryFormats) as SummaryFormat[]).map(option => (
+                <button type="button" key={option} disabled={busy || generating} aria-pressed={format === option}
+                  onClick={() => { setFormat(option); instructionsRef.current?.focus() }}>{option}</button>
+              ))}
+            </div>
+            <textarea ref={instructionsRef} aria-label="总结要求" rows={2} disabled={busy || generating}
+              value={instructions} onChange={e => setInstructions(e.target.value)}
+              placeholder={format === '自定义' ? '请填写总结要求' : '补充要求（可选），例如保留示例代码，用三句话解释关键步骤'} />
+            <div className="answer-actions">
+              <span className="hint">{ready ? '仅将上方原文和要求发送给 ' + active.model.displayName : '请先在聊天中选择已配置的在线模型。'}</span>
+              {generating ? <button type="button" className="btn btn-small" onClick={() => request.current?.abort()}>停止生成</button> :
+                <button type="button" className="btn btn-primary btn-small"
+                  disabled={!ready || busy || !passage || (format === '自定义' && !instructions.trim())}
+                  onClick={() => void generate()}>{summary ? '重新生成' : '生成总结'}</button>}
+            </div>
+            {generating ? <div className="answer-output">
+              <span role="status">正在生成总结…</span>
+              <div className="answer-stream">{partial}</div>
+            </div> : null}
+            {!generating && summary !== null ? <>
+              <div className="answer-actions">
+                <strong>总结草稿</strong>
+                <button type="button" className="link" onClick={() => setPreview(!preview)}>{preview ? '编辑草稿' : '预览排版'}</button>
+              </div>
+              {preview ? <div className="answer-output msg-body" dangerouslySetInnerHTML={{
+                __html: DOMPurify.sanitize(md.render(summary), { FORBID_TAGS: ['img', 'a'] })
+              }} /> : <textarea className="answer-editor" aria-label="总结草稿" value={summary}
+                onChange={e => setSummary(e.target.value)} />}
+              <textarea aria-label="我的理解" rows={2} value={reflection} onChange={e => setReflection(e.target.value)}
+                placeholder="我的理解（可选） · 用自己的话再讲一遍，这段内容仅写入笔记" />
+            </> : null}
+          </> : <textarea
             value={draft.content}
             aria-label="整理草稿"
             placeholder="删减、改写或补充自己的理解"
             onChange={(event) => updateDraft({ content: event.target.value })}
-          />
+          />}
+          {summarize && error ? <p className="msg-error" role="alert">{error}</p> : null}
 
           <div className="note-draft-row">
             <label htmlFor="draft-target">目标笔记</label>
@@ -150,14 +249,14 @@ export function CaptureDraftPanel () {
             )}
           </div>
 
-          {error ? <p className="msg-error" role="alert">{error}</p> : null}
+          {!summarize && error ? <p className="msg-error" role="alert">{error}</p> : null}
         </div>
 
         <div className="note-draft-foot">
-          <button type="button" className="btn btn-primary btn-small" disabled={busy} onClick={() => void confirm()}>
+          <button type="button" className="btn btn-primary btn-small" disabled={busy || generating || !content || !target} onClick={() => void confirm()}>
             {busy ? '插入中…' : '确认插入'}
           </button>
-          <button type="button" className="btn btn-ghost btn-small" onClick={closeDraft}>
+          <button type="button" className="btn btn-ghost btn-small" disabled={busy} onClick={closeDraft}>
             取消
           </button>
           <span className="tool-spacer" />

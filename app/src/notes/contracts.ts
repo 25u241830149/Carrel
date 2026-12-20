@@ -32,6 +32,8 @@ export interface CaptureDraft {
   id: string
   targetNoteId: string
   content: string
+  summarize?: boolean
+  excerpt?: boolean
   placement: CapturePlacement
   /** Candidates are not links; links are created only on confirmed save. */
   sourceCandidates: NoteSourceCandidate[]

@@ -899,12 +899,13 @@ function Message ({ message }: { message: ChatMessage }) {
 
   // >>> integration:note-capture-editing
   // Selecting part of an answer only prepares a draft; nothing is written yet.
-  const onBodyMouseUp = () => {
-    const text = window.getSelection()?.toString().trim() ?? ''
-    setSelectedText(text)
+  const onBodyMouseUp = (event: ReactMouseEvent<HTMLDivElement>) => {
+    const selection = window.getSelection()
+    const withinMessage = selection?.rangeCount && event.currentTarget.contains(selection.getRangeAt(0).commonAncestorContainer)
+    setSelectedText(withinMessage ? selection.toString().trim() : '')
   }
 
-  const startDraft = async (raw: string) => {
+  const startDraft = async (raw: string, summarize = false) => {
     const text = stripCiteLines(raw).trim()
     if (!text) {
       notify('先选择回答中的一段内容', 'error')
@@ -927,7 +928,7 @@ function Message ({ message }: { message: ChatMessage }) {
     const docKeyToResourceId: Record<string, string | undefined> = {}
     const registryByFile = new Map(docRegistry.map((entry) => [entry.fileId, entry.docKey]))
     for (const citation of citations.filter((item) => item.verified)) {
-      const targetFile = (citation.fileId ? state.files.find((item) => item.id === citation.fileId) : undefined) ?? fallbackFile
+      const targetFile = citation.fileId ? state.files.find((item) => item.id === citation.fileId) : fallbackFile
       if (!targetFile) continue
       const resource = await state.ensureResource({ kind: 'document', sourceId: targetFile.id, title: targetFile.name })
       const key = citation.docKey?.toUpperCase() ?? registryByFile.get(targetFile.id)?.toUpperCase()
@@ -936,13 +937,15 @@ function Message ({ message }: { message: ChatMessage }) {
         resourceId: resource.id,
         selector: { type: 'document-text', page: citation.page, quote: { exact: citation.quote } },
         relation: 'derived_from',
-        selected: true
+        selected: !selectedText || selectedText.includes(citation.quote)
       })
     }
     useNoteUi.getState().openDraft({
       id: uid(),
       targetNoteId: targetId,
       content: text,
+      summarize,
+      excerpt: Boolean(selectedText),
       placement: capturePlacement(state.notePositions[targetId], state.noteBlocks[targetId] ?? []),
       sourceCandidates: candidates,
       docKeyToResourceId: Object.keys(docKeyToResourceId).length > 0 ? docKeyToResourceId : undefined,
@@ -1070,6 +1073,9 @@ function Message ({ message }: { message: ChatMessage }) {
           {/* >>> integration:note-capture-editing */}
           <button type="button" className="link" onClick={() => void startDraft(selectedText || message.content)}>
             {selectedText ? '整理选中片段到笔记' : '整理到笔记'}
+          </button>
+          <button type="button" className="link" onClick={() => void startDraft(selectedText || message.content, true)}>
+            {selectedText ? 'AI 总结选中片段到笔记' : 'AI 总结加入到笔记'}
           </button>
           <button
             type="button"
