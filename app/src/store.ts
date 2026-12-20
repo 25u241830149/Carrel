@@ -59,6 +59,7 @@ import type {
   InsertCaptureCommand, InsertCaptureResult, NoteBlock, NoteSourceCandidate, WritingPosition
 } from './notes/contracts'
 import type { MindMapArtifact, QuizQuestion, QuizSet } from './studio/types'
+import { handleStudioEvent, type StudioRequest } from './studio/stream'
 // <<< integration:note-capture-editing
 
 export type View = 'home' | 'courses' | 'course' | 'workspace' | 'library' | 'notes'
@@ -493,7 +494,7 @@ export const useStore = create<Store>((set, get) => {
   }
   // <<< integration:note-capture-editing
 
-  const studioPending = new Map<string, { text: string; resolve: (t: string) => void; reject: (e: Error) => void }>()
+  const studioPending = new Map<string, StudioRequest>()
   const pendingAutoCompact = new Map<string, { sessionId: string; shouldAutoCompact: boolean }>()
 
   return {
@@ -2355,20 +2356,7 @@ export const useStore = create<Store>((set, get) => {
     },
 
     handleAIEvent: (event) => {
-      const studioReq = studioPending.get(event.reqId)
-      if (studioReq) {
-        if (event.type === 'delta') {
-          studioReq.text += event.delta || ''
-          return
-        }
-        studioPending.delete(event.reqId)
-        if (event.type === 'done') {
-          studioReq.resolve(event.text || studioReq.text)
-        } else {
-          studioReq.reject(new Error(event.message || '生成失败'))
-        }
-        return
-      }
+      if (handleStudioEvent(studioPending, event)) return
       const state = get()
       const rewrite = state.rewrite
       if (rewrite && rewrite.reqId === event.reqId) {
