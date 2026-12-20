@@ -80,6 +80,7 @@ export interface ContextAssemblyInput {
   enableWebSearch?: boolean
   isDemo?: boolean
   hasImage?: boolean
+  region?: boolean
 }
 
 export interface ContextAssemblyResult {
@@ -720,12 +721,12 @@ export function assembleContext (input: ContextAssemblyInput): ContextAssemblyRe
   // Compact human-readable label for the message bubble header.
   const baseLabel = `${input.activeFile.name} · 第 ${input.page} 页`
   const extras: string[] = []
-  if (selection?.text?.trim()) extras.push('选中内容')
+  if (selection?.text?.trim()) extras.push(input.region ? (input.hasImage ? '区域截图' : '区域文字') : '选中内容')
   else if (mode === 'full') extras.push(multiDoc ? `共 ${orderedDocs.length} 份资料` : '整份资料')
   else if (mode === 'retrieved') extras.push(`智能召回 ${pagesIncluded}/${pagesTotal} 页`)
   if (notes.length > 0) extras.push(`${notes.length} 篇笔记`)
   if (annotations.length > 0) extras.push(`${annotations.length} 条批注`)
-  if (input.hasImage) extras.push('含本页截图')
+  if (input.hasImage && !input.region) extras.push('含本页截图')
   const label = extras.length > 0 ? `${baseLabel} · ${extras.join(' · ')}` : baseLabel
 
   const receipt: ContextReceipt = {

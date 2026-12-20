@@ -27,6 +27,7 @@ import {
 } from './lib/providers'
 import { endpointOf, hotPresetModels } from './lib/catalog'
 import { extractPageTexts, dropPdf, loadPdf, renderPageImage, type PageImage } from './lib/pdf'
+import { regionInput } from './region/region'
 import { isOfficeDocument, isPdfMode } from './lib/office'
 import { parseAnswerMulti, stripCiteLines } from './lib/verify'
 import { assembleContext, buildCompactionPrompt, questionTarget, type PageAnnotationInput } from './lib/contextEngine'
@@ -2152,11 +2153,25 @@ export const useStore = create<Store>((set, get) => {
 
       const wantsImage = supportsImage(model) && state.workspace.attachPageImage && isPdfMode(file)
       let image: PageImage | null = null
-      if (wantsImage) {
+      let focusSelection = selection
+      if (selection && selectionDraft?.kind === 'region') {
+        if (connection.protocol === 'demo') {
+          state.notify('区域提问需要选择在线模型。', 'error')
+          return
+        }
         try {
-          image = await renderPageImage(file.id, page)
-        } catch {
-          image = null
+          const region = await regionInput(file, selectionDraft, supportsImage(model))
+          image = region.image
+          focusSelection = { ...selection, text: region.text }
+        } catch (error) {
+          state.notify((error as Error).message || '无法读取标注区域，请重试。', 'error')
+          return
+        }
+      } else if (wantsImage) {
+        try { image = await renderPageImage(file.id, page) } catch { image = null }
+        if (!image) {
+          state.notify('本页截图未生成，请等待页面加载或移除截图。', 'error')
+          return
         }
       }
 
@@ -2170,7 +2185,8 @@ export const useStore = create<Store>((set, get) => {
         activeFile: { id: file.id, name: file.name, pages: activePages },
         page,
         scope,
-        selection,
+        selection: focusSelection,
+        region: selectionDraft?.kind === 'region',
         scopedFiles: scopedFilesRec.map((f) => ({ id: f.id, name: f.name, pages: textCache.get(f.id) ?? [] })),
         scopedNotes,
         pageAnnotations,
@@ -2243,7 +2259,7 @@ export const useStore = create<Store>((set, get) => {
       const latest = get()
       if (latest.streaming || latest.workspace.activeTab !== file.id ||
           latest.workspace.activeSessionId !== state.workspace.activeSessionId) return
-      if (latest.workspace.contextScope !== scope || latest.selection !== state.selection ||
+      if (latest.activeModel !== state.activeModel || latest.workspace.contextScope !== scope || latest.selection !== state.selection ||
           questionTarget(latest.workspace, latest.selection).page !== page ||
           latest.workspace.attachPageImage !== state.workspace.attachPageImage ||
           latest.workspace.enableWebSearch !== state.workspace.enableWebSearch ||

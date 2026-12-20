@@ -484,8 +484,29 @@ export function ReaderPane ({ collapsed, onExpand, onCollapse }: {
     if (!file) return
     const anchor = anchors[item.annotation.anchorId]
     const selector = anchor?.accepted.selector
+    if (anchor && selector?.type === 'document-region') {
+      if (!item.geometry || (item.status !== 'ok' && item.status !== 'relocated')) {
+        notify('区域位置已失效，请重新框选。', 'error')
+        return
+      }
+      const target = item.page ?? selector.page
+      setPage(file.id, target)
+      setContextScope('selection')
+      setSelection({
+        fileId: file.id, page: target, text: '区域标注',
+        draft: {
+          kind: 'region', resourceId: anchor.resourceId, revision: anchor.accepted.revision,
+          selector: { ...selector, geometry: item.geometry, page: target, annotationId: item.annotation.id }
+        }
+      })
+      setPopup(null)
+      setSelected(null)
+      setReaderPanel('doc')
+      focusComposer()
+      return
+    }
     if (!anchor || selector?.type !== 'document-text') {
-      notify('区域标注暂不支持直接向 AI 提问，可先选中原文再提问', 'error')
+      notify('找不到这条标注的原文，请重新选择。', 'error')
       return
     }
     const draftInput: SelectionDraft = {
