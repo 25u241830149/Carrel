@@ -1,4 +1,7 @@
-import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef } from 'react'
+import { forwardRef, memo, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react'
+import { useStore } from '../store'
+import { ReflectionForm } from './ReflectionForm'
+import { originsByOffset, readingCue } from './recall'
 import { renderNoteMarkdown } from '../lib/markdownDoc'
 import { resolveNoteImageUrl } from './noteImageCache'
 import { sourceStatus, type SourceStatusInput } from './sourceStatus'
@@ -8,7 +11,13 @@ export interface NoteReaderHandle {
   reveal: (offset: number) => void
 }
 
+// Keep the hydrated image URLs and source metadata intact when toggling recall.
+const ReadingContent = memo(function ReadingContent ({ html }: { html: string }) {
+  return <div dangerouslySetInnerHTML={{ __html: html }} />
+})
+
 interface NoteReaderProps {
+  noteId: string
   body: string
   statusInput: SourceStatusInput
   onOpenRef: (refId: string) => void
@@ -16,10 +25,26 @@ interface NoteReaderProps {
 }
 
 export const NoteReader = forwardRef<NoteReaderHandle, NoteReaderProps>(function NoteReader (
-  { body, statusInput, onOpenRef, onEdit }, ref
+  { noteId, body, statusInput, onOpenRef, onEdit }, ref
 ) {
   const root = useRef<HTMLElement>(null)
+  const [recall, setRecall] = useState(false)
+  const [reflect, setReflect] = useState(false)
+  const [revealed, setRevealed] = useState<Set<number>>(new Set())
   const { blocks, headings } = useMemo(() => renderNoteMarkdown(body), [body])
+  const storedBlocks = useStore(s => s.noteBlocks[noteId])
+  const cues = useMemo(() => {
+    const origins = originsByOffset(noteId, storedBlocks ?? [], statusInput)
+    return blocks.map(b => readingCue(body.slice(b.from, b.to), origins.get(b.from)))
+  }, [noteId, blocks, body, storedBlocks, statusInput])
+  const toggle = (offset: number) => setRevealed(prev => {
+    const next = new Set(prev)
+    if (next.has(offset)) next.delete(offset)
+    else next.add(offset)
+    return next
+  })
+
+  useEffect(() => { setRevealed(new Set()) }, [body])
 
   useEffect(() => {
     let active = true
@@ -46,11 +71,12 @@ export const NoteReader = forwardRef<NoteReaderHandle, NoteReaderProps>(function
       const index = blocks.findIndex(block => block.to > offset)
       const hit = root.current?.children[index < 0 ? blocks.length - 1 : index]
       if (!hit) return
+      if (recall) setRevealed(prev => new Set(prev).add(Number(hit.getAttribute('data-offset'))))
       hit.scrollIntoView({ block: 'center' })
       hit.classList.add('wysiwyg-block-flash')
       setTimeout(() => hit.classList.remove('wysiwyg-block-flash'), 1600)
     }
-  }), [blocks])
+  }), [blocks, recall])
 
   const jump = (id: string) => {
     if (id) root.current?.querySelector('#' + CSS.escape(id))?.scrollIntoView({ block: 'start' })
@@ -58,14 +84,20 @@ export const NoteReader = forwardRef<NoteReaderHandle, NoteReaderProps>(function
 
   return (
     <>
-      {headings.length > 1 && (
-        <div className="note-reader-tools">
-          <select aria-label="跳转到笔记标题" value="" onChange={event => jump(event.currentTarget.value)}>
+      <div className="note-reader-tools">
+          {headings.length > 1 && <select aria-label="跳转到笔记标题" value="" onChange={event => jump(event.currentTarget.value)}>
             <option value="">目录 · {headings.length} 节</option>
             {headings.map(h => <option key={h.id} value={h.id}>{'　'.repeat(h.level - 1)}{h.text}</option>)}
-          </select>
-        </div>
-      )}
+          </select>}
+          {cues.some(c => c.cover) && (
+            <button type="button" aria-pressed={recall} onClick={() => {
+              setRecall(!recall)
+              setRevealed(new Set())
+            }}>{recall ? '结束回忆' : '遮住回忆'}</button>
+          )}
+          <button type="button" aria-expanded={reflect} onClick={() => setReflect(!reflect)}>写下理解</button>
+      </div>
+      {reflect && <ReflectionForm noteId={noteId} close={() => setReflect(false)} />}
       <article
         className="note-preview note-reader"
         aria-label="Markdown 阅读"
@@ -83,9 +115,22 @@ export const NoteReader = forwardRef<NoteReaderHandle, NoteReaderProps>(function
           }
         }}
       >
-        {blocks.map(block => (
-          <div className="note-reading-block" key={block.from} data-offset={block.from} dangerouslySetInnerHTML={{ __html: block.html }} />
-        ))}
+        {blocks.map((block, i) => {
+          const { origin, marker, cover } = cues[i]
+          const canReveal = recall && cover
+          const hidden = canReveal && !revealed.has(block.from)
+          return (
+            <div className="note-reading-block" key={block.from} data-offset={block.from} data-marker={marker}>
+              {origin && <span className="note-origin" data-origin={origin}>{origin}</span>}
+              {canReveal && (
+                <button type="button" className="note-uncover" aria-expanded={!hidden} onClick={() => toggle(block.from)}>
+                  {hidden ? (marker === '答案' ? '查看答案' : '揭晓这一段') : '重新遮住'}
+                </button>
+              )}
+              <div hidden={hidden}><ReadingContent html={block.html} /></div>
+            </div>
+          )
+        })}
         {!blocks.length && <button type="button" className="btn btn-ghost" onClick={onEdit}>笔记还是空的，开始写作</button>}
       </article>
     </>

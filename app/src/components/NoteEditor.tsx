@@ -473,7 +473,7 @@ export function NoteEditor ({ note, variant }: { note: Note; variant: 'pane' | '
 
       <div className="note-body">
         {reading ? (
-          <NoteReader key={note.id} ref={readerRef} body={note.body} statusInput={statusInput}
+          <NoteReader key={note.id} ref={readerRef} noteId={note.id} body={note.body} statusInput={statusInput}
             onOpenRef={openRef} onEdit={() => setMode('wysiwyg')} />
         ) : sourceMode ? (
           <textarea

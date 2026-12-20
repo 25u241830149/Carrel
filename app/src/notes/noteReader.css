@@ -75,7 +75,7 @@
   scroll-padding: 18px;
   user-select: text;
 }
-.note-reader .note-reading-block + .note-reading-block:has(> :is(h1,h2,h3,h4,h5,h6)) { margin-top: 1.35em; }
+.note-reader .note-reading-block + .note-reading-block:has(:is(h1,h2,h3,h4,h5,h6)) { margin-top: 1.35em; }
 .note-reader :is(h4,h5,h6) { margin: 0.9em 0 0.3em; font-size: 1em; color: var(--ink); }
 .note-reader pre {
   background: #f6f5ef;
@@ -101,3 +101,64 @@
   color: #893e32;
   border-style: dashed;
 }
+
+.note-reader-tools button, .note-uncover {
+  font: 500 12px/1.5 var(--font-ui);
+  color: var(--brand-primary);
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  padding: 4px 7px;
+  cursor: pointer;
+}
+.note-reader-tools button:is(:hover,[aria-pressed=true],[aria-expanded=true]),
+.note-uncover:hover { background: var(--brand-soft); }
+.note-reading-block [hidden] { display: none; }
+.note-reader .note-uncover[aria-expanded=false] {
+  display: block;
+  width: 100%;
+  border: 1px dashed #bfcdc2;
+  margin: 8px 0;
+  background: #f0f4ef;
+  padding-block: 8px;
+}
+.note-reader .note-uncover[aria-expanded=false]:hover { background: #e5ece3; }
+.note-reader .note-uncover[aria-expanded=true] { text-decoration: underline; text-underline-offset: 3px; }
+.note-origin, .note-reading-block:is([data-marker="我的理解"],[data-marker="AI 总结"]) p > strong:first-child {
+  display: inline-block;
+  font: 550 12px/1.7 var(--font-ui);
+  color: #674b23;
+  padding: 1px 7px;
+  background: var(--evidence-soft);
+  border-radius: 5px;
+}
+.note-origin[data-origin="AI 回答"], .note-reading-block[data-marker="AI 总结"] p > strong:first-child {
+  color: #535574;
+  background: #eeeff7;
+}
+.note-reading-block[data-marker="我的理解"] p > strong:first-child {
+  color: var(--brand-primary);
+  background: var(--brand-soft);
+}
+.note-reading-block[data-marker="问题"] { border-top: 1px solid var(--border-default); margin-top: 1em; }
+.note-reflection {
+  flex-shrink: 0;
+  max-height: 45%;
+  overflow: auto;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--border-default);
+  background: var(--surface-2);
+}
+.note-reflection textarea {
+  display: block;
+  width: 100%;
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+  padding: 8px 10px;
+  border: 1px solid var(--border-default);
+  resize: vertical;
+  font: 14px/1.6 var(--font-ui);
+}
+.note-reflection .form-row { margin-top: 6px; justify-content: flex-end; }
+.note-reflection [role=alert] { color: #893e32; }
