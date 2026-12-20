@@ -2,6 +2,7 @@
 // Keeps target resolution, placement and feedback in one place.
 
 import { useStore } from '../store'
+import type { ContentSelector } from '../shared/contracts/content'
 import type { CapturePlacement, InsertCaptureResult } from './contracts'
 import { buildCaptureMarkdown, capturePlacement, sourceLabel } from './capture'
 import { useNoteUi, type CaptureSourceInput } from './ui'
@@ -21,6 +22,7 @@ export function useCaptureInsert () {
       withSource: boolean
       placement?: CapturePlacement
       operationId: string
+      selector?: Extract<ContentSelector, { type: 'document-text' | 'document-region' }>
     }
   ): Promise<InsertCaptureResult> => {
     const file = files.find((item) => item.id === source.fileId)
@@ -46,7 +48,7 @@ export function useCaptureInsert () {
       sourceCandidates: options.withSource
         ? [{
             resourceId: resource.id,
-            selector: { type: 'document-text', page: source.page, quote: { exact: source.text } },
+            selector: options.selector ?? { type: 'document-text', page: source.page, quote: { exact: source.text } },
             relation: 'quotes',
             selected: true
           }]

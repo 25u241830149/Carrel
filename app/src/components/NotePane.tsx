@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useMemo, useEffect } from 'react'
 import { useStore } from '../store'
 import { NoteEditor } from './NoteEditor'
 import { IconChevronRight, IconSearch } from './Icons'
@@ -26,6 +26,11 @@ export function NotePane ({ collapsed, onExpand, onCollapse }: {
   const activeNoteId = useStore((s) => s.workspace.activeNoteId)
   const selectNote = useStore((s) => s.selectNote)
   const createNote = useStore((s) => s.createNote)
+  useEffect(() => {
+    if (collapsed) return useNoteUi.subscribe((state, previous) => {
+      if (state.focus && state.focus !== previous.focus) onExpand()
+    })
+  }, [collapsed, onExpand])
 
   const note = notes.find((item) => item.id === activeNoteId) ?? notes[0]
   const activeFile = activeTab ? files.find((item) => item.id === activeTab) : null

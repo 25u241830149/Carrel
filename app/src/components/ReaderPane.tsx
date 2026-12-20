@@ -15,7 +15,13 @@ import {
   IconPlus,
   IconSearch
 } from './Icons'
-import { formatBytes } from '../lib/format'
+import { formatBytes, uid } from '../lib/format'
+import { captureTargetNoteId } from '../notes/capture'
+import { useCaptureInsert } from '../notes/useCaptureInsert'
+import { useNoteUi } from '../notes/ui'
+import { relationsForDocument } from '../shared/services/relations'
+import { readerBacklinks, forAnnotation } from '../reader/backlinks'
+import { DocumentBacklinks, BacklinkRows } from '../reader/components/Backlinks'
 import { effectivePdfPath, effectivePdfRevision, isPagedFile, isPdfMode } from '../lib/office'
 import type { DomSelectPayload } from '../lib/domPreview'
 import type { AnnotationStyle, ResolvedAnnotation, SelectionDraft } from '../shared/contracts/reader'
@@ -72,6 +78,9 @@ export function ReaderPane ({ collapsed, onExpand, onCollapse }: {
   const anchors = useStore((s) => s.anchors)
   const resources = useStore((s) => s.resources)
   const links = useStore((s) => s.links)
+  const notes = useStore((s) => s.notes)
+  const noteBlocks = useStore((s) => s.noteBlocks)
+  const capture = useCaptureInsert()
   const linkService = useStore((s) => s.linkService)
   const navigation = useStore((s) => s.navigation)
   const setPage = useStore((s) => s.setPage)
@@ -125,6 +134,15 @@ export function ReaderPane ({ collapsed, onExpand, onCollapse }: {
   const viewStateRef = useRef<PdfViewState | null>(null)
 
   const file = files.find((item) => item.id === workspace.activeTab)
+  const backlinks = useMemo(() => {
+    if (!file) return []
+    const graph = { files, notes, annotations, anchors, resources, links, sessions: [], messages: [] }
+    return readerBacklinks(relationsForDocument(file.id, graph).notes, links, anchors, noteBlocks)
+  }, [file, files, notes, annotations, anchors, resources, links, noteBlocks])
+  const noteLinks = (item: ResolvedAnnotation) => (
+    <BacklinkRows rows={forAnnotation(backlinks, item.annotation, anchors[item.annotation.anchorId])}
+      onOpen={() => setSelected(null)} />
+  )
   const ready = opened && opened.fileId === file?.id
   const resourceId = ready ? opened.resourceId : null
   const scrollRatio = useStore((s) => resourceId ? s.readingStates?.[resourceId]?.location.scrollRatio : undefined)
@@ -494,13 +512,15 @@ export function ReaderPane ({ collapsed, onExpand, onCollapse }: {
     if (!file) return
     const anchor = anchors[item.annotation.anchorId]
     const selector = anchor?.accepted.selector
-    const text = selector?.type === 'document-text' ? selector.quote.exact : item.annotation.body
-    if (!text) {
-      notify('这条标注没有可摘录的文字', 'error')
-      return
-    }
-    setSelection({ fileId: file.id, page: item.page ?? 1, text })
-    insertSelectionToNote()
+    if (selector?.type !== 'document-text' && selector?.type !== 'document-region') return
+    const targetNoteId = captureTargetNoteId(notes, workspace.activeNoteId, useNoteUi.getState().lastTargetNoteId)
+    if (!targetNoteId) return notify('先新建一份笔记', 'error')
+    const text = [selector.type === 'document-text' ? selector.quote.exact : '', item.annotation.body]
+      .filter(Boolean).join('\n') || '第 ' + selector.page + ' 页区域标注'
+    void capture({ fileId: file.id, fileName: file.name, page: item.page ?? selector.page, text }, {
+      targetNoteId, withSource: true, operationId: uid(),
+      selector: { ...selector, annotationId: item.annotation.id, page: item.page ?? selector.page }
+    }).catch(error => notify(error.message || '插入失败', 'error'))
     setPopup(null)
     setSelected(null)
   }
@@ -790,8 +810,12 @@ export function ReaderPane ({ collapsed, onExpand, onCollapse }: {
                 onRemove={removeItem}
                 onAsk={askAbout}
                 onAddToNote={addToNote}
+                noteLinks={noteLinks}
                 onNavigateLink={(linkId) => {
-                  void navigation.navigateToLink(linkId).catch((error: Error) => notify(error.message || '无法打开关联来源', 'error'))
+                  const link = links[linkId]
+                  if (!link) return notify('关联已失效', 'error')
+                  const target = anchors[link.fromAnchorId]?.resourceId === resourceId ? link.toAnchorId : link.fromAnchorId
+                  void navigation.navigateToAnchor(target).catch((error: Error) => notify(error.message || '无法打开关联来源', 'error'))
                 }}
               />
             ) : pdfMode && !ready ? null : pdfMode ? (
@@ -834,6 +858,7 @@ export function ReaderPane ({ collapsed, onExpand, onCollapse }: {
             <span>{formatBytes(file.size)}</span>
             <span>{file.ext.toUpperCase()}</span>
             <span className="tool-spacer" />
+            <DocumentBacklinks rows={backlinks} page={page} />
             {file.changed ? <span className="flag is-error">文件已在外部修改</span> : null}
           </div>
 
@@ -882,7 +907,8 @@ export function ReaderPane ({ collapsed, onExpand, onCollapse }: {
               x={selected.x}
               y={selected.y}
               items={selected.items}
-              quote={quoteOf(selected.items[0])}
+              quoteOf={quoteOf}
+              noteLinks={noteLinks}
               onClose={() => setSelected(null)}
               onUpdate={updateAnnotation}
               onRemove={removeItem}

@@ -12,7 +12,8 @@ interface PopoverProps {
   x: number
   y: number
   items: ResolvedAnnotation[]
-  quote: string
+  quoteOf: (item: ResolvedAnnotation) => string
+  noteLinks: (item: ResolvedAnnotation) => React.ReactNode
   onClose: () => void
   onUpdate: (annotationId: string, changes: { body?: string; style?: AnnotationStyle }) => Promise<void>
   onRemove: (annotationId: string) => Promise<void>
@@ -24,7 +25,8 @@ export function AnnotationPopover ({
   x,
   y,
   items,
-  quote,
+  quoteOf,
+  noteLinks,
   onClose,
   onUpdate,
   onRemove,
@@ -38,6 +40,7 @@ export function AnnotationPopover ({
   const item = items[Math.min(index, items.length - 1)]
   if (!item) return null
   const annotation = item.annotation
+  const quote = quoteOf(item)
 
   const left = typeof window === 'undefined' ? x : Math.max(8, Math.min(x, window.innerWidth - 340))
   const top = typeof window === 'undefined' ? y : Math.max(8, Math.min(y + 14, window.innerHeight - 260))
@@ -60,7 +63,7 @@ export function AnnotationPopover ({
   }
 
   return (
-    <div className="anno-popover" role="dialog" aria-label="标注详情" style={{ left, top }}>
+    <div className="anno-popover" role="dialog" aria-label="标注详情" style={{ left, top, maxHeight: 'min(58vh, calc(100vh - ' + (top + 12) + 'px))' }}>
       <div className="anno-popover-head">
         <span className="ann-swatch" style={{ background: annotation.style.color }} />
         <span className="anno-popover-kind">{KIND_LABEL[annotation.kind]}</span>
@@ -127,7 +130,8 @@ export function AnnotationPopover ({
         </div>
       ) : (
         <>
-          {annotation.body ? <p className="anno-popover-body">{annotation.body}</p> : null}
+          {annotation.body && annotation.body !== quote ? <p className="anno-popover-body">{annotation.body}</p> : null}
+          {noteLinks(item)}
           <div className="anno-popover-actions">
             <button type="button" className="link" onClick={startEdit}>
               编辑

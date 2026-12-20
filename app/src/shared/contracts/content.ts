@@ -60,6 +60,7 @@ export type ContentSelector =
   | { type: 'resource' }
   | {
       type: 'document-text'
+      annotationId?: string
       page: number // 1-based
       quote: TextQuote
       rects?: Rect[]
@@ -67,6 +68,7 @@ export type ContentSelector =
     }
   | {
       type: 'document-region'
+      annotationId?: string
       page: number
       geometry: ShapeGeometry
       rotation?: 0 | 90 | 180 | 270

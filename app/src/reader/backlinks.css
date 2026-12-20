@@ -1,0 +1,15 @@
+.reader-links-menu { padding: 4px; font-size: 12px; line-height: 1.6; }
+.reader-links-menu p, .reader-links-menu h4 { padding: 5px 8px; color: var(--muted); margin: 0; }
+.reader-backlinks { display: grid; gap: 3px; min-width: 0; margin-block: 5px; }
+.reader-backlinks button {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline;
+  text-align: left; padding: 7px 9px; column-gap: 10px; border-radius: 7px;
+  background: var(--surface-2); color: var(--accent); font-size: 12px; line-height: 1.6;
+}
+.reader-backlinks button:hover, .reader-backlinks button:focus-visible { background: #e3ebe4; }
+.reader-backlinks button strong, .reader-backlinks button span {
+  overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+}
+.reader-backlinks button small { font-size: 11px; color: var(--muted); }
+.reader-backlinks button span { grid-column: 1/-1; color: var(--ink-2); }
+.app .reader-related-trigger { white-space: nowrap; font-size: 12px; }

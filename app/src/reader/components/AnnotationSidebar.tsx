@@ -58,6 +58,7 @@ interface SidebarProps {
   onRemove: (annotationId: string) => Promise<void>
   onAsk: (item: ResolvedAnnotation) => void
   onAddToNote: (item: ResolvedAnnotation) => void
+  noteLinks: (item: ResolvedAnnotation) => React.ReactNode
   onNavigateLink: (linkId: string) => void
 }
 
@@ -88,6 +89,7 @@ export function AnnotationSidebar ({
   onRemove,
   onAsk,
   onAddToNote,
+  noteLinks,
   onNavigateLink
 }: SidebarProps) {
   const [tab, setTab] = useState<'annotations' | 'links'>('annotations')
@@ -172,6 +174,7 @@ export function AnnotationSidebar ({
                     ) : null}
                   </button>
 
+                  {noteLinks(item)}
                   {editing ? (
                     <div className="ann-editor">
                       <textarea
