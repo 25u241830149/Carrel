@@ -4,8 +4,9 @@
   display: flex;
   flex-direction: column;
   background: var(--bg-surface);
-  border: 1px solid var(--line);
-  border-radius: 14px;
+  border: 1px solid var(--border-surface);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-sm);
   overflow: hidden;
   min-height: 580px;
 }
@@ -24,7 +25,8 @@
 .studio-shell.studio-modal {
   width: min(1240px, 95vw);
   height: min(820px, 90vh);
-  box-shadow: 0 20px 56px rgba(24, 30, 26, 0.22);
+  border-radius: var(--radius-modal);
+  box-shadow: var(--shadow-lg);
 }
 
 .studio-modal-head {
@@ -32,7 +34,7 @@
   align-items: center;
   justify-content: space-between;
   padding: 12px 18px;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--border-surface);
   background: var(--bg-app);
 }
 
@@ -59,7 +61,7 @@
 }
 
 .studio-side {
-  border-right: 1px solid var(--line);
+  border-right: 1px solid var(--border-surface);
   background: var(--bg-inset);
   padding: var(--space-4);
   display: flex;
@@ -93,7 +95,7 @@
   align-items: center;
   gap: 6px;
   padding: 4px 6px;
-  border-radius: 7px;
+  border-radius: var(--radius-icon);
   font-size: var(--type-control);
   color: var(--ink);
   cursor: pointer;
@@ -112,7 +114,7 @@
   flex-shrink: 0;
   font-size: var(--type-meta);
   padding: 1px 5px;
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   background: var(--brand-soft);
   color: var(--brand-strong);
 }
@@ -132,7 +134,7 @@
   width: 100%;
   height: var(--control-height);
   border: 1px solid var(--line-strong);
-  border-radius: 8px;
+  border-radius: var(--radius-input);
   padding: 7px 10px;
   font-size: var(--type-control);
   background: var(--bg-paper);
@@ -157,7 +159,7 @@
   width: 100%;
   height: var(--button-height);
   border: 1px solid var(--line-strong);
-  border-radius: 7px;
+  border-radius: var(--radius-input);
   padding: 4px 6px;
   font-size: var(--type-control);
   background: var(--bg-paper);
@@ -188,10 +190,15 @@
 .studio-saved-item {
   display: flex;
   align-items: center;
-  border: 1px solid var(--line);
-  border-radius: 8px;
+  border: 1px solid var(--border-surface);
+  border-radius: var(--radius-icon);
   background: var(--bg-paper);
   overflow: hidden;
+}
+
+.studio-saved-item:hover {
+  background: var(--bg-hover);
+  border-color: var(--border-hover);
 }
 
 .studio-saved-item.is-active {
@@ -305,7 +312,7 @@
   border: 1px solid var(--evidence-border);
   background: var(--evidence-soft);
   color: var(--evidence-text);
-  border-radius: 7px;
+  border-radius: var(--radius-sm);
   padding: 3px 9px;
   font-size: var(--type-meta);
   font-weight: 500;
@@ -336,7 +343,7 @@
   flex-wrap: wrap;
   gap: var(--space-3);
   padding: var(--space-3) var(--space-5);
-  border-bottom: 1px solid #ece7dc;
+  border-bottom: 1px solid var(--border-surface);
   background: var(--bg-surface);
 }
 
@@ -371,8 +378,8 @@
 }
 
 .quiz-card {
-  border: 1px solid var(--line);
-  border-radius: 12px;
+  border: 1px solid var(--border-surface);
+  border-radius: var(--radius-card);
   padding: var(--space-4) var(--space-5);
   background: var(--bg-surface);
   display: flex;
@@ -451,7 +458,7 @@
   gap: 10px;
   text-align: left;
   padding: 9px 12px;
-  border-radius: 9px;
+  border-radius: var(--radius-button);
   border: 1px solid var(--line-strong);
   background: var(--bg-paper);
   cursor: pointer;
@@ -511,7 +518,7 @@
 .quiz-subjective textarea {
   width: 100%;
   border: 1px solid var(--line-strong);
-  border-radius: 9px;
+  border-radius: var(--radius-input);
   padding: 10px 12px;
   font-size: var(--type-body);
   line-height: 1.6;
@@ -527,7 +534,7 @@
 }
 
 .quiz-feedback {
-  border-top: 1px solid #eae5d9;
+  border-top: 1px solid var(--border-surface);
   padding-top: 12px;
   display: flex;
   flex-direction: column;
@@ -580,7 +587,7 @@
   flex-wrap: wrap;
   gap: var(--space-3);
   padding: var(--space-3) var(--space-5);
-  border-bottom: 1px solid #ece7dc;
+  border-bottom: 1px solid var(--border-surface);
   background: var(--bg-surface);
 }
 
@@ -641,7 +648,7 @@
 }
 
 .mm-detail {
-  border-left: 1px solid var(--line);
+  border-left: 1px solid var(--border-surface);
   background: var(--bg-surface);
   padding: 16px;
   display: flex;

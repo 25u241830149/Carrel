@@ -8,12 +8,6 @@
   /* ~2.2% monochrome paper fiber micro-grain (inline SVG, zero network requests) */
   --paper-grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160' viewBox='0 0 160 160'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23g)' opacity='0.024'/%3E%3C/svg%3E");
 
-  /* soft surface elevation & top highlight */
-  --desk-hairline: rgba(60, 62, 54, 0.085);
-  --desk-hairline-strong: rgba(60, 62, 54, 0.14);
-  --desk-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.78);
-  --desk-card-shadow: 0 1px 2px rgba(38, 42, 36, 0.04), 0 6px 20px rgba(38, 42, 36, 0.045), var(--desk-highlight);
-  --desk-sheet-shadow: 0 1px 2px rgba(38, 42, 36, 0.05), 0 10px 28px rgba(38, 42, 36, 0.075), inset 0 1px 0 rgba(255, 255, 255, 0.85);
   --desk-spine-gradient: linear-gradient(180deg, #e1cfa9 0%, var(--accent-gold) 55%, #ccb385 100%);
 }
 
@@ -33,11 +27,11 @@
 /* ---------- 2. Quiet desk hierarchy (surfaces over borders) ---------- */
 
 .app .topbar {
-  border-bottom-color: var(--desk-hairline);
+  border-bottom-color: var(--border-surface);
 }
 
 .app .ws-head {
-  border-bottom-color: var(--desk-hairline);
+  border-bottom-color: var(--border-surface);
 }
 
 .app .pane {
@@ -48,38 +42,28 @@
   background-color: var(--bg-paper);
 }
 
-.app .pdf-page,
-.app .md-page {
-  background-color: var(--bg-paper);
-  box-shadow: var(--desk-sheet-shadow);
-}
-
 .app .notes-detail {
   background-color: var(--bg-paper);
-  border: 1px solid rgba(60, 62, 54, 0.06);
-  border-radius: 12px;
-  box-shadow: var(--desk-sheet-shadow);
+  border: 1px solid var(--border-surface);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-panel);
 }
 
 .app .table,
 .app .library-detail,
 .app .course-unfiled {
   background-color: var(--bg-surface);
-  border-color: var(--desk-hairline);
-  box-shadow: var(--desk-card-shadow);
+  border-color: var(--border-surface);
+  box-shadow: var(--shadow-sm);
 }
 
 .app .table th {
-  border-bottom-color: var(--desk-hairline);
-}
-
-.app .table td {
-  border-bottom-color: rgba(60, 62, 54, 0.06);
+  border-bottom-color: var(--border-surface);
 }
 
 .app .course-unfiled:hover {
-  background-color: #f4f1ea;
-  border-color: var(--desk-hairline-strong);
+  background-color: var(--bg-hover);
+  border-color: var(--border-hover);
 }
 
 /* Home continue reading card + recessed thumbnail stage */
@@ -87,8 +71,8 @@
   position: relative;
   overflow: hidden;
   background-color: var(--bg-surface);
-  border-color: var(--desk-hairline);
-  box-shadow: var(--desk-card-shadow);
+  border-color: var(--border-surface);
+  box-shadow: var(--shadow-sm);
 }
 
 .app .home .continue-thumb-stage {
@@ -97,7 +81,7 @@
   align-items: center;
   justify-content: center;
   padding: var(--space-3);
-  border-radius: 10px;
+  border-radius: var(--radius-button);
   background-color: var(--bg-pdf-stage);
   background-image: var(--paper-grain);
   background-size: 160px 160px;
@@ -392,10 +376,10 @@
   align-items: center;
   text-align: center;
   padding: 18px 16px 16px;
-  border: 1px solid var(--desk-hairline);
-  border-radius: 14px;
+  border: 1px solid var(--border-surface);
+  border-radius: var(--radius-card);
   background: linear-gradient(180deg, var(--bg-surface) 0%, #f6f3ec 100%);
-  box-shadow: var(--desk-card-shadow);
+  box-shadow: var(--shadow-sm);
 }
 .app .ai-welcome-icon {
   width: 54px;
@@ -433,7 +417,7 @@
   padding: 4px 9px;
   border-radius: 999px;
   background: var(--bg-paper);
-  border: 1px solid var(--desk-hairline);
+  border: 1px solid var(--border-surface);
   color: var(--ink-2);
   font-size: var(--type-meta);
 }
@@ -483,13 +467,13 @@
   gap: var(--space-2);
   min-height: 108px;
   padding: var(--space-3) var(--space-4) var(--space-3) var(--space-5);
-  border: 1px solid var(--desk-hairline);
-  border-radius: 12px;
+  border: 1px solid var(--border-surface);
+  border-radius: var(--radius-card);
   background: var(--bg-paper);
-  box-shadow: var(--desk-card-shadow);
+  box-shadow: var(--shadow-sm);
   text-align: left;
   overflow: hidden;
-  transition: transform var(--motion-fast), box-shadow var(--motion-fast), border-color var(--motion-fast);
+  transition: box-shadow var(--motion-fast), border-color var(--motion-fast);
 }
 .app .course-book-card::before {
   content: "";
@@ -501,10 +485,11 @@
   background: var(--spine-color, var(--accent-gold));
   opacity: 0.88;
 }
-.app .course-book-card:hover {
-  transform: translateY(-2px);
-  border-color: var(--desk-hairline-strong);
-  box-shadow: 0 2px 4px rgba(38, 42, 36, 0.05), 0 10px 24px rgba(38, 42, 36, 0.08), var(--desk-highlight);
+.app .course-book-card:hover,
+.app .course-shelf-card:hover,
+.app .home .note-previews .note-preview:hover {
+  border-color: var(--border-hover);
+  box-shadow: var(--shadow-panel);
 }
 .app .course-book-top {
   width: 100%;
@@ -583,12 +568,12 @@
 .app .home .note-previews .note-preview {
   position: relative;
   padding: var(--space-3) var(--space-4);
-  border: 1px solid var(--desk-hairline);
-  border-radius: 11px;
+  border: 1px solid var(--border-surface);
+  border-radius: var(--radius-card);
   background: var(--bg-paper);
-  box-shadow: var(--desk-card-shadow);
+  box-shadow: var(--shadow-sm);
   overflow: hidden;
-  transition: transform var(--motion-fast), box-shadow var(--motion-fast), border-color var(--motion-fast);
+  transition: box-shadow var(--motion-fast), border-color var(--motion-fast);
 }
 .app .home .note-previews .note-preview.has-refs::before {
   content: "";
@@ -599,11 +584,6 @@
   width: 3px;
   border-radius: 0 3px 3px 0;
   background: var(--desk-spine-gradient);
-}
-.app .home .note-previews .note-preview:hover {
-  transform: translateY(-1px);
-  border-color: var(--desk-hairline-strong);
-  box-shadow: 0 2px 4px rgba(38, 42, 36, 0.05), 0 8px 20px rgba(38, 42, 36, 0.075);
 }
 
 /* CoursesPage full hardcover shelf grid */
@@ -619,13 +599,13 @@
   flex-direction: column;
   gap: var(--space-3);
   padding: var(--space-5) var(--space-5) var(--space-4) var(--space-6);
-  border: 1px solid var(--desk-hairline);
-  border-radius: 14px;
+  border: 1px solid var(--border-surface);
+  border-radius: var(--radius-card);
   background: var(--bg-paper);
-  box-shadow: var(--desk-card-shadow);
+  box-shadow: var(--shadow-sm);
   text-align: left;
   overflow: hidden;
-  transition: transform var(--motion-fast), box-shadow var(--motion-fast), border-color var(--motion-fast);
+  transition: box-shadow var(--motion-fast), border-color var(--motion-fast);
 }
 .app .course-shelf-card::before {
   content: "";
@@ -635,11 +615,6 @@
   bottom: 0;
   width: 6px;
   background: var(--spine-color, var(--accent-gold));
-}
-.app .course-shelf-card:hover {
-  transform: translateY(-2px);
-  border-color: var(--desk-hairline-strong);
-  box-shadow: 0 2px 4px rgba(38, 42, 36, 0.05), 0 12px 28px rgba(38, 42, 36, 0.085), var(--desk-highlight);
 }
 .app .course-shelf-card.is-archived {
   background: var(--surface-2);
@@ -670,7 +645,7 @@
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
   padding: var(--space-2) var(--space-3);
-  border-radius: 10px;
+  border-radius: var(--radius-button);
   background: var(--bg-app);
   background-image: var(--paper-grain);
   background-size: 160px 160px;
@@ -742,13 +717,10 @@
 }
 
 .app .workspace .pane {
-  border-radius: 14px;
+  border-radius: var(--radius-card);
   overflow: hidden;
-  border: 1px solid rgba(60, 62, 54, 0.09);
-  box-shadow:
-    0 1px 2px rgba(38, 42, 36, 0.06),
-    0 10px 26px rgba(38, 42, 36, 0.08),
-    inset 0 1px 0 rgba(255, 255, 255, 0.88);
+  border: 1px solid var(--border-surface);
+  box-shadow: var(--shadow-panel);
 }
 
 /* Reading & Note panes are crisp primary paper sheets; AI pane sits gently softer between them */
@@ -800,10 +772,10 @@
 
 /* Collapsed pane rail becomes a floating rounded desk ruler */
 .app .workspace .pane-rail {
-  border-radius: 12px;
-  border: 1px solid rgba(60, 62, 54, 0.09);
+  border-radius: var(--radius-card);
+  border: 1px solid var(--border-surface);
   background-color: var(--bg-inset);
-  box-shadow: var(--desk-card-shadow);
+  box-shadow: var(--shadow-sm);
 }
 .app .workspace .pane-rail:hover {
   background-color: var(--bg-paper);

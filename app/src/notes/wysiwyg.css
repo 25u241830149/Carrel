@@ -254,8 +254,8 @@
   margin-bottom: 10px;
   background: var(--bg-surface);
   border: 1px solid var(--line-strong);
-  border-radius: 8px;
-  box-shadow: 0 4px 12px rgba(34, 41, 37, 0.08);
+  border-radius: var(--radius-input);
+  box-shadow: var(--shadow-pop);
 }
 
 .wysiwyg-table-bar button {
@@ -264,7 +264,7 @@
   color: var(--ink-2);
   font-size: var(--type-meta);
   padding: 3px 8px;
-  border-radius: 6px;
+  border-radius: var(--radius-icon);
   cursor: pointer;
 }
 
@@ -416,7 +416,7 @@
   font-size: var(--type-support);
   padding: 8px 10px;
   border: 1px solid var(--line-strong);
-  border-radius: 8px;
+  border-radius: var(--radius-input);
   background: var(--bg-paper);
   color: var(--ink);
   resize: vertical;
@@ -506,7 +506,7 @@
   background: var(--ink);
   color: var(--bg-app);
   border-radius: 10px;
-  box-shadow: 0 8px 22px rgba(24, 30, 26, 0.22);
+  box-shadow: var(--shadow-pop);
 }
 
 .wysiwyg-bubble button {
@@ -515,7 +515,7 @@
   color: #eae8e1;
   font-size: var(--type-meta);
   padding: 4px 6px;
-  border-radius: 6px;
+  border-radius: var(--radius-icon);
   cursor: pointer;
   line-height: 1.2;
   white-space: nowrap;
@@ -557,8 +557,8 @@
   padding: 6px;
   background: var(--bg-surface);
   border: 1px solid var(--line-strong);
-  border-radius: 12px;
-  box-shadow: 0 12px 30px rgba(34, 41, 37, 0.14);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-pop);
 }
 
 .wysiwyg-slash-item {
@@ -570,7 +570,7 @@
   padding: 7px 10px;
   border: none;
   background: transparent;
-  border-radius: 8px;
+  border-radius: var(--radius-icon);
   text-align: left;
   cursor: pointer;
   color: var(--ink);

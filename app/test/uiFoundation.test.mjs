@@ -55,3 +55,10 @@ test('UI headings stay distinct and auxiliary text stays at least 12px', () => {
   assert.ok(sizes.every((size, i) => size >= 12 && (i === 0 || size < sizes[i - 1])))
   assert.equal(token('type-control'), token('type-support'))
 })
+
+test('surface roles have ordered corners and distinct shadows', () => {
+  const corners = ['sm', 'icon', 'button', 'input', 'card', 'modal'].map(role => token('radius-' + role))
+  assert.ok(corners.every((value, i) => /^\d+px$/.test(value) && (!i || parseInt(value) > parseInt(corners[i - 1]))))
+  const shadows = ['sm', 'panel', 'pop', 'lg'].map(role => token('shadow-' + role))
+  assert.equal(new Set(shadows).size, shadows.length)
+})

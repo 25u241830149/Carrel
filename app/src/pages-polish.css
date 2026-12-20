@@ -167,7 +167,7 @@
   margin: 2px 0 14px;
   padding: 12px 14px;
   border: 1px solid var(--line);
-  border-radius: var(--radius-input);
+  border-radius: var(--radius-card);
   background: var(--bg-surface);
 }
 .modal.settings-modal .demo-note p { margin: 0; color: var(--ink-2); font-size: var(--type-support); line-height: 1.75; }

@@ -28,7 +28,7 @@
   grid-template-columns: 1fr auto;
   align-items: center;
   padding: var(--space-3) var(--space-4);
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--border-surface);
 }
 .recovery-head strong { font-size: var(--type-panel); line-height: var(--leading-heading); font-weight: 600; }
 .recovery-head .icon-btn { margin-right: -6px; }
@@ -52,7 +52,7 @@
   gap: 8px;
   padding: 12px 0;
 }
-.recovery-list li + li { border-top: 1px solid var(--line); }
+.recovery-list li + li { border-top: 1px solid var(--divider); }
 .recovery-info span {
   display: block;
   overflow: hidden;
@@ -84,7 +84,7 @@
   align-items: center;
   justify-content: space-between;
   padding: var(--space-3) var(--space-4);
-  border-top: 1px solid var(--line);
+  border-top: 1px solid var(--border-surface);
   color: var(--muted);
   font-size: var(--type-support);
 }

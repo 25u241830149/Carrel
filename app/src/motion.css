@@ -259,7 +259,7 @@
   border: 1px solid var(--border-default);
   border-radius: var(--radius-sm);
   background: var(--bg-paper);
-  box-shadow: var(--shadow-paper);
+  box-shadow: var(--shadow-panel);
 }
 
 .doc-skeleton-paper.is-image {

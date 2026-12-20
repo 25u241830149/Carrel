@@ -15,7 +15,7 @@
   height: 100%;
   background: var(--bg-surface);
   border-left: 1px solid var(--line-strong);
-  box-shadow: -12px 0 32px rgba(28, 34, 30, 0.12);
+  box-shadow: var(--shadow-lg);
   display: flex;
   flex-direction: column;
 }
@@ -26,7 +26,7 @@
   justify-content: space-between;
   gap: 8px;
   padding: var(--space-3) var(--space-4);
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--border-surface);
 }
 
 .rel-head-title {
@@ -93,7 +93,7 @@
   color: var(--faint);
   padding: 8px 10px;
   background: var(--bg-app);
-  border-radius: 8px;
+  border-radius: var(--radius-card);
 }
 
 .rel-list {
@@ -105,9 +105,9 @@
 .rel-item {
   width: 100%;
   text-align: left;
-  border: 1px solid var(--line);
+  border: 1px solid var(--border-surface);
   background: var(--bg-paper);
-  border-radius: 9px;
+  border-radius: var(--radius-card);
   padding: 8px 10px;
   display: flex;
   flex-direction: column;
@@ -117,7 +117,7 @@
 }
 
 .rel-item:hover {
-  border-color: #c8c1b2;
+  border-color: var(--border-hover);
   background: var(--bg-hover);
 }
 
@@ -155,9 +155,9 @@
 }
 
 .rel-card {
-  border: 1px solid var(--line);
+  border: 1px solid var(--border-surface);
   background: var(--bg-paper);
-  border-radius: 10px;
+  border-radius: var(--radius-card);
   overflow: hidden;
 }
 
@@ -202,7 +202,7 @@
   color: var(--evidence-text);
   background: var(--evidence-soft);
   padding: 1px 5px;
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
 }
 
 .rel-quote-text {
@@ -232,7 +232,7 @@
   font-size: var(--type-meta);
   font-weight: 600;
   padding: 1px 6px;
-  border-radius: 5px;
+  border-radius: var(--radius-sm);
 }
 
 .rel-kind.is-document { background: var(--brand-soft); color: var(--brand-strong); }
@@ -271,7 +271,7 @@
   border: 1px solid var(--evidence-border);
   background: var(--evidence-soft);
   color: var(--evidence-text);
-  border-radius: 7px;
+  border-radius: var(--radius-sm);
   padding: 2px 8px;
   font-size: var(--type-meta);
   font-weight: 500;
@@ -308,7 +308,7 @@
   align-items: center;
   gap: 8px;
   padding: 5px 8px;
-  border-radius: 7px;
+  border-radius: var(--radius-icon);
   font-size: var(--type-control);
   color: var(--ink);
   cursor: pointer;
