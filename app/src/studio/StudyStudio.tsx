@@ -3,8 +3,9 @@
 // Interactive Quizzes (Choice / Concept / Scenario) & Interactive Mind Maps,
 // supporting multi-file + course-note source selection and built-in HCI local demo.
 
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { ActionDialog } from '../components/ActionDialog'
+import { useModalA11y } from '../lib/useModalA11y'
 import { textCache, useStore } from '../store'
 import { activeRoute, authReady } from '../lib/providers'
 import { allocateBudget } from '../lib/contextEngine'
@@ -36,6 +37,20 @@ import { IconClose, IconMinus, IconPlus, IconTrash } from '../components/Icons'
 import './studio.css'
 
 type StudioTab = 'quiz' | 'mindmap'
+
+function keepTabInStudio (event: KeyboardEvent<HTMLDivElement>) {
+  if (event.key !== 'Tab' || event.defaultPrevented) return
+  const controls = event.currentTarget.querySelectorAll<HTMLElement>(
+    'button:enabled, input:enabled, textarea:enabled, [tabindex="0"]'
+  )
+  const first = controls[0]
+  const last = controls[controls.length - 1]
+  if (event.target === (event.shiftKey ? first : last)) {
+    event.preventDefault()
+    const next = event.shiftKey ? last : first
+    next.focus()
+  }
+}
 
 function QuestionCount ({ label, value, max, onChange }: {
   label: string
@@ -125,6 +140,13 @@ export function StudyStudio ({
   const [gradingId, setGradingId] = useState<string | null>(null)
   const [activeQuizId, setActiveQuizId] = useState<string | null>(() => courseQuizzes[0]?.id ?? null)
   const [activeMapId, setActiveMapId] = useState<string | null>(() => courseMaps[0]?.id ?? null)
+
+  const modal = variant === 'modal'
+  const initialTab = useRef<HTMLButtonElement>(null)
+  useModalA11y(modal, () => onClose?.())
+  useEffect(() => {
+    if (modal) initialTab.current?.focus({ preventScroll: true })
+  }, [modal])
 
   // Keep selections synced if course changes
   useEffect(() => {
@@ -388,7 +410,13 @@ export function StudyStudio ({
   }
 
   return (
-    <div className={`studio-shell studio-${variant}`}>
+    <div
+      className={`studio-shell studio-${variant}`}
+      role={modal ? 'dialog' : undefined}
+      aria-modal={modal || undefined}
+      aria-labelledby={modal ? 'studio-title' : undefined}
+      onKeyDown={modal ? keepTabInStudio : undefined}
+    >
       {pendingDelete && (
         <ActionDialog
           danger
@@ -405,12 +433,12 @@ export function StudyStudio ({
           <p>{pendingDelete.kind === '题库' ? '题目及答题记录' : '导图及所有分支'}将永久删除，无法恢复。原资料和笔记会保留。</p>
         </ActionDialog>
       )}
-      {variant === 'modal' ? (
+      {modal ? (
         <div className="studio-modal-head">
           <div className="studio-modal-title">
-            <h3>学习工坊</h3>
-            <div className="seg seg-small" role="tablist">
-              <button type="button" aria-pressed={tab === 'quiz'} onClick={() => setTab('quiz')}>
+            <h3 id="studio-title">学习工坊</h3>
+            <div className="seg seg-small" role="group" aria-label="学习方式">
+              <button ref={initialTab} type="button" aria-pressed={tab === 'quiz'} onClick={() => setTab('quiz')}>
                 自测题库 ({courseQuizzes.length})
               </button>
               <button type="button" aria-pressed={tab === 'mindmap'} onClick={() => setTab('mindmap')}>

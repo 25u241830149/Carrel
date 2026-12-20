@@ -112,7 +112,7 @@ export function CoursePage () {
   }
 
   return (
-    <div className="page course-page">
+    <div className={`page course-page${tab === 'studio' ? ' course-studio' : ''}`}>
       {pending && (
         <ActionDialog
           danger

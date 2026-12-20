@@ -97,6 +97,8 @@ export function MindMapCanvas ({
   const [zoom, setZoom] = useState(0.84)
   const [pan, setPan] = useState({ x: 8, y: 8 })
   const svgRef = useRef<SVGSVGElement>(null)
+  const autoFit = useRef(true)
+  const minZoom = useRef(0.45)
   const dragRef = useRef<{ startX: number; startY: number; origX: number; origY: number } | null>(null)
 
   const layout = useMemo(() => layoutTree(artifact.root, collapsed), [artifact.root, collapsed])
@@ -115,15 +117,14 @@ export function MindMapCanvas ({
   }
 
   const resetView = useCallback(() => {
+    autoFit.current = true
     const svg = svgRef.current
-    if (!svg) {
-      setZoom(0.82)
-      setPan({ x: 8, y: 8 })
-      return
-    }
-    const vw = svg.clientWidth || 680
-    const vh = svg.clientHeight || 560
-    const fit = Math.max(0.48, Math.min(1, Number(Math.min((vw - 24) / layout.width, (vh - 24) / layout.height).toFixed(2))))
+    if (!svg || svg.clientWidth <= 24 || svg.clientHeight <= 24) return
+    const vw = svg.clientWidth
+    const vh = svg.clientHeight
+    const fit = Math.min(1, (vw - 24) / layout.width, (vh - 24) / layout.height)
+    // A large map may need a wider overview than the standard zoom range.
+    minZoom.current = Math.min(0.45, fit)
     const offsetX = Math.max(8, Math.round((vw - layout.width * fit) / 2))
     const offsetY = Math.max(8, Math.round((vh - layout.height * fit) / 2))
     setZoom(fit)
@@ -132,7 +133,19 @@ export function MindMapCanvas ({
 
   useEffect(() => {
     resetView()
+    const svg = svgRef.current
+    if (!svg) return
+    const observer = new ResizeObserver(() => {
+      if (autoFit.current) resetView()
+    })
+    observer.observe(svg)
+    return () => observer.disconnect()
   }, [artifact.id, resetView])
+
+  const changeZoom = (delta: number) => {
+    autoFit.current = false
+    setZoom((z) => Math.max(minZoom.current, Math.min(1.8, Number((z + delta).toFixed(2)))))
+  }
 
   const onPointerDown = (e: ReactPointerEvent<SVGSVGElement>) => {
     if ((e.target as HTMLElement).closest('[data-node-hit="1"]')) return
@@ -142,6 +155,7 @@ export function MindMapCanvas ({
 
   const onPointerMove = (e: ReactPointerEvent<SVGSVGElement>) => {
     if (!dragRef.current) return
+    autoFit.current = false
     setPan({
       x: dragRef.current.origX + (e.clientX - dragRef.current.startX),
       y: dragRef.current.origY + (e.clientY - dragRef.current.startY)
@@ -155,8 +169,9 @@ export function MindMapCanvas ({
   const onWheel = (e: ReactWheelEvent<SVGSVGElement>) => {
     if (e.ctrlKey || e.metaKey) {
       e.preventDefault()
-      setZoom((z) => Math.max(0.45, Math.min(1.8, Number((z - e.deltaY * 0.0012).toFixed(2)))))
+      changeZoom(-e.deltaY * 0.0012)
     } else {
+      autoFit.current = false
       setPan((p) => ({ x: p.x - e.deltaX * 0.6, y: p.y - e.deltaY * 0.6 }))
     }
   }
@@ -169,11 +184,11 @@ export function MindMapCanvas ({
           {artifact.isDemo ? <span className="studio-demo-pill">HCI 本地演示</span> : null}
         </div>
         <div className="mm-controls">
-          <button type="button" className="btn btn-ghost btn-small" title="缩小导图" aria-label="缩小导图" onClick={() => setZoom((z) => Math.max(0.45, Number((z - 0.12).toFixed(2))))}>
+          <button type="button" className="btn btn-ghost btn-small" title="缩小导图" aria-label="缩小导图" onClick={() => changeZoom(-0.12)}>
             <IconMinus size={14} />
           </button>
           <span className="mm-zoom-val">{Math.round(zoom * 100)}%</span>
-          <button type="button" className="btn btn-ghost btn-small" title="放大导图" aria-label="放大导图" onClick={() => setZoom((z) => Math.min(1.8, Number((z + 0.12).toFixed(2))))}>
+          <button type="button" className="btn btn-ghost btn-small" title="放大导图" aria-label="放大导图" onClick={() => changeZoom(0.12)}>
             <IconPlus size={14} />
           </button>
           <button type="button" className="btn btn-ghost btn-small" onClick={resetView}>

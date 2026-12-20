@@ -65,6 +65,7 @@
 /* ---------- modal backdrops & dialogs ---------- */
 
 .modal-backdrop,
+.studio-modal-backdrop,
 .action-dialog::backdrop,
 .search-backdrop,
 .search-overlay,
@@ -74,6 +75,7 @@
 }
 
 .modal-backdrop .modal,
+.studio-modal,
 .action-dialog[open],
 .search-backdrop .search-panel,
 .search-overlay .search-panel,
@@ -324,6 +326,8 @@
   .anno-popover,
   .reader-toolbar,
   .modal-backdrop,
+  .studio-modal-backdrop,
+  .studio-modal,
   .action-dialog::backdrop,
   .action-dialog[open],
   .search-backdrop,

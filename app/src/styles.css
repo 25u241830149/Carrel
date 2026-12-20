@@ -638,12 +638,42 @@ button.ws-crumb {
   font-size: var(--type-control);
   white-space: nowrap;
 }
-button.ws-crumb:not(:first-child) { overflow: hidden; text-overflow: ellipsis; }
 button.ws-crumb:hover { color: var(--brand-primary); }
+.ws-name { position: relative; min-width: 0; }
+.ws-name:has(.ws-crumb) { max-width: 30vw; }
+.ws-name > :first-child {
+  display: block;
+  width: 100%;
+  text-align: left;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.ws-name-tip {
+  position: absolute;
+  z-index: 50;
+  top: calc(100% + var(--space-2));
+  left: 0;
+  width: max-content;
+  max-width: min(440px, 50vw);
+  padding: var(--space-2) var(--space-3);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-surface);
+  border-radius: var(--radius-button);
+  box-shadow: var(--shadow-pop);
+  color: var(--ink);
+  font-size: var(--type-control);
+  overflow-wrap: anywhere;
+  pointer-events: none;
+  visibility: hidden;
+  animation: ws-name-reveal 0s 300ms forwards;
+}
+@keyframes ws-name-reveal { to { visibility: visible; } }
 .ws-sep { color: var(--line-strong); }
-.ws-file { font-size: var(--type-body); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 40ch; }
+.ws-file { font-size: var(--type-body); font-weight: 600; max-width: 40ch; }
+.ws-path > :not(.ws-name), .ws-actions { flex: none; }
 .ws-page { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.ws-actions { margin-left: auto; display: flex; align-items: center; gap: 8px; }
+.ws-actions { margin-left: auto; display: flex; align-items: center; gap: 8px; white-space: nowrap; }
 .save-state { font-size: var(--type-meta); color: var(--faint); }
 .save-state.is-saving { color: var(--warning-text); }
 .save-state.is-error { color: var(--danger-text); }
