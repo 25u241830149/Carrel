@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react'
 import { currentDraft } from '../courses/questionDrafts'
+import { Evidence } from '../evidence/Evidence'
 import { questionBlockReason } from '../courses/documentTabs'
 import { textCache, useStore } from '../store'
 import type { ChatMessage, ContextScope, ReasoningEffort } from '../types'
@@ -958,7 +959,7 @@ function Message ({ message }: { message: ChatMessage }) {
 
   return (
     // >>> integration:unified-content-index
-    <div ref={rootRef} className={`msg msg-${message.role}${focused ? ' is-focused' : ''}`}>
+    <div ref={rootRef} data-message-id={message.id} className={`msg msg-${message.role}${focused ? ' is-focused' : ''}`}>
       <div className="msg-head">
         {isUser ? null : <span className="msg-who">{`${message.providerName ?? 'AI'}${message.model ? ` · ${message.model}` : ''}`}</span>}
         {message.contextLabel ? <span className="msg-context">{message.contextLabel}</span> : null}
@@ -1068,6 +1069,7 @@ function Message ({ message }: { message: ChatMessage }) {
           )}
         </div>
       ) : null}
+      {!isUser && message.status !== 'streaming' && <Evidence message={message} />}
       {message.status === 'error' ? <p className="msg-error">{message.error}</p> : null}
       {message.status === 'stopped' ? <p className="msg-note">已停止生成</p> : null}
       {!isUser && message.status === 'done' ? (

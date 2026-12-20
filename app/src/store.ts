@@ -28,6 +28,7 @@ import {
 import { endpointOf, hotPresetModels } from './lib/catalog'
 import { extractPageTexts, dropPdf, loadPdf, renderPageImage, type PageImage } from './lib/pdf'
 import { regionInput } from './region/region'
+import { cropBounds } from './region/bounds'
 import { isOfficeDocument, isPdfMode } from './lib/office'
 import { parseAnswerMulti, stripCiteLines } from './lib/verify'
 import { assembleContext, buildCompactionPrompt, questionTarget, type PageAnnotationInput } from './lib/contextEngine'
@@ -85,7 +86,7 @@ interface Store extends PersistedState {
     draft?: SelectionDraft
     // <<< integration:course-reading-annotation
   } | null
-  focusQuote: { fileId: string; page: number; quote: string; nonce: number } | null
+  focusQuote: { fileId: string; page: number; quote: string; nonce: number; rects?: Rect[] } | null
   toasts: Toast[]
   streaming: { reqId: string; messageId: string } | null
   composerFocus: number
@@ -146,7 +147,7 @@ interface Store extends PersistedState {
   revealFile: (id: string) => void
 
   setSelection: (selection: Store['selection']) => void
-  focusOn: (fileId: string, page: number, quote: string) => void
+  focusOn: (fileId: string, page: number, quote: string, rects?: Rect[]) => void
   addAnnotation: (fileId: string, page: number, rects: Rect[], text: string) => void
   removeAnnotation: (id: string) => Promise<void>
   // >>> integration:course-reading-annotation
@@ -1353,8 +1354,8 @@ export const useStore = create<Store>((set, get) => {
     },
 
     setSelection: (selection) => set({ selection }),
-    focusOn: (fileId, page, quote) => {
-      set({ focusQuote: { fileId, page, quote, nonce: Date.now() } })
+    focusOn: (fileId, page, quote, rects) => {
+      set({ focusQuote: { fileId, page, quote, rects, nonce: Date.now() } })
     },
 
     addAnnotation: (fileId, page, rects, text) => {
@@ -2252,6 +2253,14 @@ export const useStore = create<Store>((set, get) => {
         page,
         withImage: Boolean(image),
         contextReceipt: assembled.receipt,
+        evidence: {
+          ...assembled.evidence,
+          hash: file.hash,
+          region: selectionDraft?.kind === 'region',
+          rects: selectionDraft?.kind === 'region'
+            ? [cropBounds(selectionDraft.selector.geometry)!]
+            : selectionDraft?.selector.type === 'document-text' ? selectionDraft.selector.rects : undefined
+        },
         docRegistry: assembled.docRegistry,
         toolTrace: []
       }

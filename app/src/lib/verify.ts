@@ -3,14 +3,15 @@ import type { Citation } from '../types'
 /**
  * Quote verification. The model proposes `@cite <page> | <quote>` lines; a
  * citation only becomes clickable evidence when the quote is found verbatim in
- * the page text we extracted ourselves. Punctuation and whitespace are ignored
+ * the page text we extracted ourselves. Ignore prose punctuation and whitespace
  * so that full-width/half-width drift does not break a real match.
  */
 export function normalize (input: string): string {
   return input
     .normalize('NFKC')
     .toLowerCase()
-    .replace(/[\s\p{P}\p{S}]/gu, '')
+    // Treat operators as content. Dropping them makes a == b match a != b.
+    .replace(/[\s\p{P}]/gu, char => '!%&*+-/:?@_#\\'.includes(char) ? char : '')
 }
 
 export interface ParsedAnswer {

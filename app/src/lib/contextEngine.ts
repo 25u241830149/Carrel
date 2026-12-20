@@ -89,6 +89,7 @@ export interface ContextAssemblyResult {
   messages: AIMessage[]
   label: string
   receipt: ContextReceipt
+  evidence: Omit<NonNullable<import('../types').ChatMessage['evidence']>, 'hash'>
   docRegistry: DocManifestEntry[]
   toolsEnabled: boolean
   toolsRecommended: boolean
@@ -501,14 +502,23 @@ export function assembleContext (input: ContextAssemblyInput): ContextAssemblyRe
 
   // Format volatile focus block (NEVER placed in the cached prefix).
   const focusParts: string[] = []
+  const evidence: ContextAssemblyResult['evidence'] = {}
   const today = new Date().toISOString().slice(0, 10)
   const activeDocLabel = multiDoc ? `${activeKey}《${input.activeFile.name}》` : `《${input.activeFile.name}》`
   focusParts.push(`当前日期：${today}\n当前阅读位置：${activeDocLabel} · 第 ${input.page} 页`)
   if (selection?.text?.trim()) {
-    focusParts.push(`【当前划选内容】\n${trimToTokenBudget(selection.text.trim(), Math.min(2000, Math.floor(budget.sourceBudget * 0.25)))}`)
+    const text = trimToTokenBudget(selection.text.trim(), Math.min(2000, Math.floor(budget.sourceBudget * 0.25)))
+    focusParts.push(`【当前划选内容】\n${text}`)
+    if (!(input.region && input.hasImage)) {
+      evidence.text = text
+      evidence.truncated = text !== selection.text.trim()
+    }
   }
   const annBlock = formatAnnotations(input.page, annotations)
-  if (annBlock) focusParts.push(trimToTokenBudget(annBlock, 1200))
+  if (annBlock) {
+    evidence.annotations = trimToTokenBudget(annBlock, 1200)
+    focusParts.push(evidence.annotations)
+  }
 
   let mode: ContextReceipt['mode'] = input.scope === 'selection' ? 'selection' : 'page'
   let prefixMessage: AIMessage | null = null
@@ -561,6 +571,7 @@ export function assembleContext (input: ContextAssemblyInput): ContextAssemblyRe
     if (fullTokens + focusTokens <= budget.sourceBudget) {
       // Full-context mode with a prefix-stable message for prompt caching.
       mode = 'full'
+      evidence.notes = notes.filter(n => n.body.trim()).map(n => n.title || '未命名笔记')
       prefixCached = true
       pagesIncluded = pagesTotal
       sourceTokens = fullTokens + focusTokens
@@ -663,6 +674,11 @@ export function assembleContext (input: ContextAssemblyInput): ContextAssemblyRe
         }
       }
 
+      evidence.pages = orderedDocs.map(doc => ({
+        fileId: doc.id, name: doc.name,
+        pages: orderedPicked.filter(u => u.fileId === doc.id && u.page).map(u => u.page!)
+      })).filter(entry => entry.pages.length)
+      evidence.notes = orderedPicked.filter(u => u.kind === 'note').map(u => u.fileName)
       inlineSourceBlock = pickedBlocks.join('\n\n')
       pagesIncluded = orderedPicked.filter((u) => u.kind === 'page').length
       sourceTokens = estimateTokens(inlineSourceBlock) + focusTokens
@@ -757,6 +773,7 @@ export function assembleContext (input: ContextAssemblyInput): ContextAssemblyRe
     messages,
     label,
     receipt,
+    evidence,
     docRegistry,
     toolsEnabled,
     toolsRecommended,

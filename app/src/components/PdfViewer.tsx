@@ -10,6 +10,8 @@ import {
   type ReactNode
 } from 'react'
 import { TextLayer } from 'pdfjs-dist'
+import { useStore } from '../store'
+import { cropBounds } from '../region/bounds'
 import type { PDFDocumentProxy } from 'pdfjs-dist'
 import { cachedPdf, loadPdf } from '../lib/pdf'
 import {
@@ -70,7 +72,7 @@ interface Props {
   pdfPath?: string
   page: number
   zoom: number
-  focusQuote: { page: number; quote: string; nonce: number } | null
+  focusQuote: { page: number; quote: string; nonce: number; rects?: Rect[] } | null
   searchTerm?: string
   tool: ReaderTool
   /** Hand tool: a left drag pans the page instead of selecting text. */
@@ -810,7 +812,7 @@ interface PageProps {
   regionTool: boolean
   tool: ReaderTool
   searchTerm: string
-  flashQuote: { page: number; quote: string; nonce: number } | null
+  flashQuote: { page: number; quote: string; nonce: number; rects?: Rect[] } | null
   drag: DragState | null
   overlay?: (view: { page: number; rotation: Rotation; width: number; height: number }) => ReactNode
   register: (page: number, element: HTMLDivElement | null) => void
@@ -844,6 +846,10 @@ const PdfPage = memo(function PdfPage ({
   const [failed, setFailed] = useState(false)
   const [searchRects, setSearchRects] = useState<Rect[]>([])
   const [flash, setFlash] = useState<Rect[]>([])
+  const pending = useStore(s => s.selection?.fileId === s.workspace.activeTab && s.selection?.page === info.page ? s.selection : null)
+  const selector = pending?.draft?.selector
+  const selected = selector?.type === 'document-region' ? [cropBounds(selector.geometry)]
+    : selector?.type === 'document-text' ? selector.rects ?? [] : []
 
   const width = info.width * scale
   const height = info.height * scale
@@ -930,11 +936,20 @@ const PdfPage = memo(function PdfPage ({
   useEffect(() => {
     const element = pageRef.current
     if (!element || !tick || !flashQuote || flashQuote.page !== info.page) return
-    const rects = locateQuoteRects(element, flashQuote.quote)
+    const rects = flashQuote.rects?.length ? flashQuote.rects : locateQuoteRects(element, flashQuote.quote)
     if (!rects.length) return
     setFlash(rects)
-    const timer = setTimeout(() => setFlash([]), 2400)
-    return () => clearTimeout(timer)
+    const host = element.closest<HTMLElement>('.pdf-stage')
+    if (host) {
+      const box = element.getBoundingClientRect()
+      const top = box.top + rects[0][1] * box.height - host.getBoundingClientRect().top
+      if (top < 0 || top > host.clientHeight * .87) host.scrollTop += top - host.clientHeight * .35
+    }
+    const timer = setTimeout(() => {
+      setFlash([])
+      if (useStore.getState().focusQuote === flashQuote) useStore.setState({ focusQuote: null })
+    }, 2800)
+    return () => { clearTimeout(timer); setFlash([]) }
   }, [flashQuote, info.page, tick])
 
   return (
@@ -966,6 +981,8 @@ const PdfPage = memo(function PdfPage ({
           {overlay ? overlay({ page: info.page, rotation: info.rotation, width, height }) : null}
           {drag ? <DragPreview drag={drag} tool={tool} width={width} height={height} /> : null}
           <div className="flash-layer" aria-hidden="true">
+            {selected.map((r,i) => r && <span key={'pick'+i} className={'selection-wash' + (selector?.type === 'document-region' ? ' region' : '')}
+              style={{ left:r[0]*100+'%', top:r[1]*100+'%', width:r[2]*100+'%', height:r[3]*100+'%' }} />)}
             {flash.map((rect, index) => (
               <span
                 key={index}

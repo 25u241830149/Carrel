@@ -7,6 +7,7 @@ import { renderMarkdownDocument } from '../../lib/markdownDoc'
 import {
   captureContainerSelection,
   clearDomFindHighlights,
+  findRangesInContainer,
   paintDomFindHighlights,
   revealMarkdownQuote,
   scrollRangeIntoView,
@@ -111,6 +112,14 @@ export function MarkdownViewer ({
       for (const url of urls) URL.revokeObjectURL(url)
     }
   }, [file.path, rendered.html, showSource])
+
+  const pending = useStore(s => s.selection?.fileId === file.id ? s.selection.text : '')
+  useEffect(() => {
+    if (!pending || !contentRef.current || !CSS.highlights) return
+    const hit = findRangesInContainer(contentRef.current, pending)[0]
+    if (hit) CSS.highlights.set('carrel-selection', new Highlight(hit))
+    return () => { CSS.highlights.delete('carrel-selection') }
+  }, [pending, rendered.html, showSource])
 
   // Non-destructive find-in-page highlighting via CSS Custom Highlight API.
   useEffect(() => {

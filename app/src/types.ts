@@ -216,6 +216,17 @@ export interface ChatMessage {
   usage?: TokenUsage
   /** Context assembly receipt for transparency in the context popover. */
   contextReceipt?: ContextReceipt
+  /** Snapshot of this turn. Never store image bytes in chat history. */
+  evidence?: {
+    hash: string
+    text?: string
+    truncated?: boolean
+    region?: boolean
+    rects?: Rect[]
+    annotations?: string
+    pages?: { fileId: string; name: string; pages: number[] }[]
+    notes?: string[]
+  }
   /** Multi-file manifest snapshot used to resolve `[[D2:p12]]` citations. */
   docRegistry?: DocManifestEntry[]
   /** Read-only study tool invocations performed while answering. */
