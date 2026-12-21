@@ -378,7 +378,7 @@ export const WysiwygEditor = forwardRef<WysiwygHandle, WysiwygEditorProps>(funct
       }),
       MathInlineNode,
       MathBlockNode,
-      NoteImageNode
+      NoteImageNode.configure({ onOpenRef: id => onOpenRefLatest.current(id) })
     ],
     content: markdownToEditorHtml(markdown),
     editorProps: {

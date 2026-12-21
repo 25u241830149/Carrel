@@ -8,6 +8,7 @@ import type { CaptureDraft } from './contracts'
 export interface CaptureSourceInput {
   fileId: string
   region?: Extract<SelectionDraft, { kind: 'region' }>
+  textAnchor?: Extract<SelectionDraft, { kind: 'text' }>
   fileName: string
   page: number
   text: string

@@ -268,7 +268,8 @@ function SourceChoices ({ candidates, titles, onChange, disabled }: {
         const title = titles[resourceId] || '资料'
         if (selector.type !== 'document-text') {
           const label = selector.type === 'message' ? 'AI 回答' : selector.type === 'document-region'
-            ? '框选 · ' + title + ' · 第 ' + selector.page + ' 页' : title
+            ? '框选 · ' + title + ' · 第 ' + selector.page + ' 页' +
+              (candidates[first].regionImageId ? '' : '（截图不可用）') : title
           return <div key={first}>{checkbox(indices, label)}</div>
         }
         const open = expanded.has(first)

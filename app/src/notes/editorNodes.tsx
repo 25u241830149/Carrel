@@ -325,7 +325,8 @@ export const MathBlockNode = Node.create({
 
 // ─── 4. NoteImageNode (Local note-asset: Resolver) ────────────────────────
 
-function NoteImageView ({ node, deleteNode, selected }: NodeViewProps) {
+function NoteImageView ({ node, deleteNode, selected, extension }: NodeViewProps) {
+  const ref = String(node.attrs.title ?? '').match(/^csref:([\w.-]+)$/)?.[1]
   const src = String(node.attrs.src ?? '')
   const alt = String(node.attrs.alt ?? '')
   const [resolved, setResolved] = useState<string | null>(src.startsWith('note-asset:') ? null : src)
@@ -355,6 +356,12 @@ function NoteImageView ({ node, deleteNode, selected }: NodeViewProps) {
       <figure className="wysiwyg-image-figure">
         {failed ? (
           <div className="wysiwyg-image-fallback">本地图片缺失或无法读取</div>
+        ) : resolved && ref ? (
+          <button type="button" className="region-image-link" data-ref={ref} title="回到课件框选位置"
+            onMouseDown={event => event.preventDefault()}
+            onClick={() => extension.options.onOpenRef(ref)}>
+            <img src={resolved} alt={alt || '框选截图'} className="wysiwyg-image" />
+          </button>
         ) : resolved ? (
           <img src={resolved} alt={alt || '笔记图片'} className="wysiwyg-image" />
         ) : (
@@ -374,7 +381,9 @@ function NoteImageView ({ node, deleteNode, selected }: NodeViewProps) {
   )
 }
 
-export const NoteImageNode = Image.extend({
+export const NoteImageNode = Image.extend<import('@tiptap/extension-image').ImageOptions & {
+  onOpenRef: (linkId: string) => void
+}>({
   inline: false,
   group: 'block',
   draggable: true,

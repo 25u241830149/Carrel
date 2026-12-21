@@ -175,6 +175,12 @@ export function looksLikeMarkdown (text: string): boolean {
 
 // ─── ProseMirror JSON -> Standard Markdown ─────────────────────────────────
 
+function serializeImage (node: ProseNode): string {
+  const title = String(node.attrs?.title ?? '')
+  const link = /^csref:[\w.-]+$/.test(title) ? ' "' + title + '"' : ''
+  return '![' + (node.attrs?.alt ?? '') + '](' + (node.attrs?.src ?? '') + link + ')'
+}
+
 function serializeInline (nodes: ProseNode[] = []): string {
   return nodes.map((node) => {
     if (node.type === 'hardBreak') return '  \n'
@@ -188,9 +194,7 @@ function serializeInline (nodes: ProseNode[] = []): string {
       return latex ? `$${latex}$` : ''
     }
     if (node.type === 'image') {
-      const src = String(node.attrs?.src ?? '')
-      const alt = String(node.attrs?.alt ?? '')
-      return `![${alt}](${src})`
+      return serializeImage(node)
     }
     if (node.type !== 'text') return ''
     let text = node.text ?? ''
@@ -263,9 +267,7 @@ function serializeBlock (node: ProseNode, indent = ''): string {
       return `$$\n${latex}\n$$`
     }
     case 'image': {
-      const src = String(node.attrs?.src ?? '')
-      const alt = String(node.attrs?.alt ?? '')
-      return `![${alt}](${src})`
+      return serializeImage(node)
     }
     case 'horizontalRule':
       return '---'

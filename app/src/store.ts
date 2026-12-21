@@ -28,7 +28,8 @@ import {
 import { endpointOf, hotPresetModels } from './lib/catalog'
 import { extractPageTexts, dropPdf, loadPdf, renderPageImage, type PageImage } from './lib/pdf'
 import { checkRegionFile } from './region/source'
-import { regionInput } from './region/region'
+import { readerCapture } from './notes/readerCapture'
+import { regionInput, saveRegionImage } from './region/region'
 import { cropBounds } from './region/bounds'
 import { isOfficeDocument, isPdfMode } from './lib/office'
 import { parseAnswerMulti, stripCiteLines } from './lib/verify'
@@ -53,7 +54,7 @@ import { closeDocumentTab, questionBlockReason, sessionForFile } from './courses
 import { clearSentDraft, currentDraft, editDraft, type QuestionDraft, type QuestionDrafts } from './courses/questionDrafts'
 import { revisionOf } from './notes/blocks'
 import {
-  buildAnswerCaptureMarkdown, buildCaptureMarkdown, capturePlacement, captureTargetNoteId, sourceLabel
+  buildAnswerCaptureMarkdown, capturePlacement, captureTargetNoteId
 } from './notes/capture'
 import { useNoteUi } from './notes/ui'
 import { answerSources } from './notes/answerSources'
@@ -1672,13 +1673,15 @@ export const useStore = create<Store>((set, get) => {
         get().notify('先新建一份笔记', 'error')
         return
       }
-      const label = sourceLabel(file.name, selection.page)
-      const markdown = buildCaptureMarkdown({ quote: selection.text, label, withSource: true })
+      const selector = selection.draft?.selector ??
+        { type: 'document-text' as const, page: selection.page, quote: { exact: selection.text } }
       const placement = capturePlacement(get().notePositions[targetId], get().noteBlocks[targetId] ?? [])
       const operationId = uid()
       void (async () => {
         try {
           const resource = await ensureResource({ kind: 'document', sourceId: file.id, title: file.name })
+          const markdown = await readerCapture(file, resource.id, selector, selection.draft?.revision,
+            selection.page, selection.text, true, get().annotations)
           const result = await get().insertCapture({
             targetNoteId: targetId,
             placement,
@@ -1686,7 +1689,7 @@ export const useStore = create<Store>((set, get) => {
             sourceCandidates: [{
               resourceId: resource.id,
               revision: selection.draft?.revision,
-              selector: selection.draft?.selector ?? { type: 'document-text', page: selection.page, quote: { exact: selection.text } },
+              selector,
               relation: 'quotes',
               selected: true
             }],
@@ -2141,6 +2144,7 @@ export const useStore = create<Store>((set, get) => {
       const wantsImage = supportsImage(model) && state.workspace.attachPageImage && isPdfMode(file)
       let image: PageImage | null = null
       let focusSelection = selection?.pageContext ? null : selection
+      let previewImageId: string | undefined
       if (selection && selectionDraft?.kind === 'region') {
         if (connection.protocol === 'demo') {
           state.notify('区域提问需要选择在线模型。', 'error')
@@ -2149,6 +2153,8 @@ export const useStore = create<Store>((set, get) => {
         try {
           const region = await regionInput(file, selectionDraft, supportsImage(model))
           image = region.image
+          // Text-only models get the intersecting lines. The crop remains local for later notes.
+          previewImageId = await saveRegionImage(await region.screenshot())
           focusSelection = { ...selection, text: region.text }
         } catch (error) {
           state.notify((error as Error).message || '无法读取标注区域，请重试。', 'error')
@@ -2246,7 +2252,7 @@ export const useStore = create<Store>((set, get) => {
           ...assembled.evidence,
           hash: file.hash,
           region: selectionDraft?.kind === 'region',
-          regionDraft: selectionDraft?.kind === 'region' ? selectionDraft : undefined,
+          regionDraft: selectionDraft?.kind === 'region' ? { ...selectionDraft, previewImageId } : undefined,
           rects: selectionDraft?.kind === 'region'
             ? [cropBounds(selectionDraft.selector.geometry)!]
             : selectionDraft?.selector.type === 'document-text' ? selectionDraft.selector.rects : undefined

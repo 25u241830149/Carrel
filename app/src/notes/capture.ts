@@ -95,7 +95,12 @@ export function buildAnswerCaptureMarkdown (input: {
     const number = group.length > 1 ? '〔' + (citationNumber ?? position + 1) + '〕' : ''
     return chip(page + number, index)
   }).join(' ')).join('  ')
-  return footer ? withInline + '\n\n' + footer : withInline
+  const screenshots = selected.map((candidate, index) =>
+    candidate.selector.type === 'document-region' && candidate.regionImageId
+      ? regionImageMarkdown(candidate.regionImageId, candidate.selector.page, index) : ''
+  ).filter(Boolean)
+  const body = [withInline, ...screenshots].join('\n\n')
+  return footer ? body + '\n\n' + footer : body
 }
 
 export function sourceLabel (fileName: string, page: number): string {
@@ -152,4 +157,20 @@ export function sourceCandidate (
   selected = true
 ): NoteSourceCandidate {
   return { resourceId, selector, relation, selected }
+}
+
+/** The Markdown image title carries the same link ID as its visible source.
+ * Ordinary images still round-trip without a title. */
+export function regionImageMarkdown (assetId: string, page: number, index?: number) {
+  if (!/^[\w.-]+$/.test(assetId)) throw new Error('框选截图标识无效')
+  const title = index === undefined ? '' : ' "csref:NEW' + (index + 1) + '"'
+  return '![第 ' + page + ' 页框选截图](note-asset:' + assetId + title + ')'
+}
+
+export function regionCaptureMarkdown (assetId: string, page: number, body: string, name: string, withSource: boolean) {
+  return [
+    regionImageMarkdown(assetId, page, withSource ? 0 : undefined),
+    body.trim() && buildCaptureMarkdown({ quote: body, withSource: false }),
+    withSource && chip('框选 · ' + sourceLabel(name, page), 0)
+  ].filter(Boolean).join('\n\n')
 }

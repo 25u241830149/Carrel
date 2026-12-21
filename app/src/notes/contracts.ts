@@ -24,6 +24,7 @@ export type CapturePlacement =
 export interface NoteSourceCandidate {
   /** Region coordinates belong to this exact PDF (including Office conversion). */
   revision?: string
+  regionImageId?: string
   resourceId: string
   selector: ContentSelector
   relation: NoteSourceRelation

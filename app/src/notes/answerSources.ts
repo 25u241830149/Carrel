@@ -55,6 +55,21 @@ export async function answerSources (
     const region = answerRegion(message, resource.id)
     if (region) {
       resourceTitles[resource.id] = original.name
+      // Older messages have coordinates but no image. Recreate the crop only
+      // if the exact original revision is still available. Never replace the
+      // message's region with today's page when the file has changed.
+      if (!region.regionImageId && region.revision && region.selector.type === 'document-region' &&
+        !original.missing && typeof window !== 'undefined' && window.cs) {
+        try {
+          const { regionInput, saveRegionImage } = await import('../region/region')
+          const crop = await regionInput(original, {
+            kind: 'region', resourceId: resource.id, revision: region.revision, selector: region.selector
+          }, true)
+          if (crop.image) region.regionImageId = await saveRegionImage(crop.image)
+        } catch {
+          // The answer is still useful. Show that only the location could be retained.
+        }
+      }
       candidates.push(region)
     }
   }

@@ -156,7 +156,10 @@ docMd.renderer.rules.image = (tokens, idx, options, env, self) => {
     token.attrSet('data-local-src', src)
     token.attrSet('src', TRANSPARENT_PIXEL)
   }
-  return defaultImageRule(tokens, idx, options, env, self)
+  const ref = env?.note && /^note-asset:/.test(src) && token.attrGet('title')?.match(/^csref:([\w.-]+)$/)?.[1]
+  if (ref) token.attrSet('title', '回到课件框选位置')
+  const html = defaultImageRule(tokens, idx, options, env, self)
+  return ref ? '<a class="region-image-link" data-ref="' + ref + '" href="#">' + html + '</a>' : html
 }
 
 const defaultLinkOpen =

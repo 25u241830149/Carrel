@@ -14,7 +14,7 @@ export async function regionInput (file: FileRec, draft: Extract<SelectionDraft,
   const doc = cachedPdf(file.id) ?? await loadPdf(file.id, await window.cs.readBytes(effectivePdfPath(file) || file.path))
   const page = await doc.getPage(selector.page)
   const base = page.getViewport({ scale: 1 })
-  if (vision) {
+  const screenshot = async (): Promise<PageImage> => {
     const scale = Math.min(4, 1440 / Math.max(box[2]*base.width, box[3]*base.height))
     const viewport = page.getViewport({ scale })
     const canvas = document.createElement('canvas')
@@ -23,7 +23,11 @@ export async function regionInput (file: FileRec, draft: Extract<SelectionDraft,
     if (canvas.width < 5 || canvas.height < 5) throw new Error('选区太小，请扩大后再提问。')
     await page.render({ canvas, viewport, transform: [1,0,0,1,-box[0]*viewport.width,-box[1]*viewport.height] }).promise
     const image: PageImage = { mediaType: 'image/jpeg', data: canvas.toDataURL('image/jpeg', .92).split(',')[1], width: canvas.width, height: canvas.height }
-    return { image, text: '请重点分析随附的区域截图，结合本页文字解答。' }
+    return image
+  }
+  if (vision) {
+    const image = await screenshot()
+    return { image, screenshot: async () => image, text: '请重点分析随附的区域截图，结合本页文字解答。' }
   }
   const lines: string[] = []
   for (const item of (await page.getTextContent()).items) {
@@ -36,5 +40,12 @@ export async function regionInput (file: FileRec, draft: Extract<SelectionDraft,
     if (overlaps(bounds, box)) lines.push(item.str)
   }
   if (!lines.length) throw new Error('框内没有可提取的文字，请切换支持图片的模型后发送。')
-  return { image: null, text: '以下为框选区域覆盖的文字行，未提供图片：\n' + lines.join('\n') }
+  return { image: null, screenshot, text: '以下为框选区域覆盖的文字行，未提供图片：\n' + lines.join('\n') }
+}
+
+/** Keep bytes in the existing local image store, never in chat history. */
+export async function saveRegionImage (image: PageImage) {
+  const bytes = Uint8Array.from(atob(image.data), char => char.charCodeAt(0))
+  const saved = await window.cs.saveNoteImage(bytes, image.mediaType)
+  return saved.assetId
 }

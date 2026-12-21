@@ -22,8 +22,11 @@ import { answerRegion, checkRegionFile } from '../src/region/source.ts'
 
 test('a region is separate from quoted passages and keeps geometry and annotation identity', () => {
   const selector = { type:'document-region', page:2, annotationId:'a2', geometry:{ type:'ellipse', rect:[.2,.3,.6,.5] } }
-  const message = { page:2, evidence:{ region:true, hash:'v1', regionDraft:{ selector, revision:'v1:preview' } } }
+  const message = { page:2, originAnnotationId:'a2', evidence:{ region:true, hash:'v1', regionDraft:{ selector, revision:'v1:preview' } } }
   assert.deepEqual(answerRegion(message,'r2'), { resourceId:'r2', revision:'v1:preview', selector, selected:true, relation:'derived_from' })
+  const passive = answerRegion({ ...message, originAnnotationId:undefined },'r2')
+  assert.equal(passive.selector.annotationId, undefined)
+  assert.deepEqual(passive.selector.geometry, selector.geometry)
   delete message.evidence.regionDraft
   assert.equal(answerRegion(message,'r2'), undefined)
   message.evidence.rects = [[0,0,.2,.5]]
@@ -59,4 +62,34 @@ test('full and partial answer drafts preserve the region separately from inline 
     assert.equal(candidates[1].resourceId,'resource-b')
     assert.equal(candidates[1].revision,'pdf')
   }
+})
+
+import { buildAnswerCaptureMarkdown, regionCaptureMarkdown } from '../src/notes/capture.ts'
+import { docToMarkdown, markdownToEditorHtml } from '../src/notes/markdownCodec.ts'
+import { renderNoteMarkdown } from '../src/lib/markdownDoc.ts'
+
+test('each crop and its adjacent source share the same link through edit and reading view', () => {
+  const text = regionCaptureMarkdown('img-1.jpg', 1, '思考', 'A[1].pdf', true).replaceAll('csref:NEW1', 'csref:own')
+  assert.match(text, /> 思考/)
+  assert.match(markdownToEditorHtml(text), /title="csref:own"/)
+  const image = docToMarkdown({ type:'doc', content:[{type:'image',attrs:{
+    title:'csref:own', src:'note-asset:img-1.jpg', alt:'第 1 页框选截图'
+  }}] })
+  assert.equal(image, text.split('\n')[0])
+  const html = renderNoteMarkdown(text).blocks.map(b=>b.html).join('')
+  assert.equal(html.match(/data-ref="own"/g).length,2)
+  assert.match(html,/data-local-src="note-asset:img-1.jpg"/)
+  const plain = regionCaptureMarkdown('img-2.jpg',1,'','doc',false)
+  assert.equal(plain,'![第 1 页框选截图](note-asset:img-2.jpg)')
+})
+
+test('deselecting the region removes its screenshot as well as its link', () => {
+  const candidates = [{ selected:true, selector:{ type:'message' } },
+    { selected:true, selector:{ type:'document-region', page:1 }, regionImageId:'img-1.jpg' }]
+  const capture = () => buildAnswerCaptureMarkdown({content:'answer',candidates})
+  assert.match(capture(), /img-1.jpg "csref:NEW2"/)
+  candidates[0].selected = false
+  assert.match(capture(), /img-1.jpg "csref:NEW1"/)
+  candidates[1].selected = false
+  assert.equal(capture(),'answer')
 })
