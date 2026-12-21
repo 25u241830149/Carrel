@@ -58,19 +58,20 @@
 .tool-state-dot { width: 5px; height: 5px; border-radius: 50%; background: var(--accent-gold); }
 
 .tool-menu-panel {
-  position: absolute;
-  top: calc(100% + 4px);
-  left: 0;
-  z-index: 80;
+  position: fixed;
+  z-index: 50;
+  width: max-content;
+  max-width: calc(100vw - 20px);
   min-width: 132px;
+  overflow: auto;
+  overscroll-behavior: contain;
   padding: 4px;
   border: 1px solid var(--border-surface);
   border-radius: var(--radius-card);
   background: var(--bg-surface);
   box-shadow: var(--shadow-pop);
 }
-.tool-menu-panel.is-wide { width: 320px; max-width: calc(100vw - 24px); padding: 14px; }
-.tool-menu-panel.is-right { left: auto; right: 0; }
+.tool-menu-panel.is-wide { width: 320px; padding: 14px; }
 
 .anno-manage-head {
   display: flex;
@@ -128,6 +129,10 @@
   flex: 0 0 34px;
 }
 .anno-switch.is-on { background: var(--brand-primary); }
+.anno-switch:has(input:focus-visible) {
+  outline: 2px solid var(--brand-primary);
+  outline-offset: 2px;
+}
 .anno-switch input {
   position: absolute;
   inset: 0;
@@ -216,6 +221,13 @@
   display: flex;
   flex-direction: column;
   gap: 6px;
+}
+
+@media (max-height: 740px) {
+  .anno-manage-panel .anno-manage-head,
+  .anno-manage-panel .anno-visibility-row { margin-bottom: 6px; }
+  .anno-manage-panel .reader-filter-panel { gap: 8px; padding-top: 6px; }
+  .anno-manage-panel .filter-section { gap: 4px; }
 }
 
 .filter-label {

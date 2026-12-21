@@ -41,6 +41,7 @@ function EditOptions ({ menu, onClose }: { menu: EditMenuRequest; onClose: () =>
   useEffect(() => {
     const close = () => choose(null)
     const outside = (event: Event) => {
+      if (event.target instanceof Element && event.target.closest('.toasts')) return
       if (!panel.current?.contains(event.target as Node)) close()
     }
     const onKey = (event: KeyboardEvent) => {

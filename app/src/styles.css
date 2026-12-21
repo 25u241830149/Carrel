@@ -152,7 +152,7 @@ ul { margin: 0; padding: 0; list-style: none; }
 
 ::selection { background: rgba(79, 104, 88, 0.18); }
 
-/* Keep the native hit area and gutter stable. Only the moving pane shows a thumb. */
+/* Keep the native gutter stable. Reveal the thumb on scroll, hover or drag. */
 @property --scroll-thumb-opacity {
   syntax: "<number>";
   inherits: false;
@@ -168,7 +168,7 @@ ul { margin: 0; padding: 0; list-style: none; }
     border: 3px solid transparent;
     border-radius: 8px;
   }
-  ::-webkit-scrollbar-thumb:hover { background-color: rgb(195 189 175 / var(--scroll-thumb-opacity)); }
+  ::-webkit-scrollbar-thumb:hover,
   ::-webkit-scrollbar-thumb:active { background-color: #c3bdaf; }
 }
 
@@ -2053,17 +2053,22 @@ select option:focus-visible { outline: 1px solid var(--brand-primary); outline-o
 
 .toasts {
   position: fixed;
+  inset: auto;
   left: 50%;
   bottom: 26px;
   transform: translateX(-50%);
-  display: flex;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  overflow: visible;
   flex-direction: column;
   align-items: center;
   width: min(480px, 100vw - 48px);
   gap: 8px;
-  z-index: 250;
   pointer-events: none;
 }
+.toasts:popover-open { display: flex; }
 .toast {
   display: flex;
   align-items: center;
@@ -2077,7 +2082,9 @@ select option:focus-visible { outline: 1px solid var(--brand-primary); outline-o
   pointer-events: auto;
   font-size: var(--type-support);
   box-shadow: var(--shadow-pop);
-  animation: toast-in var(--motion-normal);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .toast { animation: toast-in var(--motion-normal); }
 }
 .toast span { overflow-wrap: anywhere; max-height: 16vh; overflow: auto; }
 .toast > .ui-icon { color: var(--brand-primary); }

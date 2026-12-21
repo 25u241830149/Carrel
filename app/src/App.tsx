@@ -42,10 +42,11 @@ export default function App () {
         fade.currentTime = 0
         return
       }
-      // Backwards fill shows the thumb immediately and holds it through short pauses.
+      // The one-second idle period includes the fade, even when motion is reduced.
+      const duration = reducedMotion.matches ? 0 : 150
       fades.set(target, target.animate(
         [{ '--scroll-thumb-opacity': '1' }, { '--scroll-thumb-opacity': '0' }],
-        { delay: 600, duration: reducedMotion.matches ? 0 : 150, fill: 'backwards' }
+        { delay: 1000 - duration, duration, fill: 'backwards' }
       ))
     }
     document.addEventListener('scroll', onScroll, { capture: true, passive: true })
