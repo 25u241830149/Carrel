@@ -87,6 +87,8 @@ interface Store extends PersistedState {
     // >>> integration:course-reading-annotation
     /** In-memory selector for the pending selection; cleared on send/cancel. */
     draft?: SelectionDraft
+    pageContext?: 'point' | 'whole'
+    sessionId?: string | null
     // <<< integration:course-reading-annotation
   } | null
   focusQuote: { fileId: string; page: number; quote: string; nonce: number; rects?: Rect[] } | null
@@ -2090,7 +2092,13 @@ export const useStore = create<Store>((set, get) => {
       const pages = textCache.get(file.id) ?? []
       const scope = state.workspace.contextScope
       // >>> integration:course-reading-annotation
-      const selectionDraft = selection?.draft ?? null
+      const anchorDraft = selection?.draft
+      // Keep the original anchor for backlinks without pretending a point is a crop.
+      const selectionDraft = selection?.pageContext ? null : anchorDraft ?? null
+      const selectedAnnotationId = anchorDraft && 'annotationId' in anchorDraft.selector
+        ? anchorDraft.selector.annotationId : undefined
+      // Suggestions can run while the composer contains an unrelated draft.
+      const originAnnotationId = draft ? selectedAnnotationId : undefined
       // <<< integration:course-reading-annotation
       const now = Date.now()
       const current = state.sessions.find((item) => item.id === state.workspace.activeSessionId)
@@ -2132,7 +2140,7 @@ export const useStore = create<Store>((set, get) => {
 
       const wantsImage = supportsImage(model) && state.workspace.attachPageImage && isPdfMode(file)
       let image: PageImage | null = null
-      let focusSelection = selection
+      let focusSelection = selection?.pageContext ? null : selection
       if (selection && selectionDraft?.kind === 'region') {
         if (connection.protocol === 'demo') {
           state.notify('区域提问需要选择在线模型。', 'error')
@@ -2211,6 +2219,7 @@ export const useStore = create<Store>((set, get) => {
       const userMessage: ChatMessage = {
         id: uid(),
         role: 'user',
+        originAnnotationId,
         content: trimmed,
         createdAt: Date.now(),
         sessionId: session.id,
@@ -2221,6 +2230,8 @@ export const useStore = create<Store>((set, get) => {
       const assistant: ChatMessage = {
         id: uid(),
         role: 'assistant',
+        questionMessageId: userMessage.id,
+        originAnnotationId,
         content: '',
         createdAt: Date.now(),
         sessionId: session.id,
@@ -2277,7 +2288,7 @@ export const useStore = create<Store>((set, get) => {
         questionDrafts,
         messages: [...s.messages, userMessage, assistant],
         streaming: { reqId, messageId: assistant.id },
-        selection: null
+        selection: selectedAnnotationId && !draft && selection ? { ...selection, sessionId: session.id } : null
       }))
       persist()
 
@@ -2300,15 +2311,18 @@ export const useStore = create<Store>((set, get) => {
         if (!started) throw new Error('问题未能发送，请重试')
         if (submitted) set((s) => ({ questionDrafts: clearSentDraft(s.questionDrafts, submitted) }))
       } catch (error) {
+        if (originAnnotationId && !get().selection && get().workspace.activeSessionId === session.id && selection) {
+          set({ selection: { ...selection, sessionId: session.id } })
+        }
         get().handleAIEvent({ type: 'error', reqId, message: (error as Error).message || '问题未能发送，请重试' })
         return
       }
       // >>> integration:course-reading-annotation
       // Only a message that actually started creates the asks_about relation.
-      if (selectionDraft) {
+      if (anchorDraft && (!selectedAnnotationId || originAnnotationId)) {
         try {
           await createAsksAboutLink(
-            { selection: selectionDraft, messageId: userMessage.id, conversationId: session.id },
+            { selection: anchorDraft, messageId: userMessage.id, conversationId: session.id },
             {
               transactions,
               anchorService,

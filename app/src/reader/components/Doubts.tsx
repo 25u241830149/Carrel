@@ -5,7 +5,7 @@ import { useStore } from '../../store'
 import { Popover } from '../../components/Popover'
 import { effectivePdfRevision } from '../../lib/office'
 import { listDoubts, pageDoubtSelection, doubtTitle, type Doubt } from '../doubts'
-import { changeDoubt, markDoubt, openDoubt } from '../doubtActions'
+import { changeDoubt, markDoubt, openAnnotation } from '../doubtActions'
 import '../doubts.css'
 
 export function useDoubts (files: FileRec[]) {
@@ -37,7 +37,7 @@ function DoubtRow ({ row }: { row: Doubt }) {
   }
   return (
     <li className="doubt-row" data-annotation-id={annotation.id}>
-      <button type="button" className="doubt-jump" title="返回资料原文" onClick={() => void openDoubt(row)}>
+      <button type="button" className="doubt-jump" title="返回资料原文" onClick={() => void openAnnotation(row)}>
         <span>{file.name} · 第 {page} 页{annotation.wholePage ? ' · 整页' : ''}</span>
         <strong>{doubtTitle(row)}</strong>
         {annotation.body && row.quote && <span>{row.quote}</span>}
@@ -53,7 +53,7 @@ function DoubtRow ({ row }: { row: Doubt }) {
         </div>
       ) : (
         <div className="doubt-actions">
-          <button type="button" className="link" onClick={() => void openDoubt(row, true)}>向 AI 提问</button>
+          <button type="button" className="link" onClick={() => void openAnnotation(row, true)}>向 AI 提问</button>
           <button type="button" className="link" data-keep-open onClick={() => {
             setBody(annotation.body ?? '')
             setEditing(true)

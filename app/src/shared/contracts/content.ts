@@ -68,6 +68,8 @@ export type ContentSelector =
     }
   | {
       type: 'document-region'
+      /** A click marker has a hit box but no user-selected crop. */
+      point?: boolean
       annotationId?: string
       page: number
       geometry: ShapeGeometry

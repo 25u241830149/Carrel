@@ -397,7 +397,9 @@ export function AiPane ({ collapsed, onExpand, onCollapse }: {
             ) : null}
             {selection ? (
               <span className="ctx-chip" title={selection.text}>
-                第 {page} 页 · {selection.draft?.kind === 'region'
+                第 {page} 页 · {selection.pageContext
+                  ? (selection.pageContext === 'point' ? '位置批注，参考整页' : '整页疑问')
+                  : selection.draft?.kind === 'region'
                   ? (supportsImage(active?.model) ? '区域截图与本页文字' : '区域文字行与本页文字')
                   : `选中 ${selection.text.length} 字`}
                 <button type="button" aria-label="移除选中内容" onClick={() => setSelection(null)}>
@@ -405,7 +407,7 @@ export function AiPane ({ collapsed, onExpand, onCollapse }: {
                 </button>
               </span>
             ) : null}
-            {selection?.draft?.kind !== 'region' && workspace.attachPageImage && isPdfMode(activeFile) && supportsImage(active?.model) ? (
+            {(selection?.pageContext || selection?.draft?.kind !== 'region') && workspace.attachPageImage && isPdfMode(activeFile) && supportsImage(active?.model) ? (
               <span className="ctx-chip is-subtle">
                 已附第 {page} 页截图
                 <button type="button" aria-label="取消附带截图" onClick={() => setAttachPageImage(false)}>
@@ -605,7 +607,7 @@ export function AiPane ({ collapsed, onExpand, onCollapse }: {
                     <span className="cmenu-right-check">{enableWebSearch && modelSupportsWebSearch ? <IconCheck /> : null}</span>
                   </button>
 
-                  {selection?.draft?.kind !== 'region' && isPdfMode(activeFile) && supportsImage(active?.model) ? (
+                  {(selection?.pageContext || selection?.draft?.kind !== 'region') && isPdfMode(activeFile) && supportsImage(active?.model) ? (
                     <button
                       type="button"
                       className={`cmenu-row${workspace.attachPageImage ? ' is-selected' : ''}`}

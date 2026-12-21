@@ -14,7 +14,7 @@ interface SelectionMenuProps {
   allowAnnotate?: boolean
   onClose: () => void
   onHighlight: (kind: Extract<AnnotationKind, 'highlight' | 'underline' | 'strikethrough'>) => void
-  onNote: (body: string) => void
+  onNote: (body: string, ask?: boolean) => Promise<void>
   onDoubt: () => void
   onCopy: () => void
   onAsk: () => void
@@ -70,6 +70,16 @@ function SelectionActions ({
   const [noteMode, setNoteMode] = useState(Boolean(initialNote))
   const [captureOpen, setCaptureOpen] = useState(false)
   const [body, setBody] = useState('')
+  const [saving, setSaving] = useState(false)
+  const save = async (ask = false) => {
+    if (saving) return
+    setSaving(true)
+    try {
+      await onNote(body, ask)
+    } finally {
+      setSaving(false)
+    }
+  }
 
   const left = typeof window === 'undefined' ? x : Math.max(8, Math.min(x, window.innerWidth - 372))
   const top = typeof window === 'undefined' ? y : Math.max(8, Math.min(y + 16, window.innerHeight - 210))
@@ -100,9 +110,9 @@ function SelectionActions ({
           placeholder="写下想法，也可以留空"
           onChange={(event) => setBody(event.target.value)}
           onKeyDown={(event) => {
-            if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
+            if (!event.nativeEvent.isComposing && event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
               event.preventDefault()
-              onNote(body)
+              void save()
             }
           }}
         />
@@ -110,7 +120,10 @@ function SelectionActions ({
           <button type="button" onClick={onClose}>
             取消
           </button>
-          <button type="button" className="is-primary" onClick={() => onNote(body)}>
+          <button type="button" disabled={saving} title="保存批注并准备问题，确认后发送" onClick={() => void save(true)}>
+            向 AI 提问
+          </button>
+          <button type="button" className="is-primary" disabled={saving} onClick={() => void save()}>
             保存批注
           </button>
         </div>

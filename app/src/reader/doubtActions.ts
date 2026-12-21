@@ -1,3 +1,4 @@
+import { annotationQuestion } from './annotationQuestion'
 import { useStore, textCache } from '../store'
 import { currentDraft } from '../courses/questionDrafts'
 import { cropBounds } from '../region/bounds'
@@ -32,12 +33,16 @@ export async function changeDoubt (annotation: Annotation, doubt: 'open' | 'reso
 }
 
 /** Opening a question never sends it or discards another draft. */
-export async function openDoubt ({ file, page, annotation }: Doubt, ask = false) {
+export async function openAnnotation ({ file, page, annotation }: Doubt, ask = false) {
   const initial = useStore.getState()
   if (file.missing) return initial.notify('原文件已移走，请先恢复文件', 'error')
   if (initial.view !== 'workspace' || initial.workspace.activeTab !== file.id) await initial.openFile(file.id)
   const state = useStore.getState()
   if (state.workspace.activeTab !== file.id) return
+  if (ask && currentDraft(state.questionDrafts, state.workspace)?.text.trim()) {
+    state.focusComposer()
+    return state.notify('已保留批注和未发送的草稿，请先处理草稿，再从批注提问')
+  }
   const anchor = state.anchors[annotation.anchorId]
   const selector = anchor?.accepted.selector
   const resolved = resolveAnnotation(annotation, {
@@ -57,27 +62,11 @@ export async function openDoubt ({ file, page, annotation }: Doubt, ask = false)
     if (box) state.focusOn(file.id, target, '', [box])
   }
   if (!ask) return
-  if (currentDraft(state.questionDrafts, state.workspace)?.text.trim()) {
-    state.focusComposer()
-    return state.notify('会话中有未发送的草稿，请先处理，再向 AI 提问')
-  }
-  const base = { resourceId: annotation.resourceId, revision: anchor.accepted.revision }
-  if (annotation.wholePage) {
-    state.setContextScope('page')
-  } else if (selector.type === 'document-text') {
-    state.setContextScope('selection')
-    state.setSelection({
-      fileId: file.id, page: target, text: selector.quote.exact,
-      draft: { ...base, kind: 'text', text: selector.quote.exact, selector: { ...selector, annotationId: annotation.id, page: target } }
-    })
-  } else if (selector.type === 'document-region') {
-    state.setContextScope('selection')
-    state.setSelection({
-      fileId: file.id, page: target, text: '区域标注',
-      draft: { ...base, kind: 'region', selector: { ...selector, annotationId: annotation.id, page: target } }
-    })
-  }
-  const intro = annotation.wholePage ? '请讲解这一页的核心内容，并举一个例子。' : '请解释标记的内容，并举一个例子。'
-  state.setQuestionDraft(annotation.body ? intro + '\n我的疑问：' + annotation.body : intro)
+  const prepared = annotationQuestion(annotation, anchor, target)
+  if (!prepared) return state.notify('无法读取这条批注的位置', 'error')
+  const { selection, question } = prepared
+  state.setContextScope(selection.pageContext ? 'page' : 'selection')
+  state.setSelection({ ...selection, fileId: file.id, sessionId: state.workspace.activeSessionId })
+  state.setQuestionDraft(question)
   state.focusComposer()
 }

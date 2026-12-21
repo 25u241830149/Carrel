@@ -23,7 +23,7 @@ import { relationsForDocument } from '../shared/services/relations'
 import { readerBacklinks, forAnnotation } from '../reader/backlinks'
 import { DocumentBacklinks, BacklinkRows } from '../reader/components/Backlinks'
 import { ReaderDoubts } from '../reader/components/Doubts'
-import { markDoubt, openDoubt } from '../reader/doubtActions'
+import { markDoubt, openAnnotation } from '../reader/doubtActions'
 import { effectivePdfPath, effectivePdfRevision, isPagedFile, isPdfMode } from '../lib/office'
 import type { DomSelectPayload } from '../lib/domPreview'
 import type { AnnotationStyle, ResolvedAnnotation, SelectionDraft } from '../shared/contracts/reader'
@@ -436,7 +436,8 @@ export function ReaderPane ({ collapsed, onExpand, onCollapse }: {
         0.024
       ]
       const draftInput = adapterRef.current?.captureRegion(payload.page, rect)
-      if (draftInput) setPopup({ draft: draftInput, text: '页面位置批注', page: payload.page, x: payload.x, y: payload.y, note: true, allowAnnotate: true })
+      if (draftInput?.kind === 'region') draftInput.selector.point = true
+      if (draftInput) setPopup({ draft: draftInput, text: '页面位置批注 · 向 AI 提问时会参考本页', page: payload.page, x: payload.x, y: payload.y, note: true, allowAnnotate: true })
     }
   }
 
@@ -503,58 +504,9 @@ export function ReaderPane ({ collapsed, onExpand, onCollapse }: {
 
   const askAbout = (item: ResolvedAnnotation) => {
     if (!file) return
-    if (item.annotation.doubt) {
-      setPopup(null)
-      setSelected(null)
-      void openDoubt({ annotation: item.annotation, file, page: item.page ?? page }, true)
-      return
-    }
-    const anchor = anchors[item.annotation.anchorId]
-    const selector = anchor?.accepted.selector
-    if (anchor && selector?.type === 'document-region') {
-      if (!item.geometry || (item.status !== 'ok' && item.status !== 'relocated')) {
-        notify('区域位置已失效，请重新框选。', 'error')
-        return
-      }
-      const target = item.page ?? selector.page
-      setPage(file.id, target)
-      setContextScope('selection')
-      setSelection({
-        fileId: file.id, page: target, text: '区域标注',
-        draft: {
-          kind: 'region', resourceId: anchor.resourceId, revision: anchor.accepted.revision,
-          selector: { ...selector, geometry: item.geometry, page: target, annotationId: item.annotation.id }
-        }
-      })
-      setPopup(null)
-      setSelected(null)
-      setReaderPanel('doc')
-      focusComposer()
-      return
-    }
-    if (!anchor || selector?.type !== 'document-text') {
-      notify('找不到这条标注的原文，请重新选择。', 'error')
-      return
-    }
-    const draftInput: SelectionDraft = {
-      kind: 'text',
-      resourceId: item.annotation.resourceId,
-      revision: anchor.accepted.revision,
-      selector,
-      text: selector.quote.exact
-    }
-    setPage(file.id, item.page ?? selector.page)
-    if (workspace.contextScope === 'page') setContextScope('selection')
-    setSelection({
-      fileId: file.id,
-      page: item.page ?? selector.page,
-      text: selector.quote.exact,
-      draft: draftInput
-    })
     setPopup(null)
     setSelected(null)
-    setReaderPanel('doc')
-    focusComposer()
+    void openAnnotation({ annotation: item.annotation, file, page: item.page ?? page }, true)
   }
 
   const addToNote = (item: ResolvedAnnotation) => {
@@ -946,8 +898,12 @@ export function ReaderPane ({ collapsed, onExpand, onCollapse }: {
               onHighlight={(kind) => {
                 if (popup.draft) void commitCreate(popup.draft, kind)
               }}
-              onNote={(body) => {
-                if (popup.draft) void commitCreate(popup.draft, 'note', body)
+              onNote={async (body, ask) => {
+                if (!popup.draft) return
+                const draft = popup.draft
+                if (draft.kind === 'region') draft.selector.point ??= false
+                const annotation = await commitCreate(draft, 'note', body)
+                if (ask && annotation) await openAnnotation({ annotation, file, page: popup.page }, true)
               }}
               onDoubt={() => {
                 if (!resourceId) return notify('正在准备资料，请稍后再试')

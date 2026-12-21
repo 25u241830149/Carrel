@@ -17,12 +17,14 @@ export interface SourceDocInput {
 }
 
 /** The composer, screenshot, annotations and outgoing message share one page. */
-export function questionTarget<T extends { fileId: string; page: number }> (
-  workspace: { activeTab: string | null; pages: Record<string, number>; contextScope: ContextScope },
+export function questionTarget<T extends { fileId: string; page: number; pageContext?: string; sessionId?: string | null }> (
+  workspace: { activeTab: string | null; activeSessionId?: string | null; pages: Record<string, number>; contextScope: ContextScope },
   selected: T | null
 ) {
   const fileId = workspace.activeTab
-  const selection = workspace.contextScope !== 'page' && selected?.fileId === fileId ? selected : null
+  const sameSession = selected?.sessionId === undefined || selected.sessionId === workspace.activeSessionId
+  const selection = sameSession && selected?.fileId === fileId &&
+    (workspace.contextScope !== 'page' || selected.pageContext) ? selected : null
   const page = selection?.page ?? (fileId ? workspace.pages[fileId] ?? 1 : 1)
   return { selection, page }
 }

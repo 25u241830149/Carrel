@@ -201,6 +201,10 @@ export interface DocManifestEntry {
 export type MessageStatus = 'streaming' | 'done' | 'stopped' | 'error'
 
 export interface ChatMessage {
+  /** Set only for an explicit question from this annotation. */
+  originAnnotationId?: string
+  /** Explicit user turn paired with this answer, not inferred by proximity. */
+  questionMessageId?: string
   id: string
   role: 'user' | 'assistant'
   content: string
