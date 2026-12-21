@@ -1,4 +1,5 @@
-import { useStore } from '../store'
+import { documentResourceId, useStore } from '../store'
+import { readingProgress } from '../reader/readingProgress'
 import { formatTime, greeting } from '../lib/format'
 import { DocIcon, TypeBadge } from './TypeBadge'
 import { FilePreview } from './FilePreview'
@@ -30,8 +31,11 @@ export function HomePage () {
     .filter((session) => !session.archivedAt)
     .sort((a, b) => b.updatedAt - a.updatedAt)
     .slice(0, 3)
-  const page = active ? workspace.pages[active.id] ?? 1 : 1
-  const progress = active ? Math.min(100, Math.round((page / (active.pageCount || 1)) * 100)) : 0
+  const saved = useStore((s) => {
+    const id = active && documentResourceId(s, active.id)
+    return id ? s.readingStates?.[id] : undefined
+  })
+  const progress = active && readingProgress(active, workspace.pages[active.id], saved)
 
   return (
     <div className="page home">
@@ -47,7 +51,7 @@ export function HomePage () {
         </button>
       </header>
 
-      {active ? (
+      {active && progress ? (
         <section className="continue-card">
           <div className="continue-thumb-stage">
             <FilePreview file={active} width={176} className="continue-thumb" />
@@ -55,16 +59,18 @@ export function HomePage () {
           <div className="continue-main">
             <h2>{active.name}</h2>
             <p className="continue-meta">
-              {activeCourse ? `${activeCourse.name} · ` : ''}第 {page} 页 / 共 {active.pageCount || 1} 页 · 上次读到 {formatTime(active.lastOpenedAt)}
+              {[activeCourse?.name, progress.label, `上次打开 ${formatTime(active.lastOpenedAt)}`].filter(Boolean).join(' · ')}
             </p>
-            <div className="progress" role="progressbar" aria-valuenow={progress} aria-valuemin={0} aria-valuemax={100}>
-              <span style={{ width: `${progress}%` }} />
-            </div>
+            {progress.percent !== null && (
+              <div className="progress" role="progressbar" aria-label="阅读进度" aria-valuenow={progress.percent} aria-valuemin={0} aria-valuemax={100}>
+                <span style={{ width: `${progress.percent}%` }} />
+              </div>
+            )}
             <div className="continue-actions">
               <button type="button" className="btn btn-primary" onClick={() => void openFile(active.id)}>
                 继续阅读
               </button>
-              <span className="continue-progress">{progress}%</span>
+              {progress.percent !== null && <span className="continue-progress">{progress.percent}%</span>}
             </div>
           </div>
         </section>

@@ -128,8 +128,8 @@ export function ReaderPane ({ collapsed, onExpand, onCollapse }: {
   const file = files.find((item) => item.id === workspace.activeTab)
   const ready = opened && opened.fileId === file?.id
   const resourceId = ready ? opened.resourceId : null
-  const scrollRatio = useStore((s) => resourceId ? s.readingStates?.[resourceId]?.location.scrollRatio : undefined)
   const pdfMode = isPdfMode(file)
+  const scrollRatio = useStore((s) => pdfMode && resourceId ? s.readingStates?.[resourceId]?.location.scrollRatio : undefined)
   const pagedMode = isPagedFile(file)
   const converting = Boolean(file && convertingFiles[file.id])
   const page = file ? workspace.pages[file.id] ?? 1 : 1
@@ -770,7 +770,7 @@ export function ReaderPane ({ collapsed, onExpand, onCollapse }: {
                   void navigation.navigateToLink(linkId).catch((error: Error) => notify(error.message || '无法打开关联来源', 'error'))
                 }}
               />
-            ) : pdfMode && !ready ? null : pdfMode ? (
+            ) : (pdfMode || file.kind === 'md') && !ready ? null : pdfMode ? (
               <PdfViewer
                 key={file.id}
                 file={file}
@@ -793,6 +793,7 @@ export function ReaderPane ({ collapsed, onExpand, onCollapse }: {
             ) : (
               <DocViewer
                 file={file}
+                resourceId={resourceId}
                 zoom={zoom}
                 searchTerm={searchOpen ? query.trim() : ''}
                 matchIndex={matchAt}

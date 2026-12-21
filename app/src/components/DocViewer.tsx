@@ -8,6 +8,7 @@ const MarkdownViewer = lazy(() => import('./viewers/MarkdownViewer').then((m) =>
 
 export interface DocViewerProps {
   file: FileRec
+  resourceId: string | null
   zoom: number
   searchTerm: string
   matchIndex: number
@@ -21,6 +22,7 @@ export interface DocViewerProps {
 
 export function DocViewer ({
   file,
+  resourceId,
   zoom,
   searchTerm,
   matchIndex,
@@ -36,8 +38,9 @@ export function DocViewer ({
     return (
       <Suspense fallback={<DocSkeleton label="正在打开文档…" />}>
         <MarkdownViewer
-          key={file.id}
+          key={file.id + ':' + file.hash}
           file={file}
+          resourceId={resourceId}
           zoom={zoom}
           searchTerm={searchTerm}
           matchIndex={matchIndex}

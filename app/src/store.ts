@@ -314,7 +314,7 @@ function snapshot (state: Store): PersistedState {
 
 // >>> integration:course-reading-annotation
 /** Document Resource.id for an existing file; never a raw fileId. */
-function documentResourceId (state: { resources: Store['resources'] }, fileId: string): string | undefined {
+export function documentResourceId (state: { resources: Store['resources'] }, fileId: string): string | undefined {
   return Object.values(state.resources).find(
     (resource) => resource.kind === 'document' && resource.sourceId === fileId
   )?.id
@@ -1127,7 +1127,9 @@ export const useStore = create<Store>((set, get) => {
       const next = Math.min(Math.max(1, Math.round(page)), total)
       set((s) => {
         // >>> integration:course-reading-annotation
-        const resourceId = documentResourceId(s, fileId)
+        // A reference can target the synthetic page 1 of a Markdown document.
+        // Its actual position is maintained by the scrolling reader.
+        const resourceId = file?.kind === 'md' ? undefined : documentResourceId(s, fileId)
         const states = s.readingStates ?? {}
         const readingStates = resourceId
           ? {
