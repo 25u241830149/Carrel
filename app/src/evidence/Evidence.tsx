@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { citationGroups, citationIndex } from '../lib/citations'
 import type { ChatMessage } from '../types'
 import { jumpCitation, jumpEvidence } from './jump'
 import './evidence.css'
@@ -9,6 +10,8 @@ export function Evidence ({ message: m }: { message: ChatMessage }) {
   const source = m.evidence
   const jump = jumpEvidence.bind(null, m)
   if (!r && !m.citations?.length && !m.fileId) return null
+  const { ordered } = citationIndex(m.content, m.citations ?? [], m.docRegistry, m.fileId)
+  const groups = citationGroups(ordered, m.docRegistry ?? [], m.fileId)
   const name = m.docRegistry?.find(d=>d.fileId === m.fileId)?.fileName ?? '原资料'
   return <section className="answer-evidence">
     <button className="link evidence-toggle" type="button" aria-expanded={open} onClick={() => setOpen(!open)}>
@@ -33,13 +36,22 @@ export function Evidence ({ message: m }: { message: ChatMessage }) {
         {source?.notes?.length ? <div>附带笔记 · {source.notes.join('、')}</div> : null}
         {source?.annotations && <details><summary>随附批注</summary><div>{source.annotations}</div></details>}
       </>}
-      <div className="evidence-stat">回答引用 · 原文匹配 {m.citations?.length || 0} 处</div>
-      {m.citations?.map((c,i) => <button type="button" key={i} className="evidence-jump" data-file-id={c.fileId ?? m.fileId}
-        data-page={c.page} data-quote={c.ambiguous ? '' : c.quote}
-        onClick={() => void jumpCitation(m, { citation: c, fileId: c.fileId ?? m.fileId, page: c.page, ambiguous: c.ambiguous })}>
-        <strong>{m.docRegistry?.find(d=>d.fileId === c.fileId)?.fileName ?? name} · 第 {c.page} 页 ↗</strong>
-        <span>{c.quote}</span>
-      </button>)}
+      <div className="evidence-stat">回答引用 · 原文匹配 {ordered.length} 处</div>
+      {groups.map(({ key, title, fileId, page, rows }) => <details key={key} className="citation-group">
+        <summary>
+          <span title={title}>{title}</span>
+          <span>· 第 {page} 页 · {rows.length} 处引用</span>
+        </summary>
+        {rows.map(({ citation, number }) => (
+          <button type="button" key={number} className="evidence-jump" data-file-id={fileId}
+            data-page={page} data-quote={citation.ambiguous ? '' : citation.quote}
+            onClick={() => void jumpCitation(m, { citation, fileId, page, ambiguous: citation.ambiguous })}>
+            <strong>{number}</strong>
+            <span>{citation.quote}{citation.ambiguous && <small>（原文重复，仅定位到页）</small>}</span>
+            <span aria-hidden="true">↗</span>
+          </button>
+        ))}
+      </details>)}
       <small>原文匹配仅核对摘录，结论仍需自行判断。{m.providerName === '演示模式' ? '本地演示未外发资料。' : ''}</small>
     </div>}
   </section>

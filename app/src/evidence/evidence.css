@@ -13,3 +13,36 @@
 .evidence-pages span {flex:0 0 100%}
 .pdf-page .selection-wash {position:absolute; pointer-events:none; z-index:4; background:rgba(225,170,65,.28);box-shadow:inset 0 -1px #bf8a35; border-radius:2px}
 .pdf-page .selection-wash.region {background:#487f6412;outline:2px dashed #497961;}
+
+.citation-group { min-width: 0; border-radius: 7px; background: #fffdf9; }
+.citation-group summary {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 7px 9px;
+  font-weight: 550;
+  color: #365742;
+}
+.citation-group summary::before { content: '▸'; }
+.citation-group[open] summary::before { content: '▾'; }
+.citation-group summary span:first-child { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.citation-group summary span:last-child { flex-shrink: 0; }
+.citation-group summary:hover, .citation-group summary:focus-visible { background: #e9f0e8; border-radius: 7px; }
+.citation-group .evidence-jump {
+  width: 100%;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 8px;
+  border-top: 1px solid #edf0eb;
+  border-left-color: transparent;
+  border-radius: 0;
+}
+.citation-group .evidence-jump strong {
+  display: inline-grid;
+  place-items: center;
+  min-width: 17px;
+  line-height: 17px;
+  background: #edf2eb;
+  border-radius: 9px;
+  font-size: 11px;
+}

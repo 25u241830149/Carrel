@@ -66,3 +66,28 @@ export function citationIndex (
   for (const c of citations) if (c.verified) add(c)
   return { ordered, resolve, unverified }
 }
+
+interface CitationGroup {
+  key: string
+  fileId?: string
+  page: number
+  title: string
+  rows: Array<{ citation: Citation; number: number }>
+}
+
+/** Keep same-named documents distinct, even when their page numbers coincide. */
+export function citationGroups (ordered: Citation[], registry: DocManifestEntry[], defaultFileId?: string) {
+  const groups = new Map<string, CitationGroup>()
+  ordered.forEach((citation, i) => {
+    const fileId = citation.fileId ?? registry.find(d => d.docKey === citation.docKey)?.fileId ?? defaultFileId
+    const page = citation.page
+    const key = JSON.stringify([fileId ?? citation.docKey, page])
+    const doc = registry.find(d => d.fileId === fileId)
+    const duplicate = doc && registry.some(d => d.fileId !== fileId && d.fileName === doc.fileName)
+    const title = doc ? (duplicate ? doc.docKey + ' · ' : '') + doc.fileName : citation.docKey ?? '原资料'
+    const group: CitationGroup = groups.get(key) ?? { key, fileId, page, title, rows: [] }
+    group.rows.push({ citation, number: i + 1 })
+    groups.set(key, group)
+  })
+  return [...groups.values()]
+}

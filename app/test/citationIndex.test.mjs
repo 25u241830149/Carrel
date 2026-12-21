@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { parseAnswerMulti, parseAnswer } from '../src/lib/verify.ts'
-import { citationIndex } from '../src/lib/citations.ts'
+import { citationGroups, citationIndex } from '../src/lib/citations.ts'
 import { renderAnswer } from '../src/lib/markdown.ts'
 import { locateQuote } from '../src/lib/domPreview.ts'
 
@@ -41,4 +41,13 @@ test('legacy markers, repeated quotes and conflicting ids never choose a first m
   assert.equal(locateQuote(['重复摘录 重复摘录'], '重复摘录'), null)
   assert.doesNotMatch(renderAnswer(content, citations), /data-quote=/)
   assert.doesNotMatch(renderAnswer('`[[c1]]`\n\n```\n[[c1]]\n```'), /button/)
+})
+
+test('details group per file identity and page, retaining every original excerpt', () => {
+  const items = Array.from({ length: 6 }, (_, i) => ({ fileId: 'one', page: 1, quote: String(i) }))
+  const groups = citationGroups([...items, { ...items[0], fileId: 'two' }, { ...items[1], page: 2 }], docs)
+  assert.equal(groups.length, 3)
+  assert.notEqual(groups[0].title, groups[1].title)
+  assert.deepEqual(groups[0].rows.map(row => row.citation), items)
+  assert.equal(groups[1].rows[0].number, 7)
 })
