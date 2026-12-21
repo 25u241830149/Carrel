@@ -40,10 +40,10 @@ export function observeLinks () {
     } else if (selector?.type === 'document-text' || selector?.type === 'document-flow') {
       quote = selector.quote.exact
       if (selector.type === 'document-text') boxes = selector.rects
-    } else if (el.matches('.evidence-jump') && !el.dataset.quote) {
+    } else if (el.matches('.evidence-jump') && el.dataset.quote == null) {
       boxes = msg?.evidence?.rects
       quote = msg?.evidence?.text ?? ''
-    } else quote = el.dataset.quote || msg?.citations?.find(c=>c.page===page && (!c.fileId || c.fileId===doc))?.quote || ''
+    } else quote = el.dataset.quote ?? ''
     el.classList.add('source-glow')
     document.querySelectorAll<HTMLElement>(trigger).forEach(other=>{
       const id = other.dataset.ref ?? other.dataset.linkId
@@ -53,7 +53,7 @@ export function observeLinks () {
       const sameMessage = sel?.type==='message' && sel.messageId===messageId
       const sameQuote = quote && ref.source===doc && sel?.type==='document-text' && sel.page===page && sel.quote.exact===quote
       const samePage = other.matches('.cite') && quote && Number(other.dataset.page)===page &&
-        (other.dataset.fileId || s.messages.find(m=>m.id===mid)?.fileId)===doc && other.title.includes(quote)
+        (other.dataset.fileId || s.messages.find(m=>m.id===mid)?.fileId)===doc && other.dataset.quote===quote
       if ((id && id===linkId) || sameMessage || sameQuote || samePage) other.classList.add('source-glow')
     })
     if (!doc || doc!==s.workspace.activeTab || !Number.isInteger(page)) return

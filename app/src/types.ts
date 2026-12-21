@@ -136,6 +136,10 @@ export interface Note {
 }
 
 export interface Citation {
+  /** Answer-local key from the model's inline marker and matching ledger row. */
+  citeId?: string
+  /** The quote is present more than once on its page. */
+  ambiguous?: boolean
   page: number
   quote: string
   verified: boolean

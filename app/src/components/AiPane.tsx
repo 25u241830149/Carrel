@@ -1,5 +1,7 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react'
 import { currentDraft } from '../courses/questionDrafts'
+import { citationIndex } from '../lib/citations'
+import { jumpCitation } from '../evidence/jump'
 import { Evidence } from '../evidence/Evidence'
 import { questionBlockReason } from '../courses/documentTabs'
 import { textCache, useStore } from '../store'
@@ -829,11 +831,6 @@ export function AiPane ({ collapsed, onExpand, onCollapse }: {
 }
 
 function Message ({ message }: { message: ChatMessage }) {
-  const files = useStore((s) => s.files)
-  const openFile = useStore((s) => s.openFile)
-  const setPage = useStore((s) => s.setPage)
-  const focusOn = useStore((s) => s.focusOn)
-  const setReaderPanel = useStore((s) => s.setReaderPanel)
   // >>> integration:note-capture-editing
   const [selectedText, setSelectedText] = useState('')
   const [traceOpen, setTraceOpen] = useState(false)
@@ -856,48 +853,11 @@ function Message ({ message }: { message: ChatMessage }) {
   const docRegistry = message.docRegistry ?? []
   const toolTrace = message.toolTrace ?? []
   const webSources = message.webSources ?? []
-  const inlineRefs = Array.from(message.content.matchAll(/\[\[\s*(?:([dD]\d+)\s*[:：]\s*)?p\s*(\d+)\s*\]\]/gi)).map((match) => ({
-    docKey: match[1]?.toUpperCase(),
-    page: Number(match[2])
-  }))
-  const unverified = inlineRefs.filter(({ docKey, page }) => !citations.some((citation) => (
-    citation.verified &&
-    citation.page === page &&
-    (!docKey || citation.docKey?.toUpperCase() === docKey)
-  ))).length
-
-  const openCitation = async (page: number, fileIdHint?: string | null, docKeyHint?: string | null) => {
-    const normalizedKey = docKeyHint?.toUpperCase()
-    const citation = normalizedKey
-      ? citations.find((item) => item.page === page && (item.docKey?.toUpperCase() === normalizedKey || (fileIdHint && item.fileId === fileIdHint)))
-      : citations.find((item) => item.page === page && (!fileIdHint || item.fileId === fileIdHint)) ??
-        citations.find((item) => item.page === page)
-    const registryFileId = normalizedKey
-      ? docRegistry.find((d) => d.docKey.toUpperCase() === normalizedKey)?.fileId
-      : undefined
-    const targetFileId = fileIdHint || citation?.fileId || registryFileId || message.fileId
-    if (!targetFileId) return
-    const file = files.find((item) => item.id === targetFileId)
-    if (!file) {
-      notify('来源资料已不在资料库中', 'error')
-      return
-    }
-    if (!citation?.verified) notify(`第 ${page} 页没有可核实的原文摘录`)
-    await openFile(file.id)
-    setPage(file.id, page)
-    setReaderPanel('doc')
-    focusOn(file.id, page, citation?.quote ?? '')
-  }
-
+  const index = citationIndex(message.content, citations, docRegistry, message.fileId)
+  const { unverified } = index
   const onClick = (event: ReactMouseEvent<HTMLDivElement>) => {
-    const chip = (event.target as HTMLElement).closest('button.cite')
-    if (chip) {
-      void openCitation(
-        Number(chip.getAttribute('data-page')),
-        chip.getAttribute('data-file-id'),
-        chip.getAttribute('data-doc')
-      )
-    }
+    const marker = (event.target as HTMLElement).closest<HTMLElement>('button.cite')?.dataset.marker
+    if (marker) void jumpCitation(message, index.resolve(marker))
   }
 
   // >>> integration:note-capture-editing
@@ -1010,7 +970,7 @@ function Message ({ message }: { message: ChatMessage }) {
           // >>> integration:note-capture-editing
           onMouseUp={onBodyMouseUp}
           // <<< integration:note-capture-editing
-          dangerouslySetInnerHTML={{ __html: renderAnswer(message.content, citations, docRegistry) }}
+          dangerouslySetInnerHTML={{ __html: renderAnswer(message.content, citations, docRegistry, index) }}
         />
       ) : message.status === 'streaming' ? (
         <div className="msg-body msg-thinking">

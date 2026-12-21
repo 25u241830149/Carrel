@@ -1,27 +1,13 @@
 import { useState } from 'react'
-import type { ChatMessage, Rect } from '../types'
-import { useStore } from '../store'
+import type { ChatMessage } from '../types'
+import { jumpCitation, jumpEvidence } from './jump'
 import './evidence.css'
 
 export function Evidence ({ message: m }: { message: ChatMessage }) {
   const [open, setOpen] = useState(false)
   const r = m.contextReceipt
   const source = m.evidence
-  const jump = async (fileId: string | undefined, page: number, quote = '', rects?: Rect[]) => {
-    const s = useStore.getState()
-    const file = s.files.find(f => f.id === fileId)
-    if (!file || file.missing) return s.notify('原资料不可用，已保留提问时的摘录。', 'error')
-    if (page > file.pageCount && file.pageCount) return s.notify('原页已不存在。', 'error')
-    await s.openFile(file.id)
-    if (useStore.getState().workspace.activeTab !== file.id) return
-    s.setReaderPanel('doc')
-    s.setPage(file.id, page)
-    if (file.id === m.fileId && source?.hash && file.hash !== source.hash) {
-      s.notify('资料版本已变，原始位置可能有偏差。')
-      rects = undefined
-    }
-    s.focusOn(file.id, page, quote, rects)
-  }
+  const jump = jumpEvidence.bind(null, m)
   if (!r && !m.citations?.length && !m.fileId) return null
   const name = m.docRegistry?.find(d=>d.fileId === m.fileId)?.fileName ?? '原资料'
   return <section className="answer-evidence">
@@ -49,7 +35,8 @@ export function Evidence ({ message: m }: { message: ChatMessage }) {
       </>}
       <div className="evidence-stat">回答引用 · 原文匹配 {m.citations?.length || 0} 处</div>
       {m.citations?.map((c,i) => <button type="button" key={i} className="evidence-jump" data-file-id={c.fileId ?? m.fileId}
-        data-page={c.page} data-quote={c.quote} onClick={() => void jump(c.fileId ?? m.fileId, c.page, c.quote)}>
+        data-page={c.page} data-quote={c.ambiguous ? '' : c.quote}
+        onClick={() => void jumpCitation(m, { citation: c, fileId: c.fileId ?? m.fileId, page: c.page, ambiguous: c.ambiguous })}>
         <strong>{m.docRegistry?.find(d=>d.fileId === c.fileId)?.fileName ?? name} · 第 {c.page} 页 ↗</strong>
         <span>{c.quote}</span>
       </button>)}

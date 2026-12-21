@@ -1,5 +1,6 @@
 import MarkdownIt from 'markdown-it'
 import type { Citation, DocManifestEntry } from '../types'
+import { citationIndex, INLINE_MARKER, type CitationTarget } from './citations.ts'
 import { stripCiteLines } from './verify.ts'
 
 export const md = new MarkdownIt({ html: false, linkify: true, breaks: true })
@@ -39,48 +40,39 @@ function shortDocName (name: string): string {
   return base.length > 10 ? `${base.slice(0, 10)}…` : base
 }
 
-function chip (
-  page: number,
-  citation: Citation | undefined,
-  docKey?: string,
-  docEntry?: DocManifestEntry
-): string {
-  const fileId = citation?.fileId ?? docEntry?.fileId ?? ''
-  const docLabel = docEntry
-    ? `${shortDocName(docEntry.fileName)} · 第 ${page} 页`
-    : docKey
-      ? `${docKey} · 第 ${page} 页`
-      : `第 ${page} 页`
+function chip (marker: string, target: CitationTarget, registry: DocManifestEntry[]): string {
+  const { page, fileId, docKey, citation, ambiguous } = target
+  const doc = registry.find(d => d.fileId === fileId)
+  const prefix = registry.length > 1 ? (doc ? shortDocName(doc.fileName) : docKey) : ''
+  const label = page ? (prefix ? prefix + ' · ' : '') + '第 ' + page + ' 页' : '待核实'
   const attrs = [
-    `data-page="${page}"`,
-    docKey ? `data-doc="${escapeHtml(docKey)}"` : '',
-    fileId ? `data-file-id="${escapeHtml(fileId)}"` : ''
+    'data-marker="' + escapeHtml(marker) + '"',
+    page ? 'data-page="' + page + '"' : '',
+    docKey ? 'data-doc="' + escapeHtml(docKey) + '"' : '',
+    fileId ? 'data-file-id="' + escapeHtml(fileId) + '"' : '',
+    citation && !ambiguous ? 'data-quote="' + escapeHtml(citation.quote) + '"' : ''
   ].filter(Boolean).join(' ')
+  const status = ambiguous ? '原文无法唯一定位' : citation?.quote ?? '没有可核实的原文摘录'
+  return '<button type="button" class="cite ' + (citation ? 'is-verified' : 'is-unverified') +
+    '" ' + attrs + ' title="' + escapeHtml(status) + '">' + escapeHtml(label) + '</button>'
+}
 
-  if (citation?.verified) {
-    const tip = docEntry ? `《${docEntry.fileName}》第 ${page} 页：${citation.quote}` : citation.quote
-    return `<button class="cite is-verified" ${attrs} title="${escapeHtml(tip)}">${escapeHtml(docLabel)}</button>`
-  }
-  return `<button class="cite is-unverified" ${attrs} title="回答提到了${escapeHtml(docLabel)}，但没有可核实的原文摘录">${escapeHtml(docLabel)}</button>`
+// Process only Markdown text tokens. Replacing markers in serialized HTML can
+// inject buttons into code, link destinations or other attributes.
+const plainText = md.renderer.rules.text!
+md.renderer.rules.text = (tokens, idx, options, env, self) => {
+  const html = plainText(tokens, idx, options, env, self)
+  return env?.answerChip ? html.replace(INLINE_MARKER, env.answerChip) : html
 }
 
 export function renderAnswer (
   text: string,
   citations: Citation[] = [],
-  docRegistry: DocManifestEntry[] = []
+  docRegistry: DocManifestEntry[] = [],
+  index = citationIndex(text, citations, docRegistry)
 ): string {
-  const html = md.render(stripCiteLines(text))
-  const byKey = new Map(docRegistry.map((d) => [d.docKey.toUpperCase(), d]))
-  const showDocPrefix = docRegistry.length > 1
-
-  return html.replace(/\[\[\s*(?:([dD]\d+)\s*[:：]\s*)?p\s*(\d+)\s*\]\]/gi, (_match, rawKey: string | undefined, rawPage: string) => {
-    const page = Number(rawPage)
-    const docKey = rawKey?.toUpperCase()
-    const docEntry = docKey ? byKey.get(docKey) : undefined
-    const matched = docKey
-      ? citations.find((c) => c.page === page && (c.docKey?.toUpperCase() === docKey || (docEntry && c.fileId === docEntry.fileId)))
-      : citations.find((c) => c.page === page)
-    return chip(page, matched, showDocPrefix ? docKey : undefined, showDocPrefix ? docEntry : undefined)
+  return md.render(stripCiteLines(text), {
+    answerChip: (marker: string) => chip(marker, index.resolve(marker), docRegistry)
   })
 }
 

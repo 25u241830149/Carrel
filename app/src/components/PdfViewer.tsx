@@ -938,7 +938,7 @@ const PdfPage = memo(function PdfPage ({
       setSearchRects([])
       return
     }
-    setSearchRects(locateQuoteRects(element, searchTerm))
+    setSearchRects(locateQuoteRects(element, searchTerm, true))
   }, [searchTerm, tick])
 
   useEffect(() => {
