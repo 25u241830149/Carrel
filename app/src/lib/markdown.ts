@@ -45,7 +45,9 @@ function chip (marker: string, target: CitationTarget, registry: DocManifestEntr
   const doc = registry.find(d => d.fileId === fileId)
   const prefix = registry.length > 1 ? (doc ? shortDocName(doc.fileName) : docKey) : ''
   const label = page ? (prefix ? prefix + ' · ' : '') + '第 ' + page + ' 页' : '待核实'
+  const number = target.number ?? '?'
   const attrs = [
+    'aria-label="引用 ' + number + '，' + escapeHtml(label) + (ambiguous ? '，无法唯一定位' : '') + '"',
     'data-marker="' + escapeHtml(marker) + '"',
     page ? 'data-page="' + page + '"' : '',
     docKey ? 'data-doc="' + escapeHtml(docKey) + '"' : '',
@@ -54,7 +56,7 @@ function chip (marker: string, target: CitationTarget, registry: DocManifestEntr
   ].filter(Boolean).join(' ')
   const status = ambiguous ? '原文无法唯一定位' : citation?.quote ?? '没有可核实的原文摘录'
   return '<button type="button" class="cite ' + (citation ? 'is-verified' : 'is-unverified') +
-    '" ' + attrs + ' title="' + escapeHtml(status) + '">' + escapeHtml(label) + '</button>'
+    '" ' + attrs + ' title="' + escapeHtml(status) + '">' + number + '</button>'
 }
 
 // Process only Markdown text tokens. Replacing markers in serialized HTML can
@@ -62,7 +64,15 @@ function chip (marker: string, target: CitationTarget, registry: DocManifestEntr
 const plainText = md.renderer.rules.text!
 md.renderer.rules.text = (tokens, idx, options, env, self) => {
   const html = plainText(tokens, idx, options, env, self)
-  return env?.answerChip ? html.replace(INLINE_MARKER, env.answerChip) : html
+  if (!env?.answerChip) return html
+  let last = ''
+  let end = 0
+  return html.replace(INLINE_MARKER, (marker, _id, _key, _page, offset) => {
+    const duplicate = marker === last && !html.slice(end, offset).trim()
+    last = marker
+    end = offset + marker.length
+    return duplicate ? '' : env.answerChip(marker)
+  })
 }
 
 export function renderAnswer (

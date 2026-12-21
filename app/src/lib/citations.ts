@@ -58,7 +58,9 @@ export function citationIndex (
     if (!numbers.has(c)) numbers.set(c, ordered.push(c))
   }
   let unverified = 0
-  for (const [marker] of content.matchAll(INLINE_MARKER)) {
+  // Code examples are rendered literally and do not consume numbers.
+  const prose = content.replace(/(`+|~{3,})[\s\S]*?\1/g, '')
+  for (const [marker] of prose.matchAll(INLINE_MARKER)) {
     const { citation } = resolve(marker)
     if (citation) add(citation)
     else unverified++

@@ -51,3 +51,19 @@ test('details group per file identity and page, retaining every original excerpt
   assert.deepEqual(groups[0].rows.map(row => row.citation), items)
   assert.equal(groups[1].rows[0].number, 7)
 })
+
+test('numbering follows first use and merges adjacent duplicate markers, preserving distinct ones', () => {
+  const raw = [
+    '`[[c2]]` 甲[[c8]][[c8]] 乙[[c2]][[c5]] 丙[[c1]]',
+    '@cite c2 p1 | 第二条依据',
+    '@cite c5 p1 | 第三条依据',
+    '@cite c8 p1 | 第一条依据',
+    '@cite c1 p1 | 第一条依据'
+  ].join('\n')
+  const { content, citations } = parseAnswer(raw, docs[0].pages)
+  const { ordered } = citationIndex(content, citations)
+  assert.deepEqual(ordered.map(c => c.quote), ['第一条依据', '第二条依据', '第三条依据'])
+  const html = renderAnswer(content, citations)
+  assert.deepEqual([...html.matchAll(/>(\d+)<\/button>/g)].map(m => m[1]), ['1', '2', '3', '1'])
+  assert.doesNotMatch(html, />第 1 页</)
+})
