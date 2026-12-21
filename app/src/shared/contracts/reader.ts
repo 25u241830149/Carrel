@@ -46,7 +46,8 @@ export interface ReadingState {
     page?: number
     blockId?: string
     scrollRatio?: number
-    /** A flow document can fit without scrolling at the current zoom. */
+    scrollLeftRatio?: number
+    /** A single page, image or flow document can fit at the current zoom. */
     fitsViewport?: boolean
   }
   zoom: number

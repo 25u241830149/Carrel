@@ -1,12 +1,11 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import 'katex/dist/katex.min.css'
 import 'highlight.js/styles/github.css'
 import { textCache, useStore } from '../../store'
 import type { FileRec } from '../../types'
 import { markdownHeadingId, renderMarkdownDocument } from '../../lib/markdownDoc'
 import { useMarkdownImages } from './useMarkdownImages'
-import { flowRatio } from '../../reader/readingProgress'
-import { clampScrollRatio } from '../../reader/readingState'
+import { useFlowPosition } from './useFlowPosition'
 import {
   captureContainerSelection,
   clearDomFindHighlights,
@@ -83,54 +82,7 @@ export function MarkdownViewer ({
 
   useMarkdownImages(contentRef, file.path, showSource || loading ? null : rendered.html)
 
-  // Restore before explicit search / citation jumps. Keep the same relative
-  // position when the pane, font size or late-loading images change the range.
-  useLayoutEffect(() => {
-    const stage = stageRef.current
-    const page = contentRef.current
-    if (!stage || !page || !resourceId || loading || error) return
-    const saved = useStore.getState().readingStates?.[resourceId]?.location
-    let ratio = saved?.kind === 'flow' ? clampScrollRatio(saved.scrollRatio) ?? 0 : 0
-    let range = -1
-    let restoredTop = -1
-
-    const record = () => {
-      const state = useStore.getState()
-      const last = state.readingStates?.[resourceId]?.location
-      const fitsViewport = range === 0
-      if (last?.kind === 'flow' && last.scrollRatio === ratio && last.fitsViewport === fitsViewport) return
-      // Update in memory immediately for tab switches and exit. The state
-      // saver already debounces disk writes across scroll events.
-      state.setReadingState(resourceId, { location: { kind: 'flow', scrollRatio: ratio, fitsViewport } })
-    }
-    const restore = () => {
-      if (!stage.clientHeight) return
-      const nextRange = stage.scrollHeight - stage.clientHeight
-      if (range === nextRange) return
-      range = nextRange
-      stage.scrollTop = ratio * range
-      restoredTop = stage.scrollTop
-      record()
-    }
-    const onScroll = () => {
-      if (stage.scrollHeight - stage.clientHeight !== range) return restore()
-      if (stage.scrollTop === restoredTop) return
-      restoredTop = stage.scrollTop
-      const next = flowRatio(stage.scrollTop, range)
-      if (next === null) return
-      ratio = next
-      record()
-    }
-    restore()
-    const observer = new ResizeObserver(restore)
-    observer.observe(stage)
-    observer.observe(page)
-    stage.addEventListener('scroll', onScroll, { passive: true })
-    return () => {
-      stage.removeEventListener('scroll', onScroll)
-      observer.disconnect()
-    }
-  }, [resourceId, loading, error, showSource, markup])
+  useFlowPosition(resourceId, stageRef, contentRef, loading || error ? null : showSource ? 'source' : rendered.html)
 
   // Non-destructive find-in-page highlighting via CSS Custom Highlight API.
   useEffect(() => {

@@ -1127,9 +1127,8 @@ export const useStore = create<Store>((set, get) => {
       const next = Math.min(Math.max(1, Math.round(page)), total)
       set((s) => {
         // >>> integration:course-reading-annotation
-        // A reference can target the synthetic page 1 of a Markdown document.
-        // Its actual position is maintained by the scrolling reader.
-        const resourceId = file?.kind === 'md' ? undefined : documentResourceId(s, fileId)
+        // A reference can target the synthetic page 1 of a non-paged document.
+        const resourceId = file?.kind === 'md' || file?.kind === 'image' ? undefined : documentResourceId(s, fileId)
         const states = s.readingStates ?? {}
         const readingStates = resourceId
           ? {
@@ -1137,7 +1136,7 @@ export const useStore = create<Store>((set, get) => {
               [resourceId]: patchReadingState(
                 states[resourceId] ?? createReadingState({ resourceId, zoom: s.workspace.zoom }),
                 // A previous page's scroll offset must not undo a navigation.
-                { location: { kind: 'page', page: next, scrollRatio: undefined } }
+                { location: { kind: 'page', page: next, scrollRatio: undefined, scrollLeftRatio: undefined, fitsViewport: undefined } }
               )
             }
           : states

@@ -24,7 +24,6 @@ export function HomePage () {
   const selectSession = useStore((s) => s.selectSession)
 
   const active = files.find((f) => f.id === workspace.activeTab)
-  const activeCourse = courses.find((course) => course.id === active?.courseId)
   const recentFiles = [...files].sort((a, b) => b.lastOpenedAt - a.lastOpenedAt).slice(0, 5)
   const recentNotes = [...notes].sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 3)
   const recentSessions = sessions
@@ -59,18 +58,19 @@ export function HomePage () {
           <div className="continue-main">
             <h2>{active.name}</h2>
             <p className="continue-meta">
-              {[activeCourse?.name, progress.label, `上次打开 ${formatTime(active.lastOpenedAt)}`].filter(Boolean).join(' · ')}
+              {courseNameOf(active.courseId, courses)} · {progress.label} · 上次打开 {formatTime(active.lastOpenedAt)}
             </p>
             {progress.percent !== null && (
-              <div className="progress" role="progressbar" aria-label="阅读进度" aria-valuenow={progress.percent} aria-valuemin={0} aria-valuemax={100}>
+              <div className="progress" role="progressbar" aria-label="阅读进度" aria-valuetext={progress.text}
+                aria-valuenow={progress.percent} aria-valuemin={0} aria-valuemax={100}>
                 <span style={{ width: `${progress.percent}%` }} />
               </div>
             )}
             <div className="continue-actions">
               <button type="button" className="btn btn-primary" onClick={() => void openFile(active.id)}>
-                继续阅读
+                {active.kind === 'image' ? '继续查看' : '继续阅读'}
               </button>
-              {progress.percent !== null && <span className="continue-progress">{progress.percent}%</span>}
+              {progress.text && <span className="continue-progress">{progress.text}</span>}
             </div>
           </div>
         </section>

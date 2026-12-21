@@ -868,6 +868,9 @@ button.ws-crumb:hover { color: var(--brand-primary); }
 .pdf-page:last-child { margin-bottom: 0; }
 .pdf-page.is-region-tool { cursor: crosshair; }
 .pdf-canvas { display: block; }
+/* While PDF.js redraws at a new scale, the previous layer sizes must not
+   enlarge the scroll range used to restore the reading position. */
+.pdf-page > .pdf-canvas, .pdf-page > .textLayer { max-width: 100%; max-height: 100%; }
 .pdf-loading { padding: 80px 0; text-align: center; color: var(--muted); font-size: var(--type-support); }
 .pdf-page-failed {
   position: absolute;
@@ -947,8 +950,8 @@ button.ws-crumb:hover { color: var(--brand-primary); }
 .doc-empty .row { display: flex; gap: 8px; margin-top: 6px; }
 .doc-error { color: var(--danger-text); }
 
-.image-stage { flex: 1; overflow: auto; background: var(--bg-pdf-stage); padding: 28px; display: flex; justify-content: center; align-items: flex-start; }
-.image-stage img { max-width: 100%; height: auto; background: var(--bg-paper); box-shadow: var(--shadow-panel); }
+.image-stage { flex: 1; overflow: auto; background: var(--bg-pdf-stage); padding: 28px; }
+.image-stage img { display: block; margin: 0 auto; max-width: none; height: auto; background: var(--bg-paper); box-shadow: var(--shadow-panel); }
 
 ::highlight(carrel-find) {
   background-color: rgba(217, 196, 143, 0.55);

@@ -67,6 +67,9 @@ export function patchReadingState (previous: ReadingState, patch: ReadingStatePa
   const location = { ...previous.location, ...(patch.location ?? {}) }
   if (location.kind === 'page') location.page = Math.max(1, Math.round(location.page ?? 1))
   else delete location.page
+  const horizontal = clampScrollRatio(location.scrollLeftRatio)
+  if (horizontal === undefined) delete location.scrollLeftRatio
+  else location.scrollLeftRatio = horizontal
   const ratio = clampScrollRatio(location.scrollRatio)
   if (ratio === undefined) delete location.scrollRatio
   else location.scrollRatio = ratio
@@ -87,7 +90,14 @@ export function clampReadingState (state: ReadingState, pageCount: number, now =
   const page = clampPage(state.location?.page ?? 1, pageCount)
   const location = state.location?.kind === 'flow'
     ? { ...state.location }
-    : { kind: 'page' as const, page, scrollRatio: state.location?.scrollRatio }
+    : { ...state.location, kind: 'page' as const, page }
+  if (location.kind === 'page' && (pageCount !== 1 || page !== state.location?.page)) {
+    delete location.fitsViewport
+    delete location.scrollLeftRatio
+  }
+  const horizontal = clampScrollRatio(location.scrollLeftRatio)
+  if (horizontal === undefined) delete location.scrollLeftRatio
+  else location.scrollLeftRatio = horizontal
   const ratio = location.kind === 'flow' || page === state.location?.page
     ? clampScrollRatio(location.scrollRatio) : undefined
   if (ratio === undefined) delete location.scrollRatio
