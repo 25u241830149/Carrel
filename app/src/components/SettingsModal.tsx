@@ -1,4 +1,7 @@
-import { useEffect, useState } from 'react'
+import { IconClose } from './Icons'
+import { ActionDialog } from './ActionDialog'
+import { Select } from './Select'
+import { useEffect, useRef, useState } from 'react'
 import { useStore } from '../store'
 import {
   activeEndpoint, authLabel, authReady,
@@ -61,6 +64,10 @@ export function SettingsModal () {
   const [selected, setSelected] = useState(requested ?? activeModel.connectionId)
   const [key, setKey] = useState('')
   const [testing, setTesting] = useState(false)
+  const testId = useRef(0)
+  const [refreshing, setRefreshing] = useState(false)
+  const [updatingKey, setUpdatingKey] = useState<'save' | 'remove' | null>(null)
+  const [confirmRemoval, setConfirmRemoval] = useState(false)
   const [result, setResult] = useState<{ ok: boolean; message: string } | null>(null)
   const [newModel, setNewModel] = useState('')
   const [detections, setDetections] = useState<Record<string, SourceDetection>>({})
@@ -83,7 +90,6 @@ export function SettingsModal () {
 
   useEffect(() => {
     setKey('')
-    setResult(null)
     setNewModel('')
     if (preset?.sources?.length) void detectSources(preset.sources).then(setDetections)
     if (preset?.modelList === 'api' && authReady(connection)) {
@@ -91,11 +97,19 @@ export function SettingsModal () {
     }
   }, [selected, connection.endpointId])
 
+  // A late response must not be shown against another connection or model.
+  useEffect(() => {
+    testId.current++
+    setTesting(false)
+    setResult(null)
+  }, [connection.id, connection.endpointId, connection.authMethod, defaultModel?.modelId])
+
   const test = async () => {
     if (!defaultModel) {
       notify('先启用一个模型再测试连接', 'error')
       return
     }
+    const id = ++testId.current
     setTesting(true)
     setResult(null)
     try {
@@ -103,11 +117,43 @@ export function SettingsModal () {
         route: routeOf(connection, defaultModel),
         apiKey: key.trim() || undefined
       })
-      setResult(response)
+      if (id === testId.current) setResult(response)
     } catch (err) {
-      setResult({ ok: false, message: (err as Error).message })
+      if (id === testId.current) setResult({ ok: false, message: (err as Error).message })
     } finally {
-      setTesting(false)
+      if (id === testId.current) setTesting(false)
+    }
+  }
+
+  const changeKey = async (action: 'save' | 'remove') => {
+    if (updatingKey) return
+    setConfirmRemoval(false)
+    setUpdatingKey(action)
+    try {
+      if (action === 'save') {
+        await saveKey(connection.id, key.trim())
+        setKey('')
+        notify('密钥已保存')
+      } else {
+        await clearKey(connection.id)
+        notify('已移除当前线路的密钥')
+      }
+    } catch {
+      notify('未能更新密钥，请检查本地存储权限后重试。', 'error')
+    } finally {
+      setUpdatingKey(null)
+    }
+  }
+
+  const refresh = async () => {
+    if (refreshing) return
+    setRefreshing(true)
+    try {
+      await refreshModels(connection.id)
+    } catch {
+      notify('模型列表更新失败，请检查接口地址和网络后重试。', 'error')
+    } finally {
+      setRefreshing(false)
     }
   }
 
@@ -122,21 +168,19 @@ export function SettingsModal () {
             <span>{currentEndpoint && currentEndpoint.id !== 'standard' ? `API Key（${currentEndpoint.label}）` : 'API Key'}</span>
             <input
               type="password"
+              disabled={!!updatingKey}
               value={key}
               onChange={(event) => setKey(event.target.value)}
               placeholder={keySaved ? '已保存，输入新值可替换' : '粘贴 API Key'}
             />
           </label>
           <div className="form-row">
-            <button type="button" className="btn btn-primary" disabled={!key.trim()} onClick={() => void saveKey(connection.id, key.trim()).then(() => {
-              setKey('')
-              notify('密钥已保存')
-            })}>
-              保存密钥
+            <button type="button" className="btn btn-primary" disabled={!key.trim() || !!updatingKey} aria-busy={updatingKey === 'save'} onClick={() => void changeKey('save')}>
+              {updatingKey === 'save' ? '保存中…' : '保存密钥'}
             </button>
             {keySaved ? (
-              <button type="button" className="btn btn-ghost" onClick={() => void clearKey(connection.id)}>
-                移除密钥
+              <button type="button" className="btn btn-ghost" aria-haspopup="dialog" disabled={!!updatingKey} aria-busy={updatingKey === 'remove'} onClick={() => setConfirmRemoval(true)}>
+                {updatingKey === 'remove' ? '移除中…' : '移除密钥'}
               </button>
             ) : null}
             <span className="hint">{authLabel(connection)}</span>
@@ -238,10 +282,19 @@ export function SettingsModal () {
       }}
     >
       <div className="modal settings-modal" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+        {confirmRemoval && (
+          <ActionDialog
+            title="移除已保存的密钥？" action="移除密钥" danger
+            onClose={() => setConfirmRemoval(false)} onConfirm={() => void changeKey('remove')}
+          >
+            <p className="action-subject">{connection.name}{currentEndpoint ? ` · ${currentEndpoint.label}` : ''}</p>
+            <p>再次使用这条线路前需要重新输入密钥。其他线路的配置会保留。</p>
+          </ActionDialog>
+        )}
         <header className="modal-head">
           <h2 id="settings-title">模型服务</h2>
-          <button type="button" className="icon-btn" aria-label="关闭" onClick={closeSettings}>
-            ✕
+          <button type="button" className="icon-btn" aria-label="关闭" title="关闭" onClick={closeSettings}>
+            <IconClose />
           </button>
         </header>
 
@@ -258,6 +311,7 @@ export function SettingsModal () {
                         key={item.id}
                         type="button"
                         className={`provider-item${item.id === connection.id ? ' is-active' : ''}`}
+                        disabled={!!updatingKey}
                         onClick={() => setSelected(item.id)}
                       >
                         <span className="provider-name">{item.name}</span>
@@ -289,6 +343,7 @@ export function SettingsModal () {
                         key={ep.id}
                         type="button"
                         aria-pressed={active}
+                        disabled={!!updatingKey}
                         onClick={() => setConnectionEndpoint(connection.id, ep.id)}
                       >
                         {ep.label}{hasEpKey ? ' · ✓' : ''}
@@ -325,6 +380,7 @@ export function SettingsModal () {
                     key={method}
                     type="button"
                     aria-pressed={connection.authMethod === method}
+                    disabled={!!updatingKey}
                     onClick={() => setAuthMethod(connection.id, method)}
                   >
                     {AUTH_LABEL[method]}
@@ -338,7 +394,7 @@ export function SettingsModal () {
             {!demoMode || (defaultModel && activeModel.connectionId !== connection.id) ? (
               <div className="form-row">
                 {demoMode ? null : (
-                  <button type="button" className="btn" disabled={testing} onClick={() => void test()}>
+                  <button type="button" className="btn" aria-busy={testing} disabled={testing} onClick={() => void test()}>
                     {testing ? '测试中…' : '测试连接'}
                   </button>
                 )}
@@ -358,29 +414,30 @@ export function SettingsModal () {
               </div>
             ) : null}
 
-            {result ? <p className={result.ok ? 'result is-ok' : 'result is-error'}>{result.message}</p> : null}
+            {result ? <p role={result.ok ? 'status' : 'alert'} className={result.ok ? 'result is-ok' : 'result is-error'}>{result.message}</p> : null}
 
             <label className="field">
               <span>默认模型</span>
-              <select
+              <Select
                 value={defaultModel?.modelId ?? ''}
                 disabled={!models.length}
                 onChange={(event) => setDefaultModel(connection.id, event.target.value)}
               >
+                {!models.length && <option value="">请先启用一个模型</option>}
                 {models.map((model) => (
                   <option key={model.modelId} value={model.modelId}>
                     {model.displayName}
                   </option>
                 ))}
-              </select>
+              </Select>
             </label>
 
             <div className="model-head">
               <span>可用模型</span>
               <span className="tool-spacer" />
               {demoMode ? null : (
-                <button type="button" className="btn btn-small" onClick={() => void refreshModels(connection.id)}>
-                  更新列表
+                <button type="button" className="btn btn-small" disabled={refreshing} aria-busy={refreshing} onClick={() => void refresh()}>
+                  {refreshing ? '更新中…' : '更新列表'}
                 </button>
               )}
             </div>

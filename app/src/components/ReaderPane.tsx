@@ -5,6 +5,7 @@ import type { Rect } from '../types'
 import { PdfViewer, type PdfPointPayload, type PdfRegionPayload, type PdfSelectPayload, type PdfViewState } from './PdfViewer'
 import { DocViewer } from './DocViewer'
 import { TypeBadge } from './TypeBadge'
+import { WorkspaceTabs } from './WorkspaceTabs'
 import {
   IconArrowDown,
   IconArrowUp,
@@ -549,46 +550,21 @@ export function ReaderPane ({ collapsed, onExpand, onCollapse }: {
   return (
     <section className="pane reader-pane">
       <div className="pane-head reader-head">
-        <div className="tabs" role="tablist" aria-label="打开的资料">
-          {workspace.tabs.map((id) => {
-            const tabFile = files.find((item) => item.id === id)
-            if (!tabFile) return null
-            const active = id === workspace.activeTab
-            return (
-              <div
-                key={id}
-                className={`tab${active ? ' is-active' : ''}`}
-                role="tab"
-                aria-selected={active}
-                tabIndex={0}
-                title={tabFile.name}
-                onClick={() => void openFile(id)}
-                onKeyDown={(event) => {
-                  if (event.key === 'Enter') void openFile(id)
-                }}
-              >
-                <TypeBadge kind={tabFile.kind} ext={tabFile.ext} />
-                <span className="tab-name">{tabFile.name}</span>
-                <button
-                  type="button"
-                  className="tab-close"
-                  aria-label={`关闭 ${tabFile.name}`}
-                  onClick={(event) => {
-                    event.stopPropagation()
-                    closeTab(id)
-                  }}
-                >
-                  <IconClose size={12} />
-                </button>
-              </div>
-            )
+        <WorkspaceTabs
+          kind="file"
+          tabs={workspace.tabs.flatMap((id) => {
+            const item = files.find((f) => f.id === id)
+            return item ? [{ id, name: item.name, icon: <TypeBadge kind={item.kind} ext={item.ext} /> }] : []
           })}
-        </div>
-        <button type="button" className="tab-add" title="导入资料" aria-label="导入资料" onClick={() => void importDialog()}>
+          activeId={workspace.activeTab}
+          onSelect={openFile}
+          onClose={closeTab}
+        />
+        <button type="button" className="tab-add" title="导入资料（Ctrl+O）" aria-label="导入资料" onClick={() => void importDialog()}>
           <IconPlus size={14} />
         </button>
         <button type="button" className="icon-btn" title="收起课件区" aria-label="收起课件区" onClick={onCollapse}>
-          <IconChevronLeft size={15} />
+          <IconChevronLeft />
         </button>
       </div>
 
@@ -611,7 +587,7 @@ export function ReaderPane ({ collapsed, onExpand, onCollapse }: {
               <>
                 <div className="tool-group">
                   <button type="button" className="tool" title="上一页" aria-label="上一页" disabled={page <= 1} onClick={() => setPage(file.id, page - 1)}>
-                    <IconChevronLeft size={15} />
+                    <IconChevronLeft />
                   </button>
                   <label className="page-input">
                     <input
@@ -629,7 +605,7 @@ export function ReaderPane ({ collapsed, onExpand, onCollapse }: {
                     <span>/ {pageCount}</span>
                   </label>
                   <button type="button" className="tool" title="下一页" aria-label="下一页" disabled={page >= pageCount} onClick={() => setPage(file.id, page + 1)}>
-                    <IconChevronRight size={15} />
+                    <IconChevronRight />
                   </button>
                 </div>
 
@@ -834,7 +810,7 @@ export function ReaderPane ({ collapsed, onExpand, onCollapse }: {
             <span>{formatBytes(file.size)}</span>
             <span>{file.ext.toUpperCase()}</span>
             <span className="tool-spacer" />
-            {file.changed ? <span className="flag is-error">文件已在外部修改</span> : null}
+            {file.changed ? <span className="flag">文件已在外部修改</span> : null}
           </div>
 
           {popup ? (

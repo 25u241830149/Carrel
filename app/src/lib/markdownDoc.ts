@@ -64,10 +64,49 @@ const TRANSPARENT_PIXEL = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAE
 
 function isRelativeAssetPath (src: string): boolean {
   const trimmed = src.trim()
-  if (!trimmed) return false
-  if (/^(https?:|data:|blob:|mailto:|#|\/)/i.test(trimmed)) return false
-  if (/^[a-zA-Z]:[\\/]/.test(trimmed)) return false
-  return true
+  return !!trimmed && !/^(?:[a-z][a-z\d+.-]*:|[/\\#])/i.test(trimmed)
+}
+
+// Only document markup may appear in raw HTML. Styles and classes needed by
+// KaTeX and highlighting are generated later, never inherited from the file.
+const documentTags = [
+  'p', 'div', 'span', 'br', 'hr', 'a', 'img', 'b', 'strong', 'em', 'i', 's', 'del', 'ins', 'u',
+  'sub', 'sup', 'small', 'mark', 'code', 'pre', 'kbd', 'blockquote', 'details', 'summary',
+  'ul', 'ol', 'li', 'table', 'thead', 'tbody', 'tfoot', 'tr', 'th', 'td', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6'
+]
+
+function cleanDocumentHtml (source: string, inline: boolean): string {
+  // markdown-it splits an inline pair into two tokens around its Markdown content.
+  const closing = inline && source.match(/^<\/([a-z0-9]+)\s*>$/i)
+  if (closing) return documentTags.includes(closing[1].toLowerCase()) ? source : ''
+
+  const body = DOMPurify.sanitize(source, {
+    RETURN_DOM: true,
+    ALLOWED_TAGS: documentTags,
+    ALLOWED_ATTR: ['alt', 'align', 'src', 'width', 'height', 'href', 'title', 'colspan', 'rowspan', 'open'],
+    ALLOW_DATA_ATTR: false,
+    ALLOW_ARIA_ATTR: false
+  })
+  for (const img of body.querySelectorAll('img')) {
+    const src = img.getAttribute('src')?.trim() || ''
+    if (isRelativeAssetPath(src)) {
+      img.dataset.localSrc = src
+      img.src = TRANSPARENT_PIXEL
+    } else {
+      img.replaceWith(img.alt || '图片不可用')
+    }
+  }
+  for (const link of body.querySelectorAll<HTMLAnchorElement>('a[href]')) {
+    const href = link.getAttribute('href') || ''
+    if (/^https?:\/\//i.test(href)) {
+      link.target = '_blank'
+      link.rel = 'noopener noreferrer'
+    } else if (!href.startsWith('#') && !isRelativeAssetPath(href)) {
+      link.removeAttribute('href')
+    }
+  }
+  // DOM serialization closes an isolated opening tag. Its real end comes later.
+  return inline ? body.innerHTML.replace(/<\/[a-z0-9]+>$/i, '') : body.innerHTML
 }
 
 function slugifyHeading (text: string, seen: Map<string, number>): string {
@@ -81,13 +120,24 @@ function slugifyHeading (text: string, seen: Map<string, number>): string {
   return count === 0 ? `md-h-${base}` : `md-h-${base}-${count}`
 }
 
+export function markdownHeadingId (href: string, headings: HeadingItem[]): string | undefined {
+  if (!href.startsWith('#') || href.length === 1) return
+  try {
+    const fragment = decodeURIComponent(href.slice(1))
+    const normalized = slugifyHeading(fragment, new Map())
+    return headings.find(({ id }) => id === fragment || id === normalized)?.id
+  } catch {
+    return undefined
+  }
+}
+
 interface RenderEnv {
   headings: HeadingItem[]
   seen: Map<string, number>
 }
 
 const docMd: MarkdownIt = new MarkdownIt({
-  html: false,
+  html: typeof window !== 'undefined' && DOMPurify.isSupported,
   linkify: true,
   breaks: true,
   highlight: (str: string, lang: string): string => {
@@ -109,6 +159,17 @@ docMd.use(texmath, {
   katexOptions: { throwOnError: false, strict: false }
 })
 docMd.use(taskLists, { enabled: false })
+
+// Filter author HTML before the task-list plugin creates its disabled checkboxes.
+docMd.core.ruler.before('github-task-lists', 'document-html', (state) => {
+  if (!state.md.options.html) return
+  for (const token of state.tokens) {
+    if (token.type === 'html_block') token.content = cleanDocumentHtml(token.content, false)
+    for (const child of token.children ?? []) {
+      if (child.type === 'html_inline') child.content = cleanDocumentHtml(child.content, true)
+    }
+  }
+})
 
 const defaultHeadingOpen =
   docMd.renderer.rules.heading_open ??
@@ -167,6 +228,16 @@ docMd.renderer.rules.table_open = (tokens, idx, options, env, self) =>
 
 docMd.renderer.rules.table_close = (tokens, idx, options, env, self) =>
   `${defaultTableClose(tokens, idx, options, env, self)}</div>`
+
+// Keep thumbnail work bounded even when a library file contains long code
+// blocks or thousands of lines. Prefer complete lines at the cutoff.
+export function renderMarkdownOpening (raw: string): string {
+  const start = raw.trimStart()
+  const prefix = start.slice(0, 8192)
+  const lastBreak = prefix.lastIndexOf('\n')
+  const opening = start.length > prefix.length && lastBreak > 0 ? prefix.slice(0, lastBreak) : prefix
+  return renderMarkdownDocument(opening.split('\n', 64).join('\n')).html
+}
 
 export function renderMarkdownDocument (raw: string): RenderedMarkdownDoc {
   const env: RenderEnv = { headings: [], seen: new Map() }

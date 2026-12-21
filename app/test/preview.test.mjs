@@ -5,7 +5,7 @@ import path from 'node:path'
 import os from 'node:os'
 import fs from 'node:fs/promises'
 import { effectivePdfPath, effectivePdfRevision, isOfficeDocument, isPagedFile, isPdfMode } from '../src/lib/office.ts'
-import { renderMarkdownDocument } from '../src/lib/markdownDoc.ts'
+import { markdownHeadingId, renderMarkdownDocument, renderMarkdownOpening } from '../src/lib/markdownDoc.ts'
 import { locateQuote } from '../src/lib/domPreview.ts'
 import { createContentIndex } from '../src/index/contentIndex.ts'
 import { pageUnits } from '../src/index/units.ts'
@@ -75,6 +75,35 @@ test('renderMarkdownDocument renders KaTeX, highlight.js, task lists, deduplicat
   assert.ok(html.includes('<div class="md-table-wrap"><table>'))
   assert.ok(html.includes('data-local-src="./figs/arch.png"'))
   assert.ok(html.includes('target="_blank"'))
+})
+
+test('Markdown thumbnails render the opening through the reader and limit long documents', () => {
+  const opening = '# 第 1 章\n\n![封面](./assets/cover.png)\n\n**重点**\n\n- 项目一\n- 项目二'
+  const html = renderMarkdownOpening(opening)
+  assert.equal(html, renderMarkdownDocument(opening).html)
+  assert.match(html, /data-local-src="\.\/assets\/cover\.png"/)
+  assert.match(html, /<strong>重点<\/strong>/)
+  assert.match(html, /<li>项目一<\/li>/)
+  assert.equal(renderMarkdownOpening('  \n   '), '')
+  assert.doesNotMatch(renderMarkdownOpening(opening + '\n正文'.repeat(100) + '\n## 尾页'), /尾页/)
+  assert.doesNotMatch(renderMarkdownOpening('a'.repeat(10000) + '尾页'), /尾页/)
+})
+
+test('Markdown section links resolve Chinese, encoded and repeated headings without leaving the viewer', () => {
+  const { headings } = renderMarkdownDocument('## 实机界面\n\n## API 说明\n\n## 实机界面')
+  assert.equal(markdownHeadingId('#实机界面', headings), headings[0].id)
+  assert.equal(markdownHeadingId('#' + encodeURIComponent('API 说明'), headings), headings[1].id)
+  assert.equal(markdownHeadingId('#实机界面-1', headings), headings[2].id)
+  assert.equal(markdownHeadingId('#' + headings[0].id, headings), headings[0].id)
+  for (const href of ['#', '#%FF', '#其他章节', 'other.md#实机界面']) {
+    assert.equal(markdownHeadingId(href, headings), undefined)
+  }
+})
+
+test('raw document HTML remains escaped when a DOM sanitizer is unavailable', () => {
+  const { html } = renderMarkdownDocument('<p align="center"><img src="photo.png"></p>\n\nText <b>bold</b>')
+  assert.ok(!html.includes('<img'))
+  assert.ok(html.includes('&lt;b&gt;bold&lt;/b&gt;'))
 })
 
 test('office PDF preview helpers check cache readiness and sourceHash validity', () => {

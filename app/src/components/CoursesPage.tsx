@@ -2,7 +2,8 @@ import { useState } from 'react'
 import { useStore } from '../store'
 import { formatTime } from '../lib/format'
 import { recentActivity } from './CourseSelect'
-import { IconChevronRight, IconClose } from './Icons'
+import { IconChevronRight, IconDisclosure } from './Icons'
+import { ActionDialog } from './ActionDialog'
 import '../pages-polish.css'
 
 function defaultTerm (): string {
@@ -132,8 +133,8 @@ export function CoursesPage () {
           {archived.length ? (
             <section className="section">
               <div className="section-head">
-                <button type="button" className="link" onClick={() => setShowArchived((value) => !value)}>
-                  已归档（{archived.length}）{showArchived ? ' ⌃' : ' ⌄'}
+                <button type="button" className="link icon-label" aria-expanded={showArchived} onClick={() => setShowArchived((value) => !value)}>
+                  已归档（{archived.length}）<IconDisclosure expanded={showArchived} size={14} />
                 </button>
               </div>
               {showArchived ? shelf(archived, true) : null}
@@ -163,42 +164,21 @@ function NewCourseDialog ({ onClose, onCreate }: {
   const [term, setTerm] = useState(defaultTerm())
 
   return (
-    <div className="modal-backdrop" onMouseDown={(event) => {
-      if (event.target === event.currentTarget) onClose()
-    }}>
-      <form
-        className="modal modal-sm"
-        onSubmit={(event) => {
-          event.preventDefault()
-          if (!name.trim()) return
-          onCreate(name, term)
-          onClose()
-        }}
-      >
-        <div className="modal-head">
-          <h2>新建课程</h2>
-          <button type="button" className="icon-btn" onClick={onClose} aria-label="关闭">
-            <IconClose size={14} />
-          </button>
-        </div>
-        <div className="modal-body">
-          <label className="field">
-            <span>名称</span>
-            <input autoFocus value={name} onChange={(event) => setName(event.target.value)} placeholder="如 高等数学" />
-          </label>
-          <label className="field">
-            <span>学期</span>
-            <input value={term} onChange={(event) => setTerm(event.target.value)} placeholder="如 2026 秋" />
-          </label>
-        </div>
-        <div className="modal-foot">
-          <span />
-          <div className="modal-actions">
-            <button type="button" className="btn" onClick={onClose}>取消</button>
-            <button type="submit" className="btn btn-primary" disabled={!name.trim()}>创建</button>
-          </div>
-        </div>
-      </form>
-    </div>
+    <ActionDialog
+      title="新建课程" action="创建" disabled={!name.trim()} onClose={onClose}
+      onConfirm={() => {
+        onCreate(name, term)
+        onClose()
+      }}
+    >
+      <label className="field">
+        <span>名称</span>
+        <input data-dialog-input value={name} onChange={(event) => setName(event.target.value)} placeholder="如 高等数学" />
+      </label>
+      <label className="field">
+        <span>学期</span>
+        <input value={term} onChange={(event) => setTerm(event.target.value)} placeholder="如 2026 秋" />
+      </label>
+    </ActionDialog>
   )
 }

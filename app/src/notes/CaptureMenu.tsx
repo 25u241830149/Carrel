@@ -3,6 +3,7 @@
 
 import { useMemo, useRef, useState } from 'react'
 import { useStore } from '../store'
+import { Select } from '../components/Select'
 import { uid } from '../lib/format'
 import { capturePlacement, captureTargetNoteId, sourceLabel } from './capture'
 import { placementLabel } from './placement'
@@ -68,18 +69,19 @@ export function CaptureMenu ({ source, x, y, onClose }: CaptureMenuProps) {
     <div className="capture-menu" style={{ left, top }} role="dialog" aria-label="插入到笔记">
       <div className="capture-head">
         <span>加入</span>
-        <select
+        <Select
           value={targetId}
           aria-label="目标笔记"
-          disabled={busy}
+          disabled={busy || !notes.length}
           onChange={(event) => setTargetId(event.target.value)}
         >
+          {!notes.length && <option value="">暂无笔记</option>}
           {notes.map((note) => (
             <option key={note.id} value={note.id}>
               {note.title || '未命名笔记'}
             </option>
           ))}
-        </select>
+        </Select>
         <button
           type="button"
           className="btn btn-ghost btn-small"
@@ -101,7 +103,7 @@ export function CaptureMenu ({ source, x, y, onClose }: CaptureMenuProps) {
       {error ? <p className="msg-error" role="alert">{error}</p> : null}
 
       <div className="capture-actions">
-        <button type="button" className="btn btn-primary btn-small" disabled={busy || !target} onClick={() => void insert()}>
+        <button type="button" className="btn btn-primary btn-small" aria-busy={busy} disabled={busy || !target} onClick={() => void insert()}>
           {busy ? '插入中…' : '插入'}
         </button>
         <button type="button" className="btn btn-ghost btn-small" disabled={busy} onClick={onClose}>

@@ -2,6 +2,7 @@
 // delete, ask AI and send to notes. Also lists overlapping annotations.
 
 import { useState } from 'react'
+import { IconCheck, IconClose } from '../../components/Icons'
 import type { AnnotationStyle, ResolvedAnnotation } from '../../shared/contracts/reader'
 import { STATUS_HINT, STATUS_LABEL } from '../annotationResolve'
 import { KIND_LABEL } from './AnnotationSidebar'
@@ -66,8 +67,8 @@ export function AnnotationPopover ({
         <span className="anno-popover-kind">{KIND_LABEL[annotation.kind]}</span>
         {item.page ? <span className="anno-popover-page">第 {item.page} 页</span> : null}
         <span className="tool-spacer" />
-        <button type="button" className="icon-btn" aria-label="关闭" onClick={onClose}>
-          ✕
+        <button type="button" className="icon-btn" aria-label="关闭" title="关闭标注详情" onClick={onClose}>
+          <IconClose />
         </button>
       </div>
 
@@ -79,10 +80,11 @@ export function AnnotationPopover ({
               key={candidate.annotation.id}
               type="button"
               className={`link${candidateIndex === index ? ' is-active' : ''}`}
+              aria-pressed={candidateIndex === index}
               onClick={() => setIndex(candidateIndex)}
             >
               {KIND_LABEL[candidate.annotation.kind]}
-              {candidateIndex === index ? ' ✓' : ''}
+              {candidateIndex === index ? <IconCheck size={12} /> : null}
             </button>
           ))}
         </div>
@@ -111,6 +113,7 @@ export function AnnotationPopover ({
                 className={`ann-color${annotation.style.color === color ? ' is-active' : ''}`}
                 style={{ background: color }}
                 aria-label={`颜色 ${color}`}
+                title={`标注颜色 ${color}`}
                 onClick={() => {
                   void onUpdate(annotation.id, { style: { ...annotation.style, color } }).catch(() => undefined)
                 }}

@@ -100,8 +100,8 @@ export function RelationsDrawer ({ open, onClose }: { open: boolean; onClose: ()
               </button>
             </div>
           </div>
-          <button type="button" className="icon-btn" aria-label="关闭关联脉络" onClick={onClose}>
-            <IconClose size={14} />
+          <button type="button" className="icon-btn" aria-label="关闭关联脉络" title="关闭关联脉络" onClick={onClose}>
+            <IconClose />
           </button>
         </div>
 

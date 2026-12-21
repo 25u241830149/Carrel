@@ -33,7 +33,7 @@ export function SelectionMenu (props: SelectionMenuProps) {
       if (event.target instanceof Node && !root.current?.contains(event.target)) onClose()
     }
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose()
+      if (event.key === 'Escape' && !root.current?.querySelector('select:open')) onClose()
     }
     document.addEventListener('pointerdown', onPointerDown)
     window.addEventListener('keydown', onKey)

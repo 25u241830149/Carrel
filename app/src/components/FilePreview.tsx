@@ -1,11 +1,12 @@
 // Preview for a library file: page one for PDFs and converted Office PDFs,
-// the real text opening for Markdown, the image itself for pictures, and a badge otherwise.
-import { useEffect, useState } from 'react'
+// the rendered opening for Markdown, the image itself for pictures, and a badge otherwise.
+import { lazy, Suspense, useEffect, useState } from 'react'
 import type { FileRec } from '../types'
 import { TypeBadge } from './TypeBadge'
 import { cachedPdf, loadPdf } from '../lib/pdf'
 import { effectivePdfPath, isPdfMode } from '../lib/office'
-import { textCache as storeTextCache } from '../store'
+
+const MarkdownThumbnail = lazy(() => import('./viewers/MarkdownThumbnail'))
 
 interface ThumbEntry {
   url: string
@@ -13,7 +14,6 @@ interface ThumbEntry {
 }
 
 const imageCache = new Map<string, ThumbEntry>()
-const textOpeningCache = new Map<string, string[]>()
 
 function keyOf (file: FileRec, width: number): string {
   const pdfHash = file.pdfPreview?.sourceHash === file.hash ? file.pdfPreview.pdfHash : ''
@@ -61,30 +61,6 @@ async function renderImageThumb (file: FileRec): Promise<ThumbEntry | null> {
   return { url, landscape }
 }
 
-async function renderTextOpening (file: FileRec): Promise<string[] | null> {
-  const key = `${file.id}:${file.hash}`
-  const cached = textOpeningCache.get(key)
-  if (cached) return cached
-  const raw = storeTextCache.get(file.id)?.[0] ?? (await window.cs.readText(file.path))
-  if (!raw.trim()) return null
-  const lines = raw
-    .split('\n')
-    .map((line) =>
-      line
-        .replace(/^#{1,6}\s*/, '')
-        .replace(/^>\s*/, '')
-        .replace(/^[-*+]\s+/, '· ')
-        .replace(/!\[[^\]]*\]\([^)]*\)/g, '')
-        .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
-        .replace(/[*`]/g, '')
-        .trim()
-    )
-    .filter(Boolean)
-    .slice(0, 9)
-  if (lines.length) textOpeningCache.set(key, lines)
-  return lines.length ? lines : null
-}
-
 export function FilePreview ({ file, width = 180, className = '', fill = false }: {
   file: FileRec
   width?: number
@@ -93,9 +69,7 @@ export function FilePreview ({ file, width = 180, className = '', fill = false }
   fill?: boolean
 }) {
   const key = keyOf(file, width)
-  const textKey = `${file.id}:${file.hash}`
   const [thumb, setThumb] = useState<ThumbEntry | null>(() => imageCache.get(key) ?? null)
-  const [lines, setLines] = useState<string[] | null>(() => textOpeningCache.get(textKey) ?? null)
   const lastFileIdRef = useState(() => ({ current: file.id }))[0]
 
   const usePdf = isPdfMode(file)
@@ -106,7 +80,6 @@ export function FilePreview ({ file, width = 180, className = '', fill = false }
     lastFileIdRef.current = file.id
 
     if (usePdf || file.kind === 'image') {
-      setLines(null)
       const hit = imageCache.get(key)
       if (hit) {
         setThumb(hit)
@@ -130,52 +103,29 @@ export function FilePreview ({ file, width = 180, className = '', fill = false }
       }
     }
 
-    if (file.kind === 'md') {
-      setThumb(null)
-      const hit = textOpeningCache.get(textKey)
-      if (hit) {
-        setLines(hit)
-        return
-      }
-      setLines(null)
-      void (async () => {
-        try {
-          const next = await renderTextOpening(file)
-          if (next && !cancelled) setLines(next)
-        } catch {
-          // Fall back to type badge.
-        }
-      })()
-      return () => {
-        cancelled = true
-      }
-    }
-
     setThumb(null)
-    setLines(null)
-  }, [file.id, file.path, file.hash, file.kind, file.pdfPreview?.pdfHash, width, key, textKey, usePdf])
+  }, [file.id, file.path, file.hash, file.kind, file.pdfPreview?.pdfHash, width, key, usePdf])
 
-  const showText = file.kind === 'md' && lines && lines.length > 0
-  const isLandscape = Boolean(thumb?.landscape)
+  const markdown = file.kind === 'md'
+  const isLandscape = !markdown && Boolean(thumb?.landscape)
+  const fallback = (
+    <div className="file-preview-fallback" aria-hidden="true">
+      <TypeBadge kind={file.kind} ext={file.ext} />
+    </div>
+  )
 
   return (
     <div
-      className={`file-preview ${showText ? 'is-text' : ''} ${isLandscape ? 'is-landscape' : ''} ${className}`.trim()}
+      className={`file-preview ${markdown ? 'is-text' : ''} ${isLandscape ? 'is-landscape' : ''} ${className}`.trim()}
       style={fill || isLandscape ? undefined : { width }}
     >
-      {thumb ? (
+      {markdown ? (
+        <Suspense fallback={fallback}>
+          <MarkdownThumbnail key={key} file={file} fallback={fallback} />
+        </Suspense>
+      ) : thumb ? (
         <img src={thumb.url} alt="" />
-      ) : showText ? (
-        <div className="file-preview-text" aria-hidden="true">
-          {lines.slice(0, 8).map((line, index) => (
-            <p key={index}>{line}</p>
-          ))}
-        </div>
-      ) : (
-        <div className="file-preview-fallback" aria-hidden="true">
-          <TypeBadge kind={file.kind} ext={file.ext} />
-        </div>
-      )}
+      ) : fallback}
     </div>
   )
 }

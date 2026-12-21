@@ -3,7 +3,9 @@
 // Interactive Quizzes (Choice / Concept / Scenario) & Interactive Mind Maps,
 // supporting multi-file + course-note source selection and built-in HCI local demo.
 
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
+import { ActionDialog } from '../components/ActionDialog'
+import { useModalA11y } from '../lib/useModalA11y'
 import { textCache, useStore } from '../store'
 import { activeRoute, authReady } from '../lib/providers'
 import { allocateBudget } from '../lib/contextEngine'
@@ -31,10 +33,48 @@ import {
 import type { MindMapArtifact, MindMapNode, QuizQuestion, QuizSet, StudySourceRef } from './types'
 import { MindMapCanvas } from './MindMapCanvas'
 import { QuizRunner } from './QuizRunner'
-import { IconClose } from '../components/Icons'
+import { IconClose, IconMinus, IconPlus, IconTrash } from '../components/Icons'
 import './studio.css'
 
 type StudioTab = 'quiz' | 'mindmap'
+
+function keepTabInStudio (event: KeyboardEvent<HTMLDivElement>) {
+  if (event.key !== 'Tab' || event.defaultPrevented) return
+  const controls = event.currentTarget.querySelectorAll<HTMLElement>(
+    'button:enabled, input:enabled, textarea:enabled, [tabindex="0"]'
+  )
+  const first = controls[0]
+  const last = controls[controls.length - 1]
+  if (event.target === (event.shiftKey ? first : last)) {
+    event.preventDefault()
+    const next = event.shiftKey ? last : first
+    next.focus()
+  }
+}
+
+function QuestionCount ({ label, value, max, onChange }: {
+  label: string
+  value: number
+  max: number
+  onChange: (count: number) => void
+}) {
+  const name = label + '题数量'
+  return (
+    <div className="studio-count">
+      <span>{label}</span>
+      <div className="studio-stepper">
+        <button type="button" aria-label={'减少' + name} disabled={value <= 0} onClick={() => onChange(value - 1)}>
+          <IconMinus size={12} />
+        </button>
+        <input type="number" aria-label={name} min={0} max={max} value={value}
+          onChange={(e) => onChange(Math.max(0, Math.min(max, Number(e.target.value) || 0)))} />
+        <button type="button" aria-label={'增加' + name} disabled={value >= max} onClick={() => onChange(value + 1)}>
+          <IconPlus size={12} />
+        </button>
+      </div>
+    </div>
+  )
+}
 
 export function StudyStudio ({
   courseId,
@@ -59,6 +99,7 @@ export function StudyStudio ({
   const deleteQuiz = useStore((s) => s.deleteQuiz)
   const saveMindMap = useStore((s) => s.saveMindMap)
   const deleteMindMap = useStore((s) => s.deleteMindMap)
+  const [pendingDelete, setPendingDelete] = useState<{ kind: '题库' | '导图'; id: string; title: string } | null>(null)
   const openFile = useStore((s) => s.openFile)
   const setPage = useStore((s) => s.setPage)
   const focusOn = useStore((s) => s.focusOn)
@@ -99,6 +140,13 @@ export function StudyStudio ({
   const [gradingId, setGradingId] = useState<string | null>(null)
   const [activeQuizId, setActiveQuizId] = useState<string | null>(() => courseQuizzes[0]?.id ?? null)
   const [activeMapId, setActiveMapId] = useState<string | null>(() => courseMaps[0]?.id ?? null)
+
+  const modal = variant === 'modal'
+  const initialTab = useRef<HTMLButtonElement>(null)
+  useModalA11y(modal, () => onClose?.())
+  useEffect(() => {
+    if (modal) initialTab.current?.focus({ preventScroll: true })
+  }, [modal])
 
   // Keep selections synced if course changes
   useEffect(() => {
@@ -362,13 +410,35 @@ export function StudyStudio ({
   }
 
   return (
-    <div className={`studio-shell studio-${variant}`}>
-      {variant === 'modal' ? (
+    <div
+      className={`studio-shell studio-${variant}`}
+      role={modal ? 'dialog' : undefined}
+      aria-modal={modal || undefined}
+      aria-labelledby={modal ? 'studio-title' : undefined}
+      onKeyDown={modal ? keepTabInStudio : undefined}
+    >
+      {pendingDelete && (
+        <ActionDialog
+          danger
+          title={`永久删除${pendingDelete.kind}？`}
+          action="永久删除"
+          onClose={() => setPendingDelete(null)}
+          onConfirm={() => {
+            setPendingDelete(null)
+            if (pendingDelete.kind === '题库') deleteQuiz(pendingDelete.id)
+            else deleteMindMap(pendingDelete.id)
+          }}
+        >
+          <p className="action-subject">{pendingDelete.title}</p>
+          <p>{pendingDelete.kind === '题库' ? '题目及答题记录' : '导图及所有分支'}将永久删除，无法恢复。原资料和笔记会保留。</p>
+        </ActionDialog>
+      )}
+      {modal ? (
         <div className="studio-modal-head">
           <div className="studio-modal-title">
-            <h3>学习工坊</h3>
-            <div className="seg seg-small" role="tablist">
-              <button type="button" aria-pressed={tab === 'quiz'} onClick={() => setTab('quiz')}>
+            <h3 id="studio-title">学习工坊</h3>
+            <div className="seg seg-small" role="group" aria-label="学习方式">
+              <button ref={initialTab} type="button" aria-pressed={tab === 'quiz'} onClick={() => setTab('quiz')}>
                 自测题库 ({courseQuizzes.length})
               </button>
               <button type="button" aria-pressed={tab === 'mindmap'} onClick={() => setTab('mindmap')}>
@@ -376,8 +446,8 @@ export function StudyStudio ({
               </button>
             </div>
           </div>
-          <button type="button" className="icon-btn" aria-label="关闭学习工坊" onClick={onClose}>
-            <IconClose size={15} />
+          <button type="button" className="icon-btn" aria-label="关闭学习工坊" title="关闭学习工坊" onClick={onClose}>
+            <IconClose />
           </button>
         </div>
       ) : null}
@@ -436,18 +506,9 @@ export function StudyStudio ({
             />
             {tab === 'quiz' ? (
               <div className="studio-counts">
-                <label>
-                  <span>选择</span>
-                  <input type="number" min={0} max={6} value={choiceCount} onChange={(e) => setChoiceCount(Math.max(0, Math.min(6, Number(e.target.value) || 0)))} />
-                </label>
-                <label>
-                  <span>概念</span>
-                  <input type="number" min={0} max={5} value={conceptCount} onChange={(e) => setConceptCount(Math.max(0, Math.min(5, Number(e.target.value) || 0)))} />
-                </label>
-                <label>
-                  <span>情景</span>
-                  <input type="number" min={0} max={4} value={scenarioCount} onChange={(e) => setScenarioCount(Math.max(0, Math.min(4, Number(e.target.value) || 0)))} />
-                </label>
+                <QuestionCount label="选择" value={choiceCount} max={6} onChange={setChoiceCount} />
+                <QuestionCount label="概念" value={conceptCount} max={5} onChange={setConceptCount} />
+                <QuestionCount label="情景" value={scenarioCount} max={4} onChange={setScenarioCount} />
               </div>
             ) : null}
 
@@ -455,6 +516,7 @@ export function StudyStudio ({
               <button
                 type="button"
                 className="btn btn-primary btn-small"
+                aria-busy={generating}
                 disabled={generating}
                 onClick={() => (tab === 'quiz' ? void handleGenerateQuiz() : void handleGenerateMindMap())}
               >
@@ -493,11 +555,13 @@ export function StudyStudio ({
                       </button>
                       <button
                         type="button"
-                        className="studio-saved-del"
+                        className="studio-saved-del icon-danger"
                         aria-label="删除题库"
-                        onClick={() => deleteQuiz(q.id)}
+                        title={`删除题库「${q.title}」`}
+                        aria-haspopup="dialog"
+                        onClick={() => setPendingDelete({ kind: '题库', id: q.id, title: q.title })}
                       >
-                        ×
+                        <IconTrash />
                       </button>
                     </div>
                   ))
@@ -516,11 +580,13 @@ export function StudyStudio ({
                       </button>
                       <button
                         type="button"
-                        className="studio-saved-del"
+                        className="studio-saved-del icon-danger"
                         aria-label="删除导图"
-                        onClick={() => deleteMindMap(m.id)}
+                        title={`删除导图「${m.title}」`}
+                        aria-haspopup="dialog"
+                        onClick={() => setPendingDelete({ kind: '导图', id: m.id, title: m.title })}
                       >
-                        ×
+                        <IconTrash />
                       </button>
                     </div>
                   ))

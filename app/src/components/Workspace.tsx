@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react'
+import { useMemo, useRef, useState, type SyntheticEvent } from 'react'
 import { Panel, PanelGroup, PanelResizeHandle, type ImperativePanelHandle } from 'react-resizable-panels'
 import { useStore } from '../store'
 import { ReaderPane } from './ReaderPane'
@@ -7,6 +7,30 @@ import { NotePane } from './NotePane'
 import { RelationsDrawer } from './RelationsDrawer'
 import { relationsForDocument } from '../shared/services/relations'
 import { StudyStudio } from '../studio/StudyStudio'
+
+function PathName ({ name, onClick }: { name: string; onClick?: () => void }) {
+  const [showName, setShowName] = useState(false)
+  const showIfClipped = (event: SyntheticEvent<HTMLElement>) => {
+    const label = event.currentTarget
+    setShowName(label.scrollWidth > label.clientWidth)
+  }
+  const events = {
+    onMouseEnter: showIfClipped,
+    onMouseLeave: () => setShowName(false),
+    onFocus: showIfClipped,
+    onBlur: () => setShowName(false)
+  }
+  return (
+    <span className="ws-name" onKeyDown={(event) => {
+      if (event.key === 'Escape') setShowName(false)
+    }}>
+      {onClick
+        ? <button type="button" className="ws-crumb" onClick={onClick} {...events}>{name}</button>
+        : <span className="ws-file" tabIndex={0} {...events}>{name}</span>}
+      {showName && <span className="ws-name-tip" aria-hidden="true">{name}</span>}
+    </span>
+  )
+}
 
 export function Workspace () {
   const workspace = useStore((s) => s.workspace)
@@ -58,11 +82,9 @@ export function Workspace () {
           {file ? (
             <>
               <span className="ws-sep">/</span>
-              <button type="button" className="ws-crumb" onClick={() => openCourse(file.courseId)}>
-                {course?.name ?? '未归类'}
-              </button>
+              <PathName name={course?.name ?? '未归类'} onClick={() => openCourse(file.courseId)} />
               <span className="ws-sep">/</span>
-              <span className="ws-file">{file.name}</span>
+              <PathName name={file.name} />
               <span className="ws-page">
                 第 {page} 页，共 {file.pageCount || 1} 页
               </span>
@@ -80,6 +102,8 @@ export function Workspace () {
           <button
             type="button"
             className={`btn btn-ghost btn-small ws-rel-btn${studioOpen ? ' is-active' : ''}`}
+            aria-haspopup="dialog"
+            aria-expanded={studioOpen}
             onClick={() => setStudioOpen(true)}
           >
             学习工坊

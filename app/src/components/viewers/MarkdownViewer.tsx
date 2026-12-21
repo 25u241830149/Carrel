@@ -3,7 +3,8 @@ import 'katex/dist/katex.min.css'
 import 'highlight.js/styles/github.css'
 import { textCache, useStore } from '../../store'
 import type { FileRec } from '../../types'
-import { renderMarkdownDocument } from '../../lib/markdownDoc'
+import { markdownHeadingId, renderMarkdownDocument } from '../../lib/markdownDoc'
+import { useMarkdownImages } from './useMarkdownImages'
 import {
   captureContainerSelection,
   clearDomFindHighlights,
@@ -75,42 +76,7 @@ export function MarkdownViewer ({
   const rendered = useMemo(() => renderMarkdownDocument(raw || '_没有可显示的内容_'), [raw])
   const markup = useMemo(() => ({ __html: rendered.html }), [rendered.html])
 
-  // Resolve relative local images inside the rendered Markdown via main process.
-  useEffect(() => {
-    if (showSource) return
-    const root = contentRef.current
-    if (!root) return
-    const imgs = Array.from(root.querySelectorAll<HTMLImageElement>('img[data-local-src]'))
-    if (!imgs.length) return
-
-    let cancelled = false
-    const urls: string[] = []
-
-    void (async () => {
-      for (const img of imgs) {
-        const rel = img.getAttribute('data-local-src')
-        if (!rel) continue
-        try {
-          const asset = await window.cs.readDocAsset(file.path, rel)
-          if (cancelled || !asset) continue
-          const buffer = asset.bytes.buffer.slice(
-            asset.bytes.byteOffset,
-            asset.bytes.byteOffset + asset.bytes.byteLength
-          ) as ArrayBuffer
-          const blobUrl = URL.createObjectURL(new Blob([buffer], { type: asset.mime }))
-          urls.push(blobUrl)
-          img.src = blobUrl
-        } catch {
-          // Leave fallback empty pixel when asset cannot be read.
-        }
-      }
-    })()
-
-    return () => {
-      cancelled = true
-      for (const url of urls) URL.revokeObjectURL(url)
-    }
-  }, [file.path, rendered.html, showSource])
+  useMarkdownImages(contentRef, file.path, showSource || loading ? null : rendered.html)
 
   // Non-destructive find-in-page highlighting via CSS Custom Highlight API.
   useEffect(() => {
@@ -152,6 +118,32 @@ export function MarkdownViewer ({
     target?.scrollIntoView({ behavior: 'smooth', block: 'start' })
   }
 
+  const handleLink = (event: React.MouseEvent<HTMLElement>) => {
+    const link = (event.target as Element).closest('a')
+    const href = link?.getAttribute('href')?.trim()
+    if (!link || (link.target === '_blank' && /^https?:\/\//i.test(href ?? ''))) return
+    event.preventDefault()
+    if (!href) return
+    const store = useStore.getState()
+    if (href.startsWith('#')) {
+      const id = markdownHeadingId(href, rendered.headings)
+      if (id) jumpToHeading(id)
+      else store.notify('未找到对应的文档标题')
+      return
+    }
+    // Keep local links inside Carrel. Only open documents already in the library.
+    if (/^(?:[a-z][a-z\d+.-]*:|[/\\])/i.test(href)) return
+    try {
+      const fileUrl = (path: string) => new URL('file:///' + path.replace(/\\/g, '/').replace(/^\/+/, '').split('/').map(encodeURIComponent).join('/'))
+      const target = new URL(href, fileUrl(file.path))
+      const match = store.files.find((item) => fileUrl(item.path).pathname === target.pathname)
+      if (match) void store.openFile(match.id)
+      else store.notify('请先将链接指向的文档导入资料库')
+    } catch {
+      store.notify('无法识别文档链接')
+    }
+  }
+
   if (error) return <div className="doc-error">{error}</div>
   if (loading) return <div className="doc-loading">正在打开文档…</div>
 
@@ -188,6 +180,8 @@ export function MarkdownViewer ({
           <article
             ref={contentRef}
             className="md-page"
+            onClick={handleLink}
+            onAuxClick={handleLink}
             style={{ maxWidth, fontSize: `${fontSize}px` }}
             dangerouslySetInnerHTML={markup}
           />

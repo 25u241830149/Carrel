@@ -223,7 +223,8 @@ function setupWindow (t) {
   const requests = []
   const prompts = []
   let closed = false
-  win.webContents = { send: (channel, id) => requests.push({ channel, id }) }
+  win.webContents = new EventEmitter()
+  win.webContents.send = (channel, id) => requests.push({ channel, id })
   win.isDestroyed = () => closed
   win.close = () => {
     let prevented = false
@@ -261,23 +262,61 @@ test('slow save skips the old 400 ms forced exit and accepts only the matching a
 })
 
 test('failure offers retry or return to editing and ignores stale success on retry', async (t) => {
-  const { win, reply, requests, prompts } = setupWindow(t)
+  const { win, reply, requests, prompts, ipc } = setupWindow(t)
+  const choose = (id, choice, sender = win.webContents) => ipc.emit('app:save-decision', { sender }, id, choice)
   win.close()
   reply(1, false)
   win.close()
-  assert.equal(requests.length, 1)
-  assert.equal(prompts[0].options.cancelId, 1)
-  prompts[0].answer(1)
+  assert.equal(prompts.length, 0)
+  assert.deepEqual(requests, [{ channel: 'app:flush', id: 1 }, { channel: 'app:save-failed', id: 1 }])
+  choose(1, 'discard', {})
+  choose(0, 'discard')
+  choose(1, 'cancel')
   await nextTurn()
+  choose(1, 'discard')
   reply(1, true)
   assert.equal(win.isDestroyed(), false)
   win.close()
   reply(2, false)
-  prompts[1].answer(0)
+  choose(2, 'retry')
+  choose(2, 'discard')
   await nextTurn()
-  assert.equal(requests.length, 3)
+  assert.deepEqual(requests.at(-1), { channel: 'app:flush', id: 3 })
   reply(2, true)
   assert.equal(win.isDestroyed(), false)
+  reply(3, true)
+  assert.equal(win.isDestroyed(), true)
+  assert.equal(ipc.listenerCount('app:save-decision'), 0)
+})
+
+test('only the matching explicit discard can bypass a failed save', (t) => {
+  const { win, reply, ipc } = setupWindow(t)
+  win.close()
+  reply(1, false)
+  ipc.emit('app:save-decision', { sender: win.webContents }, 1, 'unknown')
+  assert.equal(win.isDestroyed(), false)
+  ipc.emit('app:save-decision', { sender: win.webContents }, 1, 'discard')
+  assert.equal(win.isDestroyed(), true)
+})
+
+test('a stalled or lost save dialog falls back once and invalidates the previous choice', async (t) => {
+  const { win, reply, ipc, prompts, requests } = setupWindow(t)
+  win.close()
+  reply(1, false)
+  win.emit('unresponsive')
+  win.webContents.emit('render-process-gone')
+  assert.deepEqual(requests.at(-1), { channel: 'app:save-failed', id: null })
+  assert.equal(prompts.length, 1)
+  ipc.emit('app:save-decision', { sender: win.webContents }, 1, 'discard')
+  assert.equal(win.isDestroyed(), false)
+  prompts[0].answer(1)
+  await nextTurn()
+  win.close()
+  reply(2, false)
+  win.webContents.emit('render-process-gone')
+  assert.equal(prompts.length, 2)
+  prompts[1].answer(0)
+  await nextTurn()
   reply(3, true)
   assert.equal(win.isDestroyed(), true)
 })

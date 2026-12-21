@@ -1,11 +1,12 @@
 'use strict'
-const { app, BrowserWindow, ipcMain, dialog, shell, protocol, net, Menu, clipboard, session } = require('electron')
+const { app, BrowserWindow, ipcMain, dialog, shell, protocol, net, Menu, session } = require('electron')
 const path = require('node:path')
 const fs = require('node:fs')
 const fsp = require('node:fs/promises')
 const { pathToFileURL } = require('node:url')
 const store = require('./store.cjs')
 const { installCloseGuard } = require('./closeGuard.cjs')
+const { installEditMenu } = require('./editMenu.cjs')
 const ai = require('./ai.cjs')
 const oauth = require('./oauth.cjs')
 const subscriptions = require('./subscriptions.cjs')
@@ -65,15 +66,7 @@ function createWindow () {
     if (url !== mainWindow.webContents.getURL()) event.preventDefault()
   })
 
-  // Text fields need a native-feeling context menu; the default one is absent.
-  mainWindow.webContents.on('context-menu', (_event, params) => {
-    const items = []
-    if (params.selectionText) items.push({ label: '复制', click: () => clipboard.writeText(params.selectionText) })
-    if (params.isEditable) {
-      items.push({ label: '剪切', role: 'cut' }, { label: '粘贴', role: 'paste' }, { label: '全选', role: 'selectAll' })
-    }
-    if (items.length) Menu.buildFromTemplate(items).popup({ window: mainWindow })
-  })
+  installEditMenu(mainWindow, ipcMain)
 
   installCloseGuard(mainWindow, ipcMain, dialog)
   mainWindow.on('closed', () => { mainWindow = null })
