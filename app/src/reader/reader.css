@@ -737,3 +737,7 @@
   border-radius: 50%;
   background: var(--ok);
 }
+
+.app .selection-pop.box-actions button { height: 32px; padding-inline: 8px; }
+.app .selection-pop.box-actions button:first-child { color: #e0f6e8; background: #40634e; }
+.app .selection-pop.box-actions button:first-child:hover { background: #4b785e; }

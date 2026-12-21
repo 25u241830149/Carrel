@@ -1,11 +1,13 @@
 // Transient note UI state: capture menu, draft panel, focus/highlight requests and
 // the delete undo banner. Not persisted; durable state lives in the store.
 
+import type { SelectionDraft } from '../shared/contracts/reader'
 import { create } from 'zustand'
 import type { CaptureDraft } from './contracts'
 
 export interface CaptureSourceInput {
   fileId: string
+  region?: Extract<SelectionDraft, { kind: 'region' }>
   fileName: string
   page: number
   text: string

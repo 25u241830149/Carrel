@@ -48,7 +48,7 @@ export function useCaptureInsert () {
       sourceCandidates: options.withSource
         ? [{
             resourceId: resource.id,
-            selector: options.selector ?? { type: 'document-text', page: source.page, quote: { exact: source.text } },
+            selector: options.selector ?? source.region?.selector ?? { type: 'document-text', page: source.page, quote: { exact: source.text } },
             relation: 'quotes',
             selected: true
           }]

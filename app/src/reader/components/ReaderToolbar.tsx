@@ -9,7 +9,7 @@ import type { AnnotationKind } from '../../shared/contracts/reader'
 import type { AnnotationFilters } from './AnnotationOverlay'
 import { KIND_LABEL } from './AnnotationSidebar'
 
-export type ReaderTool = 'select' | AnnotationKind
+export type ReaderTool = 'select' | 'box' | AnnotationKind
 
 interface ToolItem {
   tool: ReaderTool

@@ -2,7 +2,7 @@
 // in-memory only; closing the menu drops it and creates nothing.
 
 import { useEffect, useRef, useState } from 'react'
-import type { AnnotationKind } from '../../shared/contracts/reader'
+import type { AnnotationKind, SelectionDraft } from '../../shared/contracts/reader'
 import { ReaderCaptureEntry } from '../../notes/ReaderCaptureEntry'
 
 interface SelectionMenuProps {
@@ -21,7 +21,7 @@ interface SelectionMenuProps {
   onExplain: () => void
   onAddToNote: () => void
   /** When set, "加入笔记" opens the note module's capture entry. */
-  capture?: { fileId: string; fileName: string; page: number }
+  capture?: { fileId: string; fileName: string; page: number; region?: Extract<SelectionDraft, { kind: 'region' }> }
 }
 
 export function SelectionMenu (props: SelectionMenuProps) {
@@ -81,6 +81,7 @@ function SelectionActions ({
         fileName={capture.fileName}
         page={capture.page}
         text={text}
+        region={capture.region}
         x={left}
         y={top}
         onClose={onClose}
@@ -113,6 +114,19 @@ function SelectionActions ({
             保存批注
           </button>
         </div>
+      </div>
+    )
+  }
+
+  if (capture?.region) {
+    return (
+      <div className="selection-pop box-actions" role="group" aria-label="框选操作"
+        style={{ left: Math.max(8, Math.min(x - 148, window.innerWidth - 312)),
+          top: Math.max(8, y + 60 > window.innerHeight ? y - 54 : y + 12) }}>
+        <button type="button" onClick={onAsk}>向 AI 提问</button>
+        <button type="button" className="selection-doubt" onClick={onDoubt}>标为疑问</button>
+        <button type="button" onClick={() => setCaptureOpen(true)}>加入笔记</button>
+        <button type="button" onClick={() => setNoteMode(true)}>添加批注</button>
       </div>
     )
   }

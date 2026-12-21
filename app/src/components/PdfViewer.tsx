@@ -11,7 +11,7 @@ import {
 } from 'react'
 import { TextLayer } from 'pdfjs-dist'
 import { useStore } from '../store'
-import { cropBounds } from '../region/bounds'
+import { cropBounds, usableBox } from '../region/bounds'
 import type { PDFDocumentProxy } from 'pdfjs-dist'
 import { cachedPdf, loadPdf } from '../lib/pdf'
 import {
@@ -88,7 +88,7 @@ interface Props {
   onVisiblePage: (page: number) => void
 }
 
-const REGION_TOOLS: ReaderTool[] = ['rect', 'ellipse', 'arrow', 'ink']
+const REGION_TOOLS: ReaderTool[] = ['box', 'rect', 'ellipse', 'arrow', 'ink']
 /** Distance kept above a page when jumping to it. */
 const PAGE_TOP_MARGIN = 8
 /** Pages kept rendered around the visible one: visible page plus neighbours. */
@@ -216,6 +216,7 @@ export function PdfViewer ({
   callbacks.current = { onSelect, onAnnotationClick, onRegion, onViewState, onScrollRatio, onVisiblePage }
 
   const regionTool = REGION_TOOLS.includes(tool)
+  useEffect(() => { setDrag(null) }, [tool])
   // <<< integration:course-reading-annotation
 
   /** Hand the rendered page box to the reading module; called on every interaction. */
@@ -565,7 +566,7 @@ export function PdfViewer ({
     }
 
     if (regionTool) {
-      if (!pageElement) return
+      if (!pageElement || event.button !== 0) return
       const targetPage = Number(pageElement.dataset.pdfPage)
       if (!Number.isFinite(targetPage)) return
       event.preventDefault()
@@ -740,6 +741,13 @@ export function PdfViewer ({
       }
     }
     setDrag(null)
+    if (tool === 'box') {
+      const size = element?.getBoundingClientRect()
+      if (!size || geometry?.type !== 'rect' || !usableBox(geometry.rect, size.width, size.height)) {
+        useStore.getState().notify('框选区域太小，请拖出更大的范围')
+        return
+      }
+    }
     if (geometry && info) {
       callbacks.current.onRegion({
         geometry,

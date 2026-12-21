@@ -154,7 +154,16 @@ export function ReaderPane ({ collapsed, onExpand, onCollapse }: {
   const page = file ? workspace.pages[file.id] ?? 1 : 1
   const pageCount = file?.pageCount || 1
   const zoom = workspace.zoom
-  const showAnnoToolbar = pdfMode && (annoToolsOpen || tool !== 'select' || panMode)
+  const showAnnoToolbar = pdfMode && (annoToolsOpen || (tool !== 'select' && tool !== 'box') || panMode)
+
+  useEffect(() => {
+    if (tool !== 'box') return
+    const cancel = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setTool('select')
+    }
+    window.addEventListener('keydown', cancel)
+    return () => window.removeEventListener('keydown', cancel)
+  }, [tool])
 
   useEffect(() => {
     setDomMatchCount(0)
@@ -375,7 +384,7 @@ export function ReaderPane ({ collapsed, onExpand, onCollapse }: {
   }
 
   const commitCreate = async (draftInput: SelectionDraft, kind: ReaderTool, body?: string) => {
-    if (kind === 'select') return
+    if (kind === 'select' || kind === 'box') return
     const annotation = await createAnnotation(draftInput, kind, styleFor(kind, color), body)
     if (annotation) {
       setPopup(null)
@@ -443,6 +452,15 @@ export function ReaderPane ({ collapsed, onExpand, onCollapse }: {
         geometry: payload.geometry,
         rotation: payload.rotation
       }
+    }
+    if (tool === 'box') {
+      setTool('select')
+      setSelected(null)
+      setPopup({
+        draft: selection, page: payload.page, x: payload.x, y: payload.y,
+        text: '第 ' + payload.page + ' 页框选区域', note: false, allowAnnotate: true
+      })
+      return
     }
     const kind = payload.geometry.type
     void commitCreate(selection, kind)
@@ -578,7 +596,10 @@ export function ReaderPane ({ collapsed, onExpand, onCollapse }: {
   }
 
   // >>> integration:course-reading-annotation
+  const box = popup?.draft?.kind === 'region' && !popup.note && popup.draft.selector.geometry.type === 'rect'
+    ? popup.draft.selector.geometry.rect : null
   const overlay = (view: { page: number; rotation: Rotation; width: number; height: number }) => (
+    <>
     <AnnotationOverlay
       resolved={filteredResolved}
       page={view.page}
@@ -592,6 +613,13 @@ export function ReaderPane ({ collapsed, onExpand, onCollapse }: {
         if (item) setSelected({ items: [item], x: window.innerWidth / 2, y: window.innerHeight / 2 })
       }}
     />
+    {box && popup?.page === view.page && (
+      <span className="selection-wash region" style={{
+        left: box[0] * view.width, top: box[1] * view.height,
+        width: box[2] * view.width, height: box[3] * view.height
+      }} />
+    )}
+    </>
   )
 
   const pageAnnotations = annotations.filter((annotation) => annotation.resourceId === resourceId)
@@ -703,6 +731,16 @@ export function ReaderPane ({ collapsed, onExpand, onCollapse }: {
             {pdfMode ? (
               <>
                 <span className="tool-sep" />
+                <button type="button" className={tool === 'box' ? 'tool is-active' : 'tool'}
+                  aria-pressed={tool === 'box'} title="拖选区域后提问、标疑问、加入笔记或添加批注（Esc 取消）"
+                  onClick={() => {
+                    setPanMode(false)
+                    setTool(tool === 'box' ? 'select' : 'box')
+                    setReaderPanel('doc')
+                    window.getSelection()?.removeAllRanges()
+                  }}>
+                  框选
+                </button>
                 <div className="seg seg-small" role="group" aria-label="阅读区视图">
                   <button type="button" aria-pressed={workspace.readerPanel === 'doc'} onClick={() => setReaderPanel('doc')}>
                     阅读
@@ -902,7 +940,8 @@ export function ReaderPane ({ collapsed, onExpand, onCollapse }: {
               initialNote={popup.note}
               allowAnnotate={popup.allowAnnotate}
               onClose={() => setPopup(null)}
-              capture={{ fileId: file.id, fileName: file.name, page: popup.page }}
+              capture={{ fileId: file.id, fileName: file.name, page: popup.page,
+                region: popup.draft?.kind === 'region' ? popup.draft : undefined }}
               onHighlight={(kind) => {
                 if (popup.draft) void commitCreate(popup.draft, kind)
               }}
@@ -924,7 +963,7 @@ export function ReaderPane ({ collapsed, onExpand, onCollapse }: {
               }}
               onAsk={() => {
                 if (page !== popup.page) setPage(file.id, popup.page)
-                if (workspace.contextScope === 'page') setContextScope('selection')
+                if (popup.draft?.kind === 'region' || workspace.contextScope === 'page') setContextScope('selection')
                 setSelection({ fileId: file.id, page: popup.page, text: popup.text, draft: popup.draft ?? undefined })
                 setPopup(null)
                 focusComposer()
