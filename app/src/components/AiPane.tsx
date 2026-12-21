@@ -22,6 +22,7 @@ import { stripCiteLines } from '../lib/verify'
 import { CaptureDraftPanel } from '../notes/CaptureDraftPanel'
 import { useNoteUi } from '../notes/ui'
 import { answerSources } from '../notes/answerSources'
+import { selectedAnswerMarkdown } from '../notes/answerSelection'
 // <<< integration:note-capture-editing
 
 const SCOPE_LABEL: Record<ContextScope, string> = {
@@ -868,10 +869,9 @@ function Message ({ message }: { message: ChatMessage }) {
 
   // >>> integration:note-capture-editing
   // Selecting part of an answer only prepares a draft; nothing is written yet.
-  const onBodyMouseUp = (event: ReactMouseEvent<HTMLDivElement>) => {
+  const captureRange = (root: HTMLDivElement) => {
     const selection = window.getSelection()
-    const withinMessage = selection?.rangeCount && event.currentTarget.contains(selection.getRangeAt(0).commonAncestorContainer)
-    setSelectedText(withinMessage ? selection.toString().trim() : '')
+    setSelectedText(selection?.rangeCount ? selectedAnswerMarkdown(root, selection.getRangeAt(0)) : '')
   }
 
   const startDraft = async (raw: string, summarize = false) => {
@@ -954,7 +954,8 @@ function Message ({ message }: { message: ChatMessage }) {
           className="msg-body"
           onClick={onClick}
           // >>> integration:note-capture-editing
-          onMouseUp={onBodyMouseUp}
+          onMouseUp={event => captureRange(event.currentTarget)}
+          onKeyUp={event => { if (event.shiftKey) captureRange(event.currentTarget) }}
           // <<< integration:note-capture-editing
           dangerouslySetInnerHTML={{ __html: renderAnswer(message.content, citations, docRegistry, index) }}
         />

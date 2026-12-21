@@ -77,3 +77,8 @@
 .draft-group-head button:hover, .draft-group-head button[aria-expanded=true] { background: var(--accent-soft); }
 .draft-fragments { margin: 0 0 4px 6px; padding: 0 12px; border-left: 2px solid var(--line); }
 .draft-fragments .note-draft-source { align-items: baseline; }
+
+.msg-body .katex-display { overflow-x: auto; overflow-y: hidden; padding-block: 4px; }
+.msg-body table { display: block; max-width: 100%; overflow: auto; border-collapse: collapse; }
+.msg-body :is(td,th) { padding: 4px 8px; border: 1px solid var(--line); }
+.msg-body th { background: var(--surface-2); }

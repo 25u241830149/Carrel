@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { parseBlocks, reconcileBlocks, revisionOf, blockAtOffset } from '../src/notes/blocks.ts'
 import { computeInsertion, placementFromPosition, removeInsertion } from '../src/notes/placement.ts'
 import { createNoteInsertService } from '../src/notes/insertService.ts'
-import { buildAnswerCaptureMarkdown, buildCaptureMarkdown, captureTargetNoteId, sourceGroups } from '../src/notes/capture.ts'
+import { buildAnswerCaptureMarkdown, buildCaptureMarkdown, captureTargetNoteId, sourceGroups, citationMarkers, stripCiteMarkers } from '../src/notes/capture.ts'
 import { sourceStatus } from '../src/notes/sourceStatus.ts'
 import { createNoteSessionManager } from '../src/notes/session.ts'
 import { matchesRewriteTarget, touchesSourceLink } from '../src/notes/rewrite.ts'
@@ -723,4 +723,12 @@ test('middle and final inserts keep independent footers, with no links for desel
   assert.equal(h.links.size, 2)
   assert.equal(h.anchors.get(h.links.get(ai).toAnchorId).accepted.selector.messageId, 'm1')
   assert.equal(h.anchors.get(h.links.get(doc).toAnchorId).accepted.selector.quote.exact, 'B')
+})
+
+test('literal code in an excerpt cannot select citations or lose its markers', () => {
+  const code = '\x60[[c1]]\x60\n\n~~~c\nx = arr[[p1]];\n~~~'
+  const content = code + '\n\n\\(x^2\\) [[c2]]'
+  assert.deepEqual(citationMarkers(content), ['[[c2]]'])
+  assert.equal(stripCiteMarkers(content), code + '\n\n\\(x^2\\)')
+  assert.equal(buildAnswerCaptureMarkdown({ content, candidates: [] }), code + '\n\n$x^2$')
 })

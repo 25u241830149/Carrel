@@ -12,18 +12,36 @@ export interface CaptureSource {
   text: string
 }
 
+// Skip literal code before reading citation markers, including in a selection
+// which only contains one line of an example.
+const CODE = /(^[ \t]{0,3}(\x60{3,}|~{3,})[^\n]*\n[\s\S]*?^[ \t]{0,3}\2[ \t]*$|(\x60+)[^\n]*?\3)/gm
 const MARKER = /[ \t]*(\[\[\s*(?:c\d+|(?:d\d+\s*[:：]\s*)?p\s*\d+)\s*\]\])/gi
+
+function outsideCode (text: string, transform: (part: string) => string) {
+  let cursor = 0
+  let output = ''
+  for (const match of text.matchAll(CODE)) {
+    output += transform(text.slice(cursor, match.index)) + match[0]
+    cursor = match.index + match[0].length
+  }
+  return output + transform(text.slice(cursor))
+}
 
 function normalize (marker: string) {
   return marker.replace(/\s+/g, '').replace('：', ':').toLowerCase()
 }
 
 export function citationMarkers (content: string) {
-  return Array.from(content.matchAll(MARKER), match => normalize(match[1]))
+  const markers: string[] = []
+  outsideCode(content, part => {
+    for (const match of part.matchAll(MARKER)) markers.push(normalize(match[1]))
+    return ''
+  })
+  return markers
 }
 
 export function stripCiteMarkers (text: string): string {
-  return stripCiteLines(text).replace(MARKER, '').trim()
+  return outsideCode(stripCiteLines(text), part => part.replace(MARKER, '')).trim()
 }
 
 export function sourceGroups (candidates: NoteSourceCandidate[]) {
@@ -67,11 +85,15 @@ export function buildAnswerCaptureMarkdown (input: {
   docKeyToResourceId?: Record<string, string | undefined>
 }): string {
   // Draft text (including model output) cannot supply its own internal links.
-  const cleaned = stripCiteLines(input.content).replace(/\[([^\]\n]*)\]\(csref:[^)]+\)/gi, '$1').trim()
+  const cleaned = outsideCode(stripCiteLines(input.content), part => part
+    .replace(/\[([^\]\n]*)\]\(csref:[^)]+\)/gi, '$1')
+    .replace(/\\\((.+?)\\\)/g, (_, latex: string) => '$' + latex.trim() + '$')
+    .replace(/\\\[([\s\S]+?)\\\]/g, (_, latex: string) => '$$\n' + latex.trim() + '\n$$')
+  ).trim()
   if (!cleaned) return ''
 
   const selected = input.candidates.filter((candidate) => candidate.selected)
-  const withInline = cleaned.replace(MARKER, (match, marker: string) => {
+  const withInline = outsideCode(cleaned, part => part.replace(MARKER, (match, marker: string) => {
     // Resolve against all original candidates before filtering. Deselecting A
     // must never move its inline marker onto B just because they share a page.
     const matches = input.candidates.filter(candidate => matchesMarker(candidate, marker, input.docKeyToResourceId))
@@ -82,7 +104,7 @@ export function buildAnswerCaptureMarkdown (input: {
     const label = source.citationNumber ? '〔' + source.citationNumber + '〕'
       : (title ? shortTitle(title) + ' · ' : '') + '第 ' + page + ' 页'
     return (match.startsWith('[') ? '' : ' ') + chip(label, selected.indexOf(source))
-  }).trim()
+  })).trim()
 
   if (!withInline) return ''
   const footer = sourceGroups(selected).map(group => group.map((index, position) => {
