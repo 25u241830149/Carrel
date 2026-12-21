@@ -160,6 +160,13 @@ function transformTaskListsHtml (html: string): string {
   })
 }
 
+/** Map a saved Markdown offset to the top-level rendered block, even for repeating text. */
+export function editorBlockIndex (markdown: string, offset: number): number {
+  const line = markdown.slice(0, offset).split('\n').length - 1
+  const blocks = mdParser.parse(markdown, {}).filter(token => token.level === 0 && token.map)
+  return blocks.findIndex(token => token.map && token.map[1] > line)
+}
+
 export function markdownToEditorHtml (markdown: string): string {
   if (!markdown || !markdown.trim()) return '<p></p>'
   const rendered = mdParser.render(markdown)

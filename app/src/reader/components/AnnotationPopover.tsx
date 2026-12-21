@@ -1,7 +1,7 @@
 // Popover for an existing annotation: source excerpt, comment, colour, edit,
 // delete, ask AI and send to notes. Also lists overlapping annotations.
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { AnnotationStyle, ResolvedAnnotation } from '../../shared/contracts/reader'
 import { STATUS_HINT, STATUS_LABEL } from '../annotationResolve'
 import { KIND_LABEL } from './AnnotationSidebar'
@@ -14,7 +14,7 @@ interface PopoverProps {
   y: number
   items: ResolvedAnnotation[]
   quoteOf: (item: ResolvedAnnotation) => string
-  noteLinks: (item: ResolvedAnnotation) => React.ReactNode
+  relatedContent: (item: ResolvedAnnotation) => React.ReactNode
   onClose: () => void
   onUpdate: (annotationId: string, changes: { body?: string; style?: AnnotationStyle }) => Promise<void>
   onRemove: (annotationId: string) => Promise<void>
@@ -27,7 +27,7 @@ export function AnnotationPopover ({
   y,
   items,
   quoteOf,
-  noteLinks,
+  relatedContent,
   onClose,
   onUpdate,
   onRemove,
@@ -39,12 +39,21 @@ export function AnnotationPopover ({
   const [body, setBody] = useState('')
   const [saving, setSaving] = useState(false)
   const item = items[Math.min(index, items.length - 1)]
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.isComposing) return
+      if (editing) setEditing(false)
+      else onClose()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [editing, onClose])
   if (!item) return null
   const annotation = item.annotation
   const quote = quoteOf(item)
 
   const left = typeof window === 'undefined' ? x : Math.max(8, Math.min(x, window.innerWidth - 340))
-  const top = typeof window === 'undefined' ? y : Math.max(8, Math.min(y + 14, window.innerHeight - 260))
+  const top = typeof window === 'undefined' ? y : Math.max(8, Math.min(y + 14, window.innerHeight * .42 - 12))
 
   const startEdit = () => {
     setBody(annotation.body ?? '')
@@ -133,7 +142,7 @@ export function AnnotationPopover ({
       ) : (
         <>
           {annotation.body && annotation.body !== quote ? <p className="anno-popover-body">{annotation.body}</p> : null}
-          {noteLinks(item)}
+          {relatedContent(item)}
           <div className="anno-popover-actions">
             <DoubtToggle annotation={annotation} />
             <button type="button" className="link" onClick={startEdit}>

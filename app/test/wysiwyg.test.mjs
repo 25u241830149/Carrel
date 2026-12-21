@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { docToMarkdown, markdownToEditorHtml } from '../src/notes/markdownCodec.ts'
+import { docToMarkdown, editorBlockIndex, markdownToEditorHtml } from '../src/notes/markdownCodec.ts'
 
 test('markdownToEditorHtml converts csref links into atomic data-csref spans', () => {
   const html = markdownToEditorHtml('核心原则见 [第04讲.pdf · 第 1 页](csref:link_1)。')
@@ -88,4 +88,11 @@ test('docToMarkdown serializes ProseMirror tree cleanly back to standard Markdow
   assert.ok(md.includes('![界面截图](note-asset:img-1.png)'))
   assert.ok(md.includes('- [x] 核对出处\n- [ ] 补充案例'))
   assert.ok(md.includes('| 原则 | 做法 |\n| --- | --- |\n| 状态可见 | 即时反馈 |'))
+})
+
+test('repeated headings, lists and screenshot blocks are located by their Markdown offset', () => {
+  const md = ['# 标题', '- 第一\n- 第二', '![选区](note-asset:s.png)', '# 标题'].join('\n\n')
+  assert.equal(editorBlockIndex(md, md.indexOf('第二')), 1)
+  assert.equal(editorBlockIndex(md, md.indexOf('!')), 2)
+  assert.equal(editorBlockIndex(md, md.lastIndexOf('#')), 3)
 })

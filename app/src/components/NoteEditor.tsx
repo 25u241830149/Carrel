@@ -217,7 +217,7 @@ export function NoteEditor ({ note, variant }: { note: Note; variant: 'pane' | '
     }
     if (!sourceMode) {
       if (block?.text) {
-        requestAnimationFrame(() => wysiwygRef.current?.scrollToText(block.text))
+        requestAnimationFrame(() => wysiwygRef.current?.scrollToText(block.text, block.from))
       } else {
         requestAnimationFrame(() => wysiwygRef.current?.focus())
       }
@@ -244,7 +244,7 @@ export function NoteEditor ({ note, variant }: { note: Note; variant: 'pane' | '
       requestAnimationFrame(() => scrollToOffset(highlight.to))
     } else {
       const snippet = note.body.slice(highlight.from, highlight.to).trim()
-      if (snippet) requestAnimationFrame(() => wysiwygRef.current?.scrollToText(snippet))
+      if (snippet) requestAnimationFrame(() => wysiwygRef.current?.scrollToText(snippet, highlight.from))
     }
     setFlash('已在此处插入来源')
     const timer = setTimeout(() => setFlash(''), 2400)

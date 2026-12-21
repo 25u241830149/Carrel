@@ -16,12 +16,13 @@ import {
   IconSearch
 } from './Icons'
 import { formatBytes, uid } from '../lib/format'
+import { cropBounds } from '../region/bounds'
 import { captureTargetNoteId } from '../notes/capture'
 import { useCaptureInsert } from '../notes/useCaptureInsert'
 import { useNoteUi } from '../notes/ui'
 import { relationsForDocument } from '../shared/services/relations'
-import { readerBacklinks, forAnnotation, annotationTurns } from '../reader/backlinks'
-import { DocumentBacklinks, BacklinkRows, AnnotationAnswers } from '../reader/components/Backlinks'
+import { readerBacklinks, forAnnotation, annotationTurns, annotationNoteLinks, type AnnotationTurn } from '../reader/backlinks'
+import { DocumentBacklinks, AnnotationNotes, AnnotationAnswers } from '../reader/components/Backlinks'
 import { ReaderDoubts } from '../reader/components/Doubts'
 import { markDoubt, openAnnotation } from '../reader/doubtActions'
 import { effectivePdfPath, effectivePdfRevision, isPagedFile, isPdfMode } from '../lib/office'
@@ -143,11 +144,16 @@ export function ReaderPane ({ collapsed, onExpand, onCollapse }: {
   }, [file, files, notes, annotations, anchors, resources, links, noteBlocks])
   const messages = useStore(s => s.messages)
   const sessions = useStore(s => s.sessions)
-  const turns = useMemo(() => annotationTurns(messages, sessions), [messages, sessions])
-  const noteLinks = (item: ResolvedAnnotation) => (
+  const showRelated = Boolean(selected) || workspace.readerPanel === 'ann'
+  const turns = useMemo(() => showRelated ? annotationTurns(messages, sessions) : new Map<string, AnnotationTurn[]>(),
+    [showRelated, messages, sessions])
+  const relatedNotes = useMemo(() => showRelated ? annotationNoteLinks(
+    { notes, links, anchors, resources }, turns, noteBlocks
+  ) : [], [showRelated, notes, links, anchors, resources, turns, noteBlocks])
+  const relatedContent = (item: ResolvedAnnotation) => (
     <>
       <AnnotationAnswers rows={turns.get(item.annotation.id) ?? []} onOpen={() => setSelected(null)} />
-      <BacklinkRows rows={forAnnotation(backlinks, item.annotation, anchors[item.annotation.anchorId])}
+      <AnnotationNotes rows={forAnnotation(relatedNotes, item.annotation)}
         onOpen={() => setSelected(null)} />
     </>
   )
@@ -504,7 +510,10 @@ export function ReaderPane ({ collapsed, onExpand, onCollapse }: {
     setSelected(null)
     const anchor = anchors[item.annotation.anchorId]
     if (anchor?.accepted.selector.type === 'document-text') {
-      focusOn(file.id, target, anchor.accepted.selector.quote.exact)
+      focusOn(file.id, target, anchor.accepted.selector.quote.exact, item.rects)
+    } else if (item.geometry && !item.annotation.wholePage) {
+      const bounds = cropBounds(item.geometry)
+      if (bounds) focusOn(file.id, target, '', [bounds])
     }
   }
 
@@ -542,7 +551,7 @@ export function ReaderPane ({ collapsed, onExpand, onCollapse }: {
     const anchor = anchors[item.annotation.anchorId]
     const selector = anchor?.accepted.selector
     if (selector?.type === 'document-text') return selector.quote.exact
-    return anchor?.snapshot?.text ?? item.annotation.body ?? ''
+    return anchor?.snapshot?.text ?? ''
   }
   // <<< integration:course-reading-annotation
 
@@ -559,25 +568,25 @@ export function ReaderPane ({ collapsed, onExpand, onCollapse }: {
     ? popup.draft.selector.geometry.rect : null
   const overlay = (view: { page: number; rotation: Rotation; width: number; height: number }) => (
     <>
-    <AnnotationOverlay
-      resolved={filteredResolved}
-      page={view.page}
-      pageWidth={view.width}
-      pageHeight={view.height}
-      visible={showAnnotations}
-      filters={ALL_FILTERS}
-      selectedId={selected?.items[0]?.annotation.id ?? null}
-      onSelect={(annotationId) => {
-        const item = displayResolved.find((candidate) => candidate.annotation.id === annotationId)
-        if (item) setSelected({ items: [item], x: window.innerWidth / 2, y: window.innerHeight / 2 })
-      }}
-    />
-    {box && popup?.page === view.page && (
-      <span className="selection-wash region" style={{
-        left: box[0] * view.width, top: box[1] * view.height,
-        width: box[2] * view.width, height: box[3] * view.height
-      }} />
-    )}
+      <AnnotationOverlay
+        resolved={filteredResolved}
+        page={view.page}
+        pageWidth={view.width}
+        pageHeight={view.height}
+        visible={showAnnotations}
+        filters={ALL_FILTERS}
+        selectedId={selected?.items[0]?.annotation.id ?? null}
+        onSelect={(annotationId) => {
+          const item = displayResolved.find((candidate) => candidate.annotation.id === annotationId)
+          if (item) setSelected({ items: [item], x: window.innerWidth / 2, y: window.innerHeight / 2 })
+        }}
+      />
+      {box && popup?.page === view.page && (
+        <span className="selection-wash region" style={{
+          left: box[0] * view.width, top: box[1] * view.height,
+          width: box[2] * view.width, height: box[3] * view.height
+        }} />
+      )}
     </>
   )
 
@@ -838,7 +847,7 @@ export function ReaderPane ({ collapsed, onExpand, onCollapse }: {
                 onRemove={removeItem}
                 onAsk={askAbout}
                 onAddToNote={addToNote}
-                noteLinks={noteLinks}
+                relatedContent={relatedContent}
                 onNavigateLink={(linkId) => {
                   const link = links[linkId]
                   if (!link) return notify('关联已失效', 'error')
@@ -952,7 +961,7 @@ export function ReaderPane ({ collapsed, onExpand, onCollapse }: {
               y={selected.y}
               items={selected.items.map(item => displayResolved.find(entry => entry.annotation.id === item.annotation.id) ?? item)}
               quoteOf={quoteOf}
-              noteLinks={noteLinks}
+              relatedContent={relatedContent}
               onClose={() => setSelected(null)}
               onUpdate={updateAnnotation}
               onRemove={removeItem}

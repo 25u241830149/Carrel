@@ -66,3 +66,29 @@ export function AnnotationAnswers ({ rows, onOpen }: { rows: AnnotationTurn[]; o
     </section>
   )
 }
+
+function excerpt (row: ReaderBacklink) {
+  return row.excerpt?.replace(/!\[([^\]]*)\]\([^)]+\)/g, '$1')
+    .replace(/\[[^\]]+\]\(csref:[^)]+\)/g, '')
+    .replace(/^\s*(?:[-+*]|\d+\.)\s+/gm, '')
+    .replace(/(\*\*|__|~~|\x60)(.*?)\1/g, '$2').replace(/\x60([^\x60]+)\x60/g, '$1')
+    .replace(/^[>#*\s]+/, '').replace(/\s+([。！？；，])/g, '$1').replace(/\s+/g, ' ').trim() || '查看来源所在段落'
+}
+
+export function AnnotationNotes ({ rows, onOpen }: { rows: ReaderBacklink[]; onOpen: () => void }) {
+  return (
+    <section className="annotation-related" aria-label="相关笔记">
+      <h4>相关笔记（{rows.length} 处）</h4>
+      {rows.length > 0 && <div className="reader-backlinks">
+        {rows.map(row => (
+          <button type="button" key={row.linkId} title={excerpt(row)} data-note-id={row.noteId} data-link-id={row.linkId}
+            onClick={() => { openNoteAt(row.noteId, row.blockId); onOpen() }}>
+            <strong>↗ {row.title}</strong>
+            <small>{row.viaAnswer ? '通过回答整理' : '直接摘录'}</small>
+            <span>{row.passage ? '第 ' + row.passage + ' 段 · ' : ''}{excerpt(row)}</span>
+          </button>
+        ))}
+      </div>}
+    </section>
+  )
+}

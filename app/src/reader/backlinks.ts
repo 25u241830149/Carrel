@@ -1,7 +1,7 @@
 import type { ChatMessage, Session } from '../types'
 import type { Anchor, ContentLink } from '../shared/contracts/content'
 import type { Annotation } from '../shared/contracts/reader'
-import type { LinkedNoteRef } from '../shared/services/relations'
+import type { LinkedNoteRef, RelationGraphState } from '../shared/services/relations'
 import type { NoteBlock } from '../notes/contracts'
 
 export interface ReaderBacklink {
@@ -13,6 +13,8 @@ export interface ReaderBacklink {
   page?: number
   quote?: string
   excerpt?: string
+  viaAnswer?: boolean
+  passage?: number
 }
 
 export function readerBacklinks (
@@ -40,14 +42,61 @@ export function readerBacklinks (
   return rows
 }
 
-export function forAnnotation (rows: ReaderBacklink[], annotation: Annotation, anchor?: Anchor) {
-  const selector = anchor?.accepted.selector
-  if (selector?.type !== 'document-text' && selector?.type !== 'document-region') return []
-  const quote = selector.type === 'document-text' ? selector.quote.exact : annotation.body
-  // Old captures only recorded page and quote. Preserve operators in code/expressions.
-  return rows.filter(row => row.annotationId
-    ? row.annotationId === annotation.id
-    : row.page === selector.page && !!quote?.trim() && row.quote?.trim() === quote.trim())
+/** Only follow retained source links. A matching page and quote cannot identify an annotation. */
+export function forAnnotation (rows: ReaderBacklink[], annotation: Annotation) {
+  const unique = new Map<string, ReaderBacklink>()
+  for (const row of rows) {
+    if (row.annotationId !== annotation.id || !row.blockId) continue
+    const key = JSON.stringify([row.noteId, row.blockId])
+    if (!unique.has(key) || row.viaAnswer) unique.set(key, row)
+  }
+  return [...unique.values()]
+}
+
+export function annotationNoteLinks (
+  state: Pick<RelationGraphState, 'links' | 'anchors' | 'resources' | 'notes'>,
+  turns: Map<string, AnnotationTurn[]>, blocksByNote: Record<string, NoteBlock[]>
+) {
+  const answers = new Map<string, AnnotationTurn>()
+  for (const group of turns.values()) {
+    for (const turn of group) answers.set(turn.messageId, turn)
+  }
+  const notes = new Map(state.notes.map(note => [note.id, note]))
+  const rows: ReaderBacklink[] = []
+  for (const link of Object.values(state.links)) {
+    const from = state.anchors[link.fromAnchorId]
+    const to = state.anchors[link.toAnchorId]
+    const source = from && state.resources[from.resourceId]
+    const target = to && state.resources[to.resourceId]
+    if (source?.kind !== 'note' || !target) continue
+    const note = notes.get(source.sourceId)
+    if (!note) continue
+    const selector = to.accepted.selector
+    let annotationId: string | undefined
+    if (target.kind === 'document' && (selector.type === 'document-region' || selector.type === 'document-text')) {
+      annotationId = selector.annotationId
+    } else if (target.kind === 'conversation' && selector.type === 'message') {
+      const turn = answers.get(selector.messageId)
+      if (turn?.sessionId === target.sourceId) annotationId = turn.annotationId
+    }
+    if (!annotationId) continue
+    const blocks = blocksByNote[note.id] ?? []
+    const origin = from.accepted.selector
+    const token = 'csref:' + link.id + ')'
+    // Removing a source chip in either editor can leave an old ContentLink in storage.
+    const visible = note.body.includes(token)
+    if (!visible && (!from.snapshot?.text || from.snapshot.text.includes(token))) continue
+    const anchored = origin.type === 'note-block' && blocks.find(block => block.blockId === origin.blockId)
+    const block = anchored || blocks.find(block => block.text.includes(token))
+    if (!block) continue
+    rows.push({
+      noteId: note.id, title: note.title || '未命名笔记', linkId: link.id, annotationId,
+      blockId: block.blockId, excerpt: block.text,
+      passage: blocks.filter(item => item.from <= block.from && item.text.trim()).length,
+      viaAnswer: selector.type === 'message' || link.relation === 'derived_from'
+    })
+  }
+  return rows
 }
 
 export interface AnnotationTurn {

@@ -23,7 +23,7 @@ import Link from '@tiptap/extension-link'
 import { Table, TableCell, TableHeader, TableRow } from '@tiptap/extension-table'
 import 'katex/dist/katex.min.css'
 import { CsRefNode, MathBlockNode, MathInlineNode, NoteImageNode } from './editorNodes'
-import { docToMarkdown, looksLikeMarkdown, markdownToEditorHtml, type ProseNode } from './markdownCodec'
+import { docToMarkdown, editorBlockIndex, looksLikeMarkdown, markdownToEditorHtml, type ProseNode } from './markdownCodec'
 import { saveBlobToNoteAsset } from './noteImageCache'
 import type { SourceStatusInput } from './sourceStatus'
 import type { RewriteTarget } from '../types'
@@ -46,7 +46,7 @@ export interface WysiwygHandle {
   insertTable: () => void
   insertMathBlock: () => void
   triggerSlash: () => void
-  scrollToText: (snippet: string) => void
+  scrollToText: (snippet: string, offset?: number) => void
 }
 
 export interface NoteLinkCandidate {
@@ -593,7 +593,7 @@ export const WysiwygEditor = forwardRef<WysiwygHandle, WysiwygEditorProps>(funct
       if (!editor) return
       editor.chain().focus().insertContent('/').run()
     },
-    scrollToText: (snippet: string) => {
+    scrollToText: (snippet: string, offset?: number) => {
       const host = hostRef.current
       if (!host || !snippet.trim()) return
       const template = document.createElement('template')
@@ -601,7 +601,8 @@ export const WysiwygEditor = forwardRef<WysiwygHandle, WysiwygEditorProps>(funct
       const needle = (template.content.textContent || '').trim().split('\n')[0].slice(0, 32)
       const refId = template.content.querySelector('[data-csref]')?.getAttribute('data-csref')
       const blocks = Array.from(host.querySelectorAll('.wysiwyg-prose > *'))
-      const hit = (refId && blocks.find(el => el.querySelector(`[data-ref="${CSS.escape(refId)}"]`))) ||
+      const index = offset === undefined ? -1 : editorBlockIndex(lastEmittedRef.current, offset)
+      const hit = blocks[index] || (refId && blocks.find(el => el.querySelector(`[data-ref="${CSS.escape(refId)}"]`))) ||
         (needle && blocks.find((el) => (el.textContent || '').includes(needle)))
       if (hit) {
         hit.scrollIntoView({ block: 'center', behavior: 'smooth' })

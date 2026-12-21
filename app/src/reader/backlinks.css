@@ -3,7 +3,7 @@
 .reader-backlinks { display: grid; gap: 3px; min-width: 0; margin-block: 5px; }
 .reader-backlinks button {
   display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline;
-  text-align: left; padding: 7px 9px; column-gap: 10px; border-radius: 7px;
+  border: 1px solid transparent; text-align: left; padding: 7px 9px; column-gap: 10px; border-radius: 7px;
   background: var(--surface-2); color: var(--accent); font-size: 12px; line-height: 1.6;
 }
 .reader-backlinks button:hover, .reader-backlinks button:focus-visible { background: #e3ebe4; }
@@ -15,8 +15,18 @@
 .app .reader-related-trigger { white-space: nowrap; font-size: 12px; }
 
 .annotation-related { min-width: 0; margin-top: 6px; }
-.annotation-related h4 { margin: 0; font-size: 11.5px; font-weight: 500; color: var(--muted); }
-.annotation-related .reader-backlinks { max-height: 152px; overflow: auto; overscroll-behavior: contain; }
+.annotation-related h4 { margin: 0; font-size: 12px; font-weight: 500; color: var(--muted); }
+.annotation-related .reader-backlinks { max-height: 182px; overflow: auto; overscroll-behavior: contain; }
 .annotation-related .reader-backlinks button { min-width: 0; width: 100%; }
 .annotation-related .reader-backlinks button strong { font-weight: 500; }
-.anno-popover .anno-popover-actions { flex-wrap: wrap; gap: 8px 12px; }
+.anno-popover .anno-popover-actions {
+  flex-wrap: wrap; gap: 8px 12px;
+  position: sticky; bottom: -12px; padding-bottom: 12px; margin-bottom: -12px;
+  background: var(--surface);
+}
+
+.ann-sidebar .annotation-related .reader-backlinks { max-height: min(320px, 35vh); }
+.annotation-related .reader-backlinks button small { color: var(--ink-2); }
+.annotation-related .reader-backlinks button:is(:focus-visible, :hover) { border-color: var(--accent); }
+.ann-sidebar .ann-actions { flex-wrap: wrap; align-items: center; gap: 4px 14px; }
+.ann-sidebar .ann-actions .link { min-height: 26px; font-size: 12px; }
