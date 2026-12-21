@@ -9,7 +9,7 @@ test('deselected document cannot reuse the remaining citation on the same page',
     content:'甲[[D1:p3]]乙[[D2:p3]]', docKeyToResourceId:{ D1:'a',D2:'b' },
     candidates:['a','b'].map(id=>({resourceId:id,selected:id==='b',selector:{type:'document-text',page:3}}))
   })
-  assert.equal(content,'甲乙[第 3 页](csref:NEW1)')
+  assert.equal(content,'甲乙[第 3 页](csref:NEW1)\n\n[资料 · 第 3 页](csref:NEW1)')
 })
 test('citation comparison preserves decimals, brackets, member access and identifier case',()=>{
   for (const [a,b] of [['double x = 3.14','double x = 314'],['a[b] = val','ab = val'],['value = item.get()', 'value = itemget'],['const value = 1', 'const VALUE = 1']]) {

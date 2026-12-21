@@ -162,3 +162,16 @@
 }
 .note-reflection .form-row { margin-top: 6px; justify-content: flex-end; }
 .note-reflection [role=alert] { color: #893e32; }
+
+.note-reader a.ref-link[hidden] { display: none; }
+.note-reader .source-fold {
+  margin-inline-start: 4px;
+  padding: 3px 5px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 12px;
+  border-radius: 4px;
+}
+.note-reader .source-fold:hover,
+.note-reader .source-fold:focus-visible { color: var(--accent); text-decoration: underline; }

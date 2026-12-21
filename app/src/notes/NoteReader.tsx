@@ -66,6 +66,44 @@ export const NoteReader = forwardRef<NoteReaderHandle, NoteReaderProps>(function
     }
   }, [blocks, statusInput])
 
+  // Only fold consecutive numbered footer links whose stored anchors agree.
+  // Leave the Markdown untouched so copying, editing and undo keep every link.
+  useEffect(() => {
+    const cleanups: Array<() => void> = []
+    const pageKey = (el: HTMLElement) => {
+      const anchor = sourceStatus(el.dataset.ref!, statusInput).anchor
+      const selector = anchor?.accepted.selector
+      return selector?.type === 'document-text' && anchor ? anchor.resourceId + ':' + selector.page : undefined
+    }
+    for (const first of root.current?.querySelectorAll<HTMLElement>('a[data-ref]') ?? []) {
+      if (!/ · 第 \d+ 页〔\d+〕$/.test(first.textContent ?? '')) continue
+      const key = pageKey(first)
+      if (!key) continue
+      const rest: HTMLElement[] = []
+      for (let next = first.nextSibling; next; next = next.nextSibling) {
+        if (next.nodeType === Node.TEXT_NODE && !next.textContent?.trim()) continue
+        if (!(next instanceof HTMLAnchorElement) || !next.dataset.ref ||
+          !/^〔\d+〕$/.test(next.textContent ?? '') || pageKey(next) !== key) break
+        rest.push(next)
+      }
+      if (!rest.length) continue
+      const toggle = document.createElement('button')
+      toggle.type = 'button'
+      toggle.className = 'source-fold'
+      const expand = (open: boolean) => {
+        toggle.setAttribute('aria-expanded', String(open))
+        toggle.textContent = open ? '收起' : '另 ' + rest.length + ' 处 ▾'
+        toggle.setAttribute('aria-label', (open ? '收起' : '展开') + '同页另外 ' + rest.length + ' 处来源')
+        rest.forEach(link => { link.hidden = !open })
+      }
+      toggle.onclick = () => expand(toggle.getAttribute('aria-expanded') !== 'true')
+      rest.at(-1)!.after(toggle)
+      expand(true)
+      cleanups.push(() => { toggle.remove(); rest.forEach(link => { link.hidden = false }) })
+    }
+    return () => cleanups.forEach(cleanup => cleanup())
+  }, [blocks, statusInput])
+
   useImperativeHandle(ref, () => ({
     reveal (offset) {
       const index = blocks.findIndex(block => block.to > offset)

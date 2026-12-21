@@ -535,7 +535,7 @@ test('unchecked and ambiguous same-page markers never pick up a different excerp
   assert.equal(build(), '一，二，旧回答。')
 })
 
-test('buildAnswerCaptureMarkdown falls back to deduplicated trailing sources when content has no [[pN]]', () => {
+test('buildAnswerCaptureMarkdown keeps every selected source in a compact footer when content has no [[pN]]', () => {
   const candidates = [
     { resourceId: 'r-conv', selector: { type: 'message', messageId: 'm1', quote: { exact: '回答' } }, relation: 'derived_from', selected: true },
     { resourceId: 'r-doc', selector: { type: 'document-text', page: 12, quote: { exact: '摘录一' } }, relation: 'derived_from', selected: true },
@@ -549,15 +549,14 @@ test('buildAnswerCaptureMarkdown falls back to deduplicated trailing sources whe
   })
   assert.equal(
     md,
-    '用户手动拖选的一段正文\n\n[来源：3 交互设计原则与目标.pdf · 第 12 页](csref:NEW2)\n[来源：3 交互设计原则与目标.pdf · 第 44 页](csref:NEW4)'
+    '用户手动拖选的一段正文\n\n[AI 回答](csref:NEW1)  [3 交互设计原则与目标.pdf · 第 12 页〔1〕](csref:NEW2) [〔2〕](csref:NEW3)  [3 交互设计原则与目标.pdf · 第 44 页](csref:NEW4)'
   )
 
   const msgOnly = buildAnswerCaptureMarkdown({
     content: '无页码引用的回答',
-    candidates: [candidates[0]],
-    fallbackMessageLabel: 'AI 会话 · 回答'
+    candidates: [candidates[0]]
   })
-  assert.equal(msgOnly, '无页码引用的回答\n\n[来源：AI 会话 · 回答](csref:NEW1)')
+  assert.equal(msgOnly, '无页码引用的回答\n\n[AI 回答](csref:NEW1)')
 })
 
 test('insertCapture resolves repeated inline csref placeholders to real created link ids', async () => {
@@ -699,4 +698,29 @@ test('answer candidates resolve original markers before selecting a passage or r
   assert.deepEqual(candidates.slice(1).map(c => c.selector.quote.exact), ['原文1', '原文2', '原文3'])
   const missing = await answerSources(message, message.content, false, [files[0]], ensure)
   assert.deepEqual(missing.candidates.map(c => c.resourceId), ['s1', 'a', 'a'])
+})
+
+test('middle and final inserts keep independent footers, with no links for deselected sources', async () => {
+  const h = fakeInsertDeps()
+  const service = createNoteInsertService(h.deps)
+  async function insert (content, placement, keep) {
+    const candidates = [
+      { resourceId: 's', selector: { type: 'message', messageId: 'm1' } },
+      { resourceId: 'd', selector: { type: 'document-text', page: 1, quote: { exact: 'B' } }, markers: ['[[c2]]'] }
+    ].map((c, i) => ({ ...c, selected: i === keep, relation: 'derived_from' }))
+    const contentMarkdown = buildAnswerCaptureMarkdown({ content, candidates })
+    const result = await service.insertCapture({
+      targetNoteId: 'n1', placement, sourceCandidates: candidates, contentMarkdown
+    }, {})
+    h.applyStaged()
+    return result.createdLinkIds
+  }
+  const [ai] = await insert('问答 [[c2]]', { kind: 'after-block', blockId: h.getBlocks()[0].blockId }, 0)
+  const [doc] = await insert('摘录 [[c2]]', { kind: 'append' }, 1)
+  assert.deepEqual(await insert('纯正文 [[c2]] [冒充来源](csref:NEW)', { kind: 'append' }, -1), [])
+  assert.ok(h.note.body.includes('问答\n\n[AI 回答](csref:' + ai + ')\n\n第二段'))
+  assert.ok(h.note.body.trim().endsWith('摘录 [第 1 页](csref:' + doc + ')\n\n[资料 · 第 1 页](csref:' + doc + ')\n\n纯正文 冒充来源'))
+  assert.equal(h.links.size, 2)
+  assert.equal(h.anchors.get(h.links.get(ai).toAnchorId).accepted.selector.messageId, 'm1')
+  assert.equal(h.anchors.get(h.links.get(doc).toAnchorId).accepted.selector.quote.exact, 'B')
 })

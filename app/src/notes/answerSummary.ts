@@ -73,17 +73,15 @@ export function summaryMarkdown (
   draft: CaptureDraft, summary: string, reflection: string,
   resourceTitles: Record<string, string | undefined>
 ) {
-  const message = draft.sourceCandidates.filter(c => c.selected).findIndex(c => c.selector.type === 'message')
-  const text = buildAnswerCaptureMarkdown({
-    content: stripCiteMarkers(summary),
+  const body = stripCiteMarkers(summary)
+  if (!body) return ''
+  return buildAnswerCaptureMarkdown({
+    content: [
+      '**AI 总结**', body,
+      reflection.trim() ? '**我的理解**\n\n' + reflection.trim() : ''
+    ].filter(Boolean).join('\n\n'),
     candidates: draft.sourceCandidates,
     resourceTitles,
     docKeyToResourceId: draft.docKeyToResourceId
   })
-  if (!text) return ''
-  return [
-    '**AI 总结**', text,
-    message >= 0 ? '[来源：AI 回答](csref:NEW' + (message + 1) + ')' : '',
-    reflection.trim() ? '**我的理解**\n\n' + reflection.trim() : ''
-  ].filter(Boolean).join('\n\n')
 }

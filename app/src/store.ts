@@ -1737,8 +1737,7 @@ export const useStore = create<Store>((set, get) => {
             message, rawBody, false, get().files, ensureResource, session?.title
           )
           const contentMarkdown = buildAnswerCaptureMarkdown({
-            content: rawBody, candidates, resourceTitles, docKeyToResourceId,
-            fallbackMessageLabel: 'AI 回答'
+            content: rawBody, candidates, resourceTitles, docKeyToResourceId
           })
           await get().insertCapture({
             targetNoteId: targetId,

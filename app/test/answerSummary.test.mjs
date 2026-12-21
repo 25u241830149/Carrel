@@ -68,7 +68,7 @@ test('summary persists only selected local sources, with separate student reflec
     { selected: true, resourceId: 'd', selector: { type: 'document-text', page: 3 } }
   ]
   const build = () => summaryMarkdown({ sourceCandidates: candidates }, '概要', '练习', { d: '课件' })
-  assert.match(build(), /^\*\*AI 总结\*\*\n\n概要[\s\S]+第 3 页\]\(csref:NEW2\)[\s\S]+AI 回答\]\(csref:NEW1\)\n\n\*\*我的理解\*\*\n\n练习$/)
+  assert.equal(build(), '**AI 总结**\n\n概要\n\n**我的理解**\n\n练习\n\n[AI 回答](csref:NEW1)  [课件 · 第 3 页](csref:NEW2)')
   candidates[0].selected = false
   assert.match(build(), /第 3 页\]\(csref:NEW1\)/)
   candidates[1].selected = false

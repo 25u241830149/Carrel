@@ -51,28 +51,26 @@ function shortTitle (name: string): string {
   return base.length > 10 ? `${base.slice(0, 10)}…` : base
 }
 
-/**
- * Converts inline `[[pN]]` and multi-doc `[[D2:pN]]` markers in an AI answer into
- * inline `[第 N 页](csref:NEWk)` / `[简称 · 第 N 页](csref:NEWk)` chips aligned
- * with `selected` candidates (1-based placeholders consumed by
- * `insertService.resolvePlaceholders`). Unverified or unchecked pages are stripped.
- * Only selected document sources that never appeared inline are appended at the end
- * (deduplicated per resource + page), avoiding stacked duplicate chips at the bottom.
- */
+// The editor's atomic csref syntax cannot contain literal square brackets.
+function chip (label: string, index: number) {
+  const safe = label.replaceAll('[', '［').replaceAll(']', '］').replace(/[\r\n]/g, ' ')
+  return '[' + safe + '](csref:NEW' + (index + 1) + ')'
+}
+
+/** One inline link per resolved marker plus one local footer per insertion.
+ * Both use exactly the order of insertService's selected link array. */
 export function buildAnswerCaptureMarkdown (input: {
   content: string
   candidates: NoteSourceCandidate[]
   resourceTitles?: Record<string, string | undefined>
   /** Optional mapping from uppercase docKey (e.g. `D2`) to document resourceId. */
   docKeyToResourceId?: Record<string, string | undefined>
-  fallbackMessageLabel?: string
 }): string {
-  const cleaned = stripCiteLines(input.content).trim()
+  // Draft text (including model output) cannot supply its own internal links.
+  const cleaned = stripCiteLines(input.content).replace(/\[([^\]\n]*)\]\(csref:[^)]+\)/gi, '$1').trim()
   if (!cleaned) return ''
 
   const selected = input.candidates.filter((candidate) => candidate.selected)
-  const usedResPages = new Set<string>()
-  let inlineCount = 0
   const withInline = cleaned.replace(MARKER, (match, marker: string) => {
     // Resolve against all original candidates before filtering. Deselecting A
     // must never move its inline marker onto B just because they share a page.
@@ -80,41 +78,24 @@ export function buildAnswerCaptureMarkdown (input: {
     const source = matches.length === 1 ? matches[0] : undefined
     if (!source?.selected || source.selector.type !== 'document-text') return ''
     const page = source.selector.page
-    usedResPages.add(source.resourceId + ':' + page)
-    inlineCount++
     const title = /d\d+/i.test(marker) ? input.resourceTitles?.[source.resourceId] : undefined
     const label = source.citationNumber ? '〔' + source.citationNumber + '〕'
       : (title ? shortTitle(title) + ' · ' : '') + '第 ' + page + ' 页'
-    return (match.startsWith('[') ? '' : ' ') + '[' + label + '](csref:NEW' + (selected.indexOf(source) + 1) + ')'
+    return (match.startsWith('[') ? '' : ' ') + chip(label, selected.indexOf(source))
   }).trim()
 
-  // Append only selected document sources whose (resource, page) did not appear inline (deduplicated).
-  const fallbackSeen = new Set<string>()
-  const fallbackLines: string[] = []
-  selected.forEach((candidate, index) => {
-    if (candidate.selector.type !== 'document-text') return
-    const page = candidate.selector.page
-    const key = `${candidate.resourceId}:${page}`
-    if (usedResPages.has(key)) return
-    if (fallbackSeen.has(key)) return
-    fallbackSeen.add(key)
-    const title = input.resourceTitles?.[candidate.resourceId] ?? '资料'
-    fallbackLines.push(`[来源：${title} · 第 ${page} 页](csref:NEW${index + 1})`)
-  })
-
-  if (fallbackLines.length > 0) {
-    return `${withInline}\n\n${fallbackLines.join('\n')}`
-  }
-
-  // When no document citation was placed inline or appended, optionally attach the message link.
-  if (inlineCount === 0 && input.fallbackMessageLabel) {
-    const msgIndex = selected.findIndex((candidate) => candidate.selector.type === 'message')
-    if (msgIndex >= 0) {
-      return `${withInline}\n\n[来源：${input.fallbackMessageLabel}](csref:NEW${msgIndex + 1})`
-    }
-  }
-
-  return withInline
+  if (!withInline) return ''
+  const footer = sourceGroups(selected).map(group => group.map((index, position) => {
+    const { selector, resourceId, citationNumber } = selected[index]
+    const title = input.resourceTitles?.[resourceId] || '资料'
+    if (selector.type === 'message') return chip('AI 回答', index)
+    if (selector.type === 'document-region') return chip('框选 · ' + sourceLabel(title, selector.page), index)
+    if (selector.type !== 'document-text') return chip(title, index)
+    const page = position === 0 ? sourceLabel(title, selector.page) : ''
+    const number = group.length > 1 ? '〔' + (citationNumber ?? position + 1) + '〕' : ''
+    return chip(page + number, index)
+  }).join(' ')).join('  ')
+  return footer ? withInline + '\n\n' + footer : withInline
 }
 
 export function sourceLabel (fileName: string, page: number): string {
