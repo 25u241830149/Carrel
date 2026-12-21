@@ -17,3 +17,46 @@ test('temporary boxes reject clicks and narrow slivers at the current display sc
   assert.equal(usableBox([0,0,.5,.01], 400, 600), false)
   assert.equal(usableBox([0,0,.5,.01], 800, 1200), true)
 })
+
+import { answerRegion, checkRegionFile } from '../src/region/source.ts'
+
+test('a region is separate from quoted passages and keeps geometry and annotation identity', () => {
+  const selector = { type:'document-region', page:2, annotationId:'a2', geometry:{ type:'ellipse', rect:[.2,.3,.6,.5] } }
+  const message = { page:2, evidence:{ region:true, hash:'v1', regionDraft:{ selector, revision:'v1:preview' } } }
+  assert.deepEqual(answerRegion(message,'r2'), { resourceId:'r2', revision:'v1:preview', selector, selected:true, relation:'derived_from' })
+  delete message.evidence.regionDraft
+  assert.equal(answerRegion(message,'r2'), undefined)
+  message.evidence.rects = [[0,0,.2,.5]]
+  assert.equal(answerRegion(message,'r2').selector.geometry.type, 'rect')
+  message.evidence.region = false
+  assert.equal(answerRegion(message,'r2'), undefined)
+})
+
+test('blocked region navigation on replaced, missing or reconverted documents', async t => {
+  const file = { kind:'pptx', path:'doc', hash:'v1', pageCount:2,
+    pdfPreview:{ sourceHash:'v1', pdfHash:'p1', path:'preview' } }
+  globalThis.window = { cs:{ probe:async path => ({ hash:path === 'doc' ? 'v1' : 'p1' }) } }
+  t.after(() => { delete globalThis.window })
+  await checkRegionFile(file,'v1:p1',2)
+  await assert.rejects(checkRegionFile(file,'v1:p2',2))
+  await assert.rejects(checkRegionFile(file,'v1:p1',3))
+  window.cs.probe = async () => ({ hash:'replaced' })
+  await assert.rejects(checkRegionFile(file,'v1:p1',2))
+  window.cs.probe = async () => { throw Error('missing') }
+  await assert.rejects(checkRegionFile(file,'v1:p1',2))
+})
+
+import { answerSources } from '../src/notes/answerSources.ts'
+
+test('full and partial answer drafts preserve the region separately from inline citations', async () => {
+  const evidence = { hash:'pdf', region:true, rects:[[.3,.1,.2,.2]] }
+  const message = { id:'m', sessionId:'s', fileId:'b', page:1, content:'reply', evidence }
+  for (const excerpt of [false,true]) {
+    const { candidates } = await answerSources(message,'rep',excerpt,[{id:'a',name:'same'},{id:'b',name:'same'}],
+      async ref => ({ id:'resource-'+ref.sourceId }))
+    assert.equal(candidates.length,2)
+    assert.equal(candidates[1].selector.type,'document-region')
+    assert.equal(candidates[1].resourceId,'resource-b')
+    assert.equal(candidates[1].revision,'pdf')
+  }
+})

@@ -27,6 +27,7 @@ import {
 } from './lib/providers'
 import { endpointOf, hotPresetModels } from './lib/catalog'
 import { extractPageTexts, dropPdf, loadPdf, renderPageImage, type PageImage } from './lib/pdf'
+import { checkRegionFile } from './region/source'
 import { regionInput } from './region/region'
 import { cropBounds } from './region/bounds'
 import { isOfficeDocument, isPdfMode } from './lib/office'
@@ -414,7 +415,11 @@ export const useStore = create<Store>((set, get) => {
   const transactions = createTransactionService(sharedPort)
   const navigation = createNavigationService(sharedPort, {
     async openDocument (sourceId, location) {
-      if (!get().files.some((item) => item.id === sourceId)) throw new Error('来源文件不可访问')
+      const file = get().files.find(item => item.id === sourceId)
+      if (!file || file.missing) throw new Error('来源文件不可访问，已保留笔记摘录')
+      if (location?.regionRevision) {
+        await checkRegionFile(file, location.regionRevision, location.page)
+      }
       await get().openFile(sourceId)
       if (get().workspace.activeTab !== sourceId) return
       get().setReaderPanel('doc')
@@ -1669,7 +1674,6 @@ export const useStore = create<Store>((set, get) => {
       const markdown = buildCaptureMarkdown({ quote: selection.text, label, withSource: true })
       const placement = capturePlacement(get().notePositions[targetId], get().noteBlocks[targetId] ?? [])
       const operationId = uid()
-      set({ selection: null })
       void (async () => {
         try {
           const resource = await ensureResource({ kind: 'document', sourceId: file.id, title: file.name })
@@ -1679,12 +1683,14 @@ export const useStore = create<Store>((set, get) => {
             contentMarkdown: markdown,
             sourceCandidates: [{
               resourceId: resource.id,
-              selector: { type: 'document-text', page: selection.page, quote: { exact: selection.text } },
+              revision: selection.draft?.revision,
+              selector: selection.draft?.selector ?? { type: 'document-text', page: selection.page, quote: { exact: selection.text } },
               relation: 'quotes',
               selected: true
             }],
             operationId
           })
+          if (get().selection === selection) set({ selection: null })
           const title = get().notes.find((item) => item.id === targetId)?.title ?? '笔记'
           useNoteUi.getState().setFeedback({
             noteId: targetId,
@@ -2230,6 +2236,7 @@ export const useStore = create<Store>((set, get) => {
           ...assembled.evidence,
           hash: file.hash,
           region: selectionDraft?.kind === 'region',
+          regionDraft: selectionDraft?.kind === 'region' ? selectionDraft : undefined,
           rects: selectionDraft?.kind === 'region'
             ? [cropBounds(selectionDraft.selector.geometry)!]
             : selectionDraft?.selector.type === 'document-text' ? selectionDraft.selector.rects : undefined

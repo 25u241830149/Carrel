@@ -1,3 +1,4 @@
+import { answerRegion } from '../region/source.ts'
 import type { ChatMessage, FileRec } from '../types'
 import type { Resource, ResourceRef } from '../shared/contracts/content'
 import type { NoteSourceCandidate } from './contracts'
@@ -45,6 +46,17 @@ export async function answerSources (
       citationNumber: position + 1,
       selected: !excerpt || resolved.some(marker => selectedMarkers.has(marker))
     })
+  }
+  const original = files.find(file => file.id === message.fileId)
+  if (original && message.evidence?.region) {
+    const resource = resources.get(original.id) ?? await ensureResource({
+      kind: 'document', sourceId: original.id, title: original.name
+    })
+    const region = answerRegion(message, resource.id)
+    if (region) {
+      resourceTitles[resource.id] = original.name
+      candidates.push(region)
+    }
   }
   return { candidates, resourceTitles, docKeyToResourceId }
 }

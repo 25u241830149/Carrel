@@ -1,6 +1,7 @@
 import { useStore } from '../store'
 import { locateQuoteRects } from '../lib/textLayer'
 import { findRangesInContainer } from '../lib/domPreview'
+import { effectivePdfRevision } from '../lib/office'
 import { cropBounds } from '../region/bounds'
 import type { Rect } from '../types'
 
@@ -23,7 +24,7 @@ export function observeLinks () {
     const resolve = (id?:string) => {
       const link = id && s.links[id]
       const anchor = link ? s.anchors[link.toAnchorId] : undefined
-      return { selector:anchor?.accepted.selector, source:anchor && s.resources[anchor.resourceId]?.sourceId }
+      return { revision: anchor?.accepted.revision, selector:anchor?.accepted.selector, source:anchor && s.resources[anchor.resourceId]?.sourceId }
     }
     const {selector,source} = resolve(linkId)
     const page = selector && 'page' in selector ? selector.page : Number(el.dataset.page ?? 1)
@@ -35,6 +36,9 @@ export function observeLinks () {
         if (row.dataset.messageId === selector.messageId) row.classList.add('source-glow')
       })
     } else if (selector?.type === 'document-region') {
+      const file = s.files.find(file => file.id === source)
+      const { revision } = resolve(linkId)
+      if (!file || file.missing || (revision === '0' ? file.changed : revision !== effectivePdfRevision(file))) return
       const box = cropBounds(selector.geometry)
       if (box) boxes = [box]
     } else if (selector?.type === 'document-text' || selector?.type === 'document-flow') {

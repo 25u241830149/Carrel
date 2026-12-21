@@ -951,7 +951,15 @@ const PdfPage = memo(function PdfPage ({
     if (host) {
       const box = element.getBoundingClientRect()
       const top = box.top + rects[0][1] * box.height - host.getBoundingClientRect().top
-      if (top < 0 || top > host.clientHeight * .87) host.scrollTop += top - host.clientHeight * .35
+      const left = box.left + rects[0][0] * box.width - host.getBoundingClientRect().left
+      const width = rects[0][2] * box.width
+      const height = rects[0][3] * box.height
+      if (top < 0 || top + height > host.clientHeight) {
+        host.scrollTop += top - Math.max(12, (host.clientHeight - height) / 2)
+      }
+      if (left < 0 || left + width > host.clientWidth) {
+        host.scrollLeft += left - Math.max(12, (host.clientWidth - width) / 2)
+      }
     }
     const timer = setTimeout(() => {
       setFlash([])

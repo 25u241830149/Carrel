@@ -568,6 +568,7 @@ export function ReaderPane ({ collapsed, onExpand, onCollapse }: {
       .filter(Boolean).join('\n') || '第 ' + selector.page + ' 页区域标注'
     void capture({ fileId: file.id, fileName: file.name, page: item.page ?? selector.page, text }, {
       targetNoteId, withSource: true, operationId: uid(),
+      revision: anchor.accepted.revision,
       selector: { ...selector, annotationId: item.annotation.id, page: item.page ?? selector.page }
     }).catch(error => notify(error.message || '插入失败', 'error'))
     setPopup(null)

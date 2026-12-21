@@ -151,7 +151,8 @@ export function SourceInsertButton ({
                       fileId: selectionFile.id,
                       fileName: selectionFile.name,
                       page: selection.page,
-                      text: selection.text
+                      text: selection.text,
+                      region: selection.draft?.kind === 'region' ? selection.draft : undefined
                     })}
                   >
                     <span className="menu-name">当前选区 · 第 {selection.page} 页</span>

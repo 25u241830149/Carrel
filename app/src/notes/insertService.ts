@@ -185,7 +185,7 @@ export function createNoteInsertService (deps: NoteInsertDeps) {
               {
                 id: deps.nextId(),
                 resourceId: candidate.resourceId,
-                revision: resource.revision,
+                revision: candidate.revision ?? resource.revision,
                 selector: candidate.selector,
                 snapshot: {
                   text: candidate.selector.type === 'document-text' ? candidate.selector.quote.exact : undefined

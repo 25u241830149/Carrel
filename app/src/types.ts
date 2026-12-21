@@ -226,6 +226,7 @@ export interface ChatMessage {
     text?: string
     truncated?: boolean
     region?: boolean
+    regionDraft?: Extract<import('./shared/contracts/reader').SelectionDraft, { kind: 'region' }>
     rects?: Rect[]
     annotations?: string
     pages?: { fileId: string; name: string; pages: number[] }[]

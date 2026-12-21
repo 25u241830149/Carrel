@@ -14,7 +14,7 @@ import { cropBounds } from '../../region/bounds.ts'
 export interface NavigationHost {
   openDocument(
     sourceId: string,
-    location?: { page?: number; quote?: string; rects?: Rect[] }
+    location?: { page?: number; quote?: string; rects?: Rect[]; regionRevision?: string }
   ): Promise<void>
   openNote(sourceId: string, location?: { blockId?: string }): void
   openConversation(sourceId: string, messageId?: string): void
@@ -64,7 +64,10 @@ export function createNavigationService(
     if (resource.availability === 'missing') throw new Error('来源文件已缺失')
     const located = locate(anchor.accepted.selector)
     if (resource.kind === 'document') {
+      const region = anchor.accepted.selector.type === 'document-region'
+      if (region && !located.rects?.length) throw new Error('无法定位原框选范围，已保留笔记摘录')
       await host.openDocument(resource.sourceId, { page: located.page, quote: located.quote,
+        ...(region ? { regionRevision: anchor.accepted.revision } : {}),
         ...(located.rects ? { rects: located.rects } : {}) })
     } else if (resource.kind === 'note') {
       host.openNote(resource.sourceId, { blockId: located.blockId })

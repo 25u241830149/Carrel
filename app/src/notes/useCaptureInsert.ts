@@ -22,6 +22,7 @@ export function useCaptureInsert () {
       withSource: boolean
       placement?: CapturePlacement
       operationId: string
+      revision?: string
       selector?: Extract<ContentSelector, { type: 'document-text' | 'document-region' }>
     }
   ): Promise<InsertCaptureResult> => {
@@ -48,6 +49,7 @@ export function useCaptureInsert () {
       sourceCandidates: options.withSource
         ? [{
             resourceId: resource.id,
+            revision: options.revision ?? source.region?.revision,
             selector: options.selector ?? source.region?.selector ?? { type: 'document-text', page: source.page, quote: { exact: source.text } },
             relation: 'quotes',
             selected: true

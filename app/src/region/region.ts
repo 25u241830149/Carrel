@@ -3,12 +3,14 @@ import type { SelectionDraft } from '../shared/contracts/reader'
 import type { FileRec } from '../types'
 import { cachedPdf, loadPdf, pdfjs, type PageImage } from '../lib/pdf'
 import { effectivePdfPath } from '../lib/office'
+import { checkRegionFile } from './source'
 import { cropBounds, overlaps } from './bounds'
 
 export async function regionInput (file: FileRec, draft: Extract<SelectionDraft, {kind:'region'}>, vision: boolean) {
   const { selector } = draft
   const box = cropBounds(selector.geometry)
   if (!box) throw new Error('选区已失效，请重新框选。')
+  await checkRegionFile(file, draft.revision, selector.page)
   const doc = cachedPdf(file.id) ?? await loadPdf(file.id, await window.cs.readBytes(effectivePdfPath(file) || file.path))
   const page = await doc.getPage(selector.page)
   const base = page.getViewport({ scale: 1 })
