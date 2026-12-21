@@ -848,7 +848,9 @@ function Message ({ message }: { message: ChatMessage }) {
   const focused = messageFocus?.messageId === message.id
   useEffect(() => {
     if (!focused) return
-    rootRef.current?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+    // Let thread mount/auto-scroll finish first; the explicit jump takes precedence.
+    const frame = requestAnimationFrame(() => rootRef.current?.scrollIntoView({ block: 'center', behavior: 'instant' }))
+    return () => cancelAnimationFrame(frame)
   }, [focused, messageFocus?.nonce])
   // <<< integration:unified-content-index
 

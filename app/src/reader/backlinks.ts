@@ -1,3 +1,4 @@
+import type { ChatMessage, Session } from '../types'
 import type { Anchor, ContentLink } from '../shared/contracts/content'
 import type { Annotation } from '../shared/contracts/reader'
 import type { LinkedNoteRef } from '../shared/services/relations'
@@ -47,4 +48,31 @@ export function forAnnotation (rows: ReaderBacklink[], annotation: Annotation, a
   return rows.filter(row => row.annotationId
     ? row.annotationId === annotation.id
     : row.page === selector.page && !!quote?.trim() && row.quote?.trim() === quote.trim())
+}
+
+export interface AnnotationTurn {
+  annotationId: string
+  sessionId: string
+  messageId: string
+  question: string
+  createdAt: number
+}
+
+/** Use the two ends of an explicit turn. Never infer the origin from page context. */
+export function annotationTurns (messages: ChatMessage[], sessions: Session[]) {
+  const active = new Set(sessions.filter(session => !session.archivedAt).map(session => session.id))
+  const byId = new Map(messages.map(message => [message.id, message]))
+  const byAnnotation = new Map<string, AnnotationTurn[]>()
+  for (const answer of messages) {
+    const { originAnnotationId: id, questionMessageId, sessionId } = answer
+    if (!id || !questionMessageId || !active.has(sessionId) || answer.role !== 'assistant') continue
+    if ((answer.status !== 'done' && answer.status !== 'stopped') || !answer.content.trim()) continue
+    const prompt = byId.get(questionMessageId)
+    if (prompt?.role !== 'user' || prompt.sessionId !== sessionId || prompt.originAnnotationId !== id) continue
+    const rows = byAnnotation.get(id) ?? []
+    rows.push({ annotationId: id, sessionId, messageId: answer.id, question: prompt.content, createdAt: prompt.createdAt })
+    byAnnotation.set(id, rows)
+  }
+  for (const rows of byAnnotation.values()) rows.sort((a, b) => b.createdAt - a.createdAt)
+  return byAnnotation
 }

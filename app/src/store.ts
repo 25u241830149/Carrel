@@ -129,7 +129,7 @@ interface Store extends PersistedState {
   setSessionCourse: (sessionId: string, courseId: string | null) => void
   setNoteCourse: (noteId: string, courseId: string | null) => void
   newSession: () => void
-  selectSession: (id: string) => Promise<void>
+  selectSession: (id: string, keepReading?: boolean) => Promise<void>
   renameSession: (id: string, title: string) => void
   toggleSessionPin: (id: string) => void
   archiveSession: (id: string) => void
@@ -863,13 +863,14 @@ export const useStore = create<Store>((set, get) => {
       persist()
     },
 
-    selectSession: async (id) => {
+    selectSession: async (id, keepReading = false) => {
       const session = get().sessions.find((item) => item.id === id)
       if (!session) return
       const fileId = session.lastFileId && session.scopeFileIds.includes(session.lastFileId)
         ? session.lastFileId
         : session.scopeFileIds[0]
-      if (fileId) {
+      const current = get().workspace.activeTab
+      if (fileId && !(keepReading && current && session.scopeFileIds.includes(current))) {
         try {
           await get().openFile(fileId)
         } catch {

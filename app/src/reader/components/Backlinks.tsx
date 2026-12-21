@@ -1,6 +1,8 @@
+import { useStore } from '../../store'
+import { formatTime } from '../../lib/format'
 import { Popover } from '../../components/Popover'
 import { openNoteAt } from '../../notes/openNote'
-import type { ReaderBacklink } from '../backlinks'
+import type { AnnotationTurn, ReaderBacklink } from '../backlinks'
 import '../backlinks.css'
 
 export function BacklinkRows ({ rows, onOpen }: { rows: ReaderBacklink[]; onOpen?: () => void }) {
@@ -36,5 +38,31 @@ export function DocumentBacklinks ({ rows, page }: { rows: ReaderBacklink[]; pag
         <BacklinkRows rows={others} />
       </div>
     </Popover>
+  )
+}
+
+export function AnnotationAnswers ({ rows, onOpen }: { rows: AnnotationTurn[]; onOpen: () => void }) {
+  const open = async ({ sessionId, messageId }: AnnotationTurn) => {
+    const state = useStore.getState()
+    if (state.workspace.activeSessionId !== sessionId) await state.selectSession(sessionId, true)
+    const current = useStore.getState()
+    if (current.workspace.activeSessionId !== sessionId || !current.messages.some(m => m.id === messageId)) {
+      return current.notify('找不到这条回答，请检查会话是否仍然可用。')
+    }
+    current.focusMessage(messageId)
+    onOpen()
+  }
+  return (
+    <section className="annotation-related" aria-label="相关 AI 问答">
+      <h4>相关 AI 问答（{rows.length}）</h4>
+      {rows.length > 0 && <div className="reader-backlinks">
+        {rows.map(row => (
+          <button type="button" key={row.messageId} title={row.question} onClick={() => void open(row)}>
+            <strong>↗ {row.question}</strong>
+            <small>{formatTime(row.createdAt)}</small>
+          </button>
+        ))}
+      </div>}
+    </section>
   )
 }

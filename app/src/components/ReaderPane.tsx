@@ -20,8 +20,8 @@ import { captureTargetNoteId } from '../notes/capture'
 import { useCaptureInsert } from '../notes/useCaptureInsert'
 import { useNoteUi } from '../notes/ui'
 import { relationsForDocument } from '../shared/services/relations'
-import { readerBacklinks, forAnnotation } from '../reader/backlinks'
-import { DocumentBacklinks, BacklinkRows } from '../reader/components/Backlinks'
+import { readerBacklinks, forAnnotation, annotationTurns } from '../reader/backlinks'
+import { DocumentBacklinks, BacklinkRows, AnnotationAnswers } from '../reader/components/Backlinks'
 import { ReaderDoubts } from '../reader/components/Doubts'
 import { markDoubt, openAnnotation } from '../reader/doubtActions'
 import { effectivePdfPath, effectivePdfRevision, isPagedFile, isPdfMode } from '../lib/office'
@@ -141,9 +141,15 @@ export function ReaderPane ({ collapsed, onExpand, onCollapse }: {
     const graph = { files, notes, annotations, anchors, resources, links, sessions: [], messages: [] }
     return readerBacklinks(relationsForDocument(file.id, graph).notes, links, anchors, noteBlocks)
   }, [file, files, notes, annotations, anchors, resources, links, noteBlocks])
+  const messages = useStore(s => s.messages)
+  const sessions = useStore(s => s.sessions)
+  const turns = useMemo(() => annotationTurns(messages, sessions), [messages, sessions])
   const noteLinks = (item: ResolvedAnnotation) => (
-    <BacklinkRows rows={forAnnotation(backlinks, item.annotation, anchors[item.annotation.anchorId])}
-      onOpen={() => setSelected(null)} />
+    <>
+      <AnnotationAnswers rows={turns.get(item.annotation.id) ?? []} onOpen={() => setSelected(null)} />
+      <BacklinkRows rows={forAnnotation(backlinks, item.annotation, anchors[item.annotation.anchorId])}
+        onOpen={() => setSelected(null)} />
+    </>
   )
   const ready = opened && opened.fileId === file?.id
   const resourceId = ready ? opened.resourceId : null
