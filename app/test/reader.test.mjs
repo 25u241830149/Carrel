@@ -1,3 +1,4 @@
+import { createAnnotationService } from '../src/reader/annotationService.ts'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 
@@ -248,13 +249,14 @@ test('hit testing prefers the smallest annotation under the point', () => {
 
 // ─── validation ────────────────────────────────────────────────────────────
 
-test('a note annotation requires a non-empty plain-text body', () => {
-  assert.equal(validateBody('note', undefined).ok, false)
-  assert.equal(validateBody('note', '   ').ok, false)
+test('a note can be empty, but a supplied comment must be plain text', () => {
+  assert.equal(validateBody('note', undefined).ok, true)
+  assert.equal(validateBody('note', '   ').ok, true)
+  assert.equal(validateBody('note', {}).ok, false)
   assert.equal(validateBody('note', '值得记住').ok, true)
   assert.equal(validateBody('highlight', '').ok, true)
   const note = { ...makeAnnotation('a1', 'note'), body: '' }
-  assert.equal(validateAnnotation(note).ok, false)
+  assert.equal(validateAnnotation(note).ok, true)
   assert.equal(validateAnnotation({ ...note, body: '有内容' }).ok, true)
 })
 
@@ -284,7 +286,7 @@ test('invalid colour, opacity and empty selections are rejected before writing',
     style: { color: '#d9c48f' },
     body: ''
   })
-  assert.equal(draft.ok, false)
+  assert.equal(draft.ok, true)
 })
 
 // ─── migration ─────────────────────────────────────────────────────────────
@@ -497,4 +499,32 @@ test('sending a question links the message anchor to the document selection', as
   assert.equal(anchors.get(link.toAnchorId).resourceId, 'r1')
   assert.equal(anchors.get(link.toAnchorId).accepted.selector.quote.exact, '被提问的原文')
   assert.equal(createdLinks.length, 1)
+})
+
+test('empty text and region notes survive edits, reload and undo with their original anchors', async () => {
+  let records = []
+  let next = 0
+  const service = createAnnotationService({
+    port: { read: () => records, write: list => { records = list }, now: () => 1, nextId: () => String(++next) },
+    anchorService: { createOrReuse: input => input },
+    transactions: { run: async (operationId, prepare) => prepare({ operationId }) }
+  })
+  const base = { resourceId: 'r', revision: 'v1' }
+  const create = selection => service.create({ kind: 'note', style: { color: '#333' }, selection, body: '  ' })
+  const region = { ...base, kind: 'region', selector: { type: 'document-region', page: 1, geometry: { type: 'rect', rect: [0, 0, .1, .2] } } }
+  await assert.rejects(create({ ...region, selector: { ...region.selector, page: 0 } }), /页码/)
+  await assert.rejects(create({ ...region, selector: { ...region.selector, geometry: { type: 'rect', rect: [0, 0, 0, 0] } } }), /矩形/)
+  assert.equal(records.length, 0)
+  for (const selection of [region, { ...base, kind: 'text', text: '原文', selector: textSelector() }]) {
+    const note = await create(selection)
+    assert.equal(note.body, undefined)
+    await service.update(note.id, { body: '补写' })
+    await service.update(note.id, { body: '' })
+    records = JSON.parse(JSON.stringify(records))
+    assert.deepEqual(service.get(note.id), note)
+    assert.equal(isMigratedAnnotation(service.get(note.id)), true)
+    assert.equal(validateAnnotation(service.get(note.id)).ok, true)
+    assert.equal(await service.undo(base.resourceId), true)
+    assert.equal(service.get(note.id).body, '补写')
+  }
 })

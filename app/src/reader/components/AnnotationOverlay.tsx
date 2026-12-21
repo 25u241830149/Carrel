@@ -153,7 +153,7 @@ function AnnotationShape ({
       <button
         type="button"
         className={`${className} anno-note-marker${annotation.doubt ? ' is-doubt is-' + annotation.doubt : ''}`}
-        title={annotation.body || '批注'}
+        title={annotation.body || (annotation.doubt ? '疑问' : '空批注 · 点击补写')}
         aria-label={annotation.body ? `批注：${annotation.body.slice(0, 30)}` : '批注'}
         style={{
           left: center[0] * pageWidth,
@@ -166,7 +166,7 @@ function AnnotationShape ({
           onSelect(annotation.id)
         }}
       >
-        {annotation.doubt === 'open' ? '?' : annotation.doubt ? '✓' : '✎'}
+        {annotation.doubt === 'open' ? '?' : annotation.doubt ? '✓' : annotation.body ? '✎' : '○'}
       </button>
     )
   }

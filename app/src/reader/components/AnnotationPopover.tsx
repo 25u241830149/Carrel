@@ -105,7 +105,7 @@ export function AnnotationPopover ({
             autoFocus
             rows={3}
             value={body}
-            placeholder={annotation.kind === 'note' ? '批注正文（必填）' : '批注（可选）'}
+            placeholder="批注正文（可留空）"
             onChange={(event) => setBody(event.target.value)}
           />
           <div className="anno-popover-row">

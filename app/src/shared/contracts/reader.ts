@@ -82,7 +82,7 @@ export interface Annotation {
   /** A study question remains tied to its original annotation when resolved. */
   doubt?: 'open' | 'resolved'
   wholePage?: boolean
-  /** Plain-text comment. Required (non-empty) for kind === 'note'. */
+  /** Optional plain-text comment; the location remains valid without one. */
   body?: string
   style: AnnotationStyle
   createdAt: number

@@ -97,12 +97,12 @@ function SelectionActions ({
           autoFocus
           rows={3}
           value={body}
-          placeholder="写下这条批注（必填，纯文本）"
+          placeholder="写下想法，也可以留空"
           onChange={(event) => setBody(event.target.value)}
           onKeyDown={(event) => {
             if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
               event.preventDefault()
-              if (body.trim()) onNote(body)
+              onNote(body)
             }
           }}
         />
@@ -110,7 +110,7 @@ function SelectionActions ({
           <button type="button" onClick={onClose}>
             取消
           </button>
-          <button type="button" className="is-primary" disabled={!body.trim()} onClick={() => onNote(body)}>
+          <button type="button" className="is-primary" onClick={() => onNote(body)}>
             保存批注
           </button>
         </div>

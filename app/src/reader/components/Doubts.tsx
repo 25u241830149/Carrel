@@ -48,7 +48,7 @@ function DoubtRow ({ row }: { row: Doubt }) {
             onChange={event => setBody(event.target.value)} />
           <div className="doubt-actions">
             <button type="button" className="link" onClick={() => setEditing(false)}>取消</button>
-            <button type="button" className="link" disabled={!body.trim()} onClick={() => void save()}>保存</button>
+            <button type="button" className="link" onClick={() => void save()}>保存</button>
           </div>
         </div>
       ) : (

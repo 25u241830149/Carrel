@@ -183,7 +183,7 @@ export function AnnotationSidebar ({
                         value={bodyDraft}
                         rows={3}
                         autoFocus
-                        placeholder={annotation.kind === 'note' ? '批注正文（必填）' : '添加批注（可选）'}
+                        placeholder="批注正文（可留空）"
                         onChange={(event) => setBodyDraft(event.target.value)}
                       />
                       <div className="ann-editor-row">
