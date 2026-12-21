@@ -3,13 +3,14 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import DOMPurify from 'dompurify'
 import { useStore } from '../store'
 import { buildAnswerCaptureMarkdown, capturePlacement, sourceGroups, stripCiteMarkers } from './capture'
 import { streamAnswerSummary, summaryFormats, summaryMarkdown, type SummaryFormat } from './answerSummary'
 import type { CaptureDraft } from './contracts'
 import { activeRoute, authReady, routeOf } from '../lib/providers'
-import { md } from '../lib/markdown'
+import { renderNoteMarkdown } from '../lib/markdownDoc'
+import { resolveNoteImageUrl } from './noteImageCache'
+import './noteReader.css'
 import { useNoteUi } from './ui'
 import './notes.css'
 import './answerSummary.css'
@@ -40,7 +41,10 @@ function DraftEditor ({ draft }: { draft: CaptureDraft }) {
   const [instructions, setInstructions] = useState('')
   const [summary, setSummary] = useState<string | null>(null)
   const [reflection, setReflection] = useState('')
-  const [preview, setPreview] = useState(false)
+  const [excerptPreview, setExcerptPreview] = useState(true)
+  const [summaryPreview, setSummaryPreview] = useState(true)
+  const preview = summarize ? summaryPreview : excerptPreview
+  const setPreview = summarize ? setSummaryPreview : setExcerptPreview
   const [partial, setPartial] = useState<string | null>(null)
   const generating = partial !== null
   const connections = useStore(s => s.connections)
@@ -72,7 +76,7 @@ function DraftEditor ({ draft }: { draft: CaptureDraft }) {
         format, instructions, controller.signal, setPartial)
       if (!controller.signal.aborted) {
         setSummary(result)
-        setPreview(true)
+        setSummaryPreview(true)
       }
     } catch (err) {
       setError(controller.signal.aborted ? '已停止总结，未写入笔记。' : (err as Error).message || '总结失败，请重试')
@@ -84,7 +88,9 @@ function DraftEditor ({ draft }: { draft: CaptureDraft }) {
 
   const content = (summarize ? summary ?? '' : draft.content).trim()
   const resourceTitles: Record<string, string | undefined> = {}
-  for (const [id, resource] of Object.entries(resources)) resourceTitles[id] = resource.title
+  for (const { resourceId } of draft.sourceCandidates) {
+    resourceTitles[resourceId] = draft.resourceTitles?.[resourceId] ?? resources[resourceId]?.title
+  }
   const markdown = summarize ? summaryMarkdown(draft, content, reflection, resourceTitles) : buildAnswerCaptureMarkdown({
     content,
     candidates: draft.sourceCandidates,
@@ -166,30 +172,37 @@ function DraftEditor ({ draft }: { draft: CaptureDraft }) {
               <span role="status">正在生成总结…</span>
               <div className="answer-stream">{partial}</div>
             </div> : null}
-            {!generating && summary !== null ? <>
-              <div className="answer-actions">
-                <strong>总结草稿</strong>
-                <button type="button" className="link" onClick={() => setPreview(!preview)}>{preview ? '编辑草稿' : '预览排版'}</button>
+          </> : null}
+          {!generating && (!summarize || summary !== null) && <>
+            <div className="answer-actions">
+              <strong>{summarize ? '总结草稿' : draft.excerpt ? '选中片段' : '回答原文'}</strong>
+              <div className="seg seg-small" role="group" aria-label="草稿视图">
+                {[true, false].map(value => (
+                  <button type="button" key={String(value)} aria-pressed={value === preview}
+                    onClick={() => setPreview(value)}>{value ? '预览' : 'Markdown 源码'}</button>
+                ))}
               </div>
-              {preview ? <div className="answer-output msg-body" dangerouslySetInnerHTML={{
-                __html: DOMPurify.sanitize(md.render(summary), { FORBID_TAGS: ['img', 'a'] })
-              }} /> : <textarea className="answer-editor" aria-label="总结草稿" value={summary}
-                onChange={e => setSummary(e.target.value)} />}
-              <textarea aria-label="我的理解" rows={2} value={reflection} onChange={e => setReflection(e.target.value)}
-                placeholder="我的理解（可选） · 用自己的话再讲一遍，这段内容仅写入笔记" />
-            </> : null}
-          </> : <textarea
-            value={draft.content}
-            aria-label="整理草稿"
-            placeholder="删减、改写或补充自己的理解"
-            onChange={(event) => updateDraft({ content: event.target.value })}
-          />}
+            </div>
+            {preview ? <DraftPreview markdown={markdown} /> : (
+              <textarea className="answer-editor" aria-label={summarize ? '总结草稿' : '整理草稿'}
+                value={summarize ? summary ?? '' : draft.content}
+                disabled={busy}
+                placeholder="删减、改写或补充自己的理解"
+                onChange={event => summarize
+                  ? setSummary(event.target.value)
+                  : updateDraft({ content: event.target.value })} />
+            )}
+            {summarize && <textarea aria-label="我的理解" rows={2} value={reflection}
+              disabled={busy} onChange={e => setReflection(e.target.value)}
+              placeholder="我的理解（可选） · 用自己的话再讲一遍，这段内容仅写入笔记" />}
+          </>}
           {summarize && error ? <p className="msg-error" role="alert">{error}</p> : null}
 
           <div className="note-draft-row">
             <label htmlFor="draft-target">目标笔记</label>
             <select
               id="draft-target"
+              disabled={busy}
               value={draft.targetNoteId}
               onChange={(event) => {
                 const targetNoteId = event.target.value
@@ -209,12 +222,13 @@ function DraftEditor ({ draft }: { draft: CaptureDraft }) {
             <label htmlFor="draft-placement">落点</label>
             <select
               id="draft-placement"
+              disabled={busy}
               value={draft.placement.kind === 'append' ? 'append' : 'position'}
               onChange={(event) => updateDraft({
                 placement: event.target.value === 'append' ? { kind: 'append' } : placementAtPosition
               })}
             >
-              <option value="position">当前写作位置之后</option>
+              <option value="position" disabled={placementAtPosition.kind === 'append'}>当前写作位置之后</option>
               <option value="append">文末</option>
             </select>
           </div>
@@ -226,7 +240,7 @@ function DraftEditor ({ draft }: { draft: CaptureDraft }) {
         </div>
 
         <div className="note-draft-foot">
-          <button type="button" className="btn btn-primary btn-small" disabled={busy || generating || !content || !target} onClick={() => void confirm()}>
+          <button type="button" className="btn btn-primary btn-small" disabled={busy || generating || !markdown || !target} onClick={() => void confirm()}>
             {busy ? '插入中…' : '确认插入'}
           </button>
           <button type="button" className="btn btn-ghost btn-small" disabled={busy} onClick={closeDraft}>
@@ -236,6 +250,33 @@ function DraftEditor ({ draft }: { draft: CaptureDraft }) {
         </div>
       </section>
     </div>
+  )
+}
+
+// Render exactly the Markdown the command will commit. Link ids are pending
+// until confirmation, so preview links are intentionally inert.
+function DraftPreview ({ markdown }: { markdown: string }) {
+  const root = useRef<HTMLDivElement>(null)
+  const html = useMemo(() => renderNoteMarkdown(markdown).blocks.map(block => block.html).join(''), [markdown])
+  useEffect(() => {
+    const content = root.current
+    if (!content) return
+    for (const link of content.querySelectorAll('a')) {
+      link.removeAttribute('href')
+      link.setAttribute('aria-disabled', 'true')
+    }
+    for (const image of content.querySelectorAll<HTMLImageElement>('img[data-local-src]')) {
+      void resolveNoteImageUrl(image.dataset.localSrc!).then(url => {
+        if (!content.contains(image)) return
+        if (url) image.src = url
+        else image.replaceWith(document.createTextNode(image.alt + '（图片缺失）'))
+      })
+    }
+  }, [html])
+  return (
+    <div ref={root} aria-label="插入预览" tabIndex={0} className="answer-output note-preview note-reader"
+      onClick={event => event.preventDefault()}
+      dangerouslySetInnerHTML={{ __html: html || '<p class="hint">草稿为空，请切换到 Markdown 源码编辑。</p>' }} />
   )
 }
 

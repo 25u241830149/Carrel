@@ -1,3 +1,4 @@
+import { renderNoteMarkdown } from '../src/lib/markdownDoc.ts'
 import { answerSources } from '../src/notes/answerSources.ts'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -731,4 +732,32 @@ test('literal code in an excerpt cannot select citations or lose its markers', (
   assert.deepEqual(citationMarkers(content), ['[[c2]]'])
   assert.equal(stripCiteMarkers(content), code + '\n\n\\(x^2\\)')
   assert.equal(buildAnswerCaptureMarkdown({ content, candidates: [] }), code + '\n\n$x^2$')
+})
+
+test('draft uses note rendering for formulas, tables, quotes, local assets and only selected chips', () => {
+  const content = [
+    '## 要点', '> **结论** $x^2$', '| 甲 | 乙 |\n| --- | --- |\n| A | B |',
+    '![截图](note-asset:img-abc.jpg "csref:NEW1")', '正文 [[c1]]'
+  ].join('\n\n')
+  const markdown = buildAnswerCaptureMarkdown({ content, candidates: [
+    { selected: true, resourceId: 'doc', selector: { type: 'document-region', page: 1 } },
+    { selected: false, resourceId: 'doc', selector: { type: 'document-text', page: 1 }, markers: ['[[c1]]'] }
+  ] })
+  const html = renderNoteMarkdown(markdown).blocks.map(block => block.html).join('')
+  for (const expected of ['<h2', '<blockquote>', '<strong>结论', 'class="katex"', '<table>', 'data-local-src="note-asset:img-abc.jpg"', 'data-ref="NEW1"']) {
+    assert.ok(html.includes(expected), expected)
+  }
+  assert.doesNotMatch(html, /NEW2|\[\[c1\]\]/)
+})
+
+test('disambiguates two sources with the same filename in the draft and the footer', async () => {
+  const { answerSources } = await import('../src/notes/answerSources.ts')
+  const files = ['a', 'b'].map(id => ({ id, name: '同名.pdf' }))
+  const docRegistry = files.map((f, i) => ({ docKey: 'D' + (i + 1), fileName: f.name, fileId: f.id }))
+  const citations = docRegistry.map(d => ({ ...d, verified: true, page: 1, quote: '原文' + d.docKey }))
+  const message = { id: 'm', sessionId: 's', content: '原文', docRegistry, citations }
+  const sources = await answerSources(message, message.content, false, files, async ref => ({ id: ref.sourceId }))
+  const body = buildAnswerCaptureMarkdown({ content: '原文', ...sources })
+  assert.match(body, /D1 · 同名.pdf · 第 1 页/)
+  assert.match(body, /D2 · 同名.pdf · 第 1 页/)
 })

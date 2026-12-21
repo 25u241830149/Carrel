@@ -23,6 +23,11 @@ export async function answerSources (
   const resourceTitles: Record<string, string | undefined> = {}
   const docKeyToResourceId: Record<string, string | undefined> = {}
   const registry = message.docRegistry ?? []
+  const displayName = (file: FileRec) => {
+    const doc = registry.find(d => d.fileId === file.id)
+    return doc && registry.some(d => d.fileId !== file.id && d.fileName === doc.fileName)
+      ? doc.docKey + ' · ' + file.name : file.name
+  }
   const index = citationIndex(message.content, message.citations ?? [], registry, message.fileId)
   const markers = new Set(citationMarkers(message.content))
   const selectedMarkers = new Set(citationMarkers(text))
@@ -35,7 +40,7 @@ export async function answerSources (
     if (!file) continue
     const resource = resources.get(file.id) ?? await ensureResource({ kind: 'document', sourceId: file.id, title: file.name })
     resources.set(file.id, resource)
-    resourceTitles[resource.id] = file.name
+    resourceTitles[resource.id] = displayName(file)
     if (entry) docKeyToResourceId[entry.docKey.toUpperCase()] = resource.id
     const resolved = [...markers].filter(marker => index.resolve(marker).citation === citation)
     candidates.push({
@@ -54,7 +59,7 @@ export async function answerSources (
     })
     const region = answerRegion(message, resource.id)
     if (region) {
-      resourceTitles[resource.id] = original.name
+      resourceTitles[resource.id] = displayName(original)
       // Older messages have coordinates but no image. Recreate the crop only
       // if the exact original revision is still available. Never replace the
       // message's region with today's page when the file has changed.

@@ -886,7 +886,7 @@ function Message ({ message }: { message: ChatMessage }) {
       notify('先新建一份笔记', 'error')
       return
     }
-    const { candidates, docKeyToResourceId } = await answerSources(
+    const { candidates, docKeyToResourceId, resourceTitles } = await answerSources(
       message, text, Boolean(selectedText), state.files, state.ensureResource
     )
     useNoteUi.getState().openDraft({
@@ -897,6 +897,7 @@ function Message ({ message }: { message: ChatMessage }) {
       excerpt: Boolean(selectedText),
       placement: capturePlacement(state.notePositions[targetId], state.noteBlocks[targetId] ?? []),
       sourceCandidates: candidates,
+      resourceTitles,
       docKeyToResourceId: Object.keys(docKeyToResourceId).length > 0 ? docKeyToResourceId : undefined,
       createdAt: Date.now()
     })

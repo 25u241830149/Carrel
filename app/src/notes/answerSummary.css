@@ -82,3 +82,23 @@
 .msg-body table { display: block; max-width: 100%; overflow: auto; border-collapse: collapse; }
 .msg-body :is(td,th) { padding: 4px 8px; border: 1px solid var(--line); }
 .msg-body th { background: var(--surface-2); }
+
+.answer-capture .note-draft-head { flex-wrap: wrap; }
+.answer-capture .answer-output.note-preview,
+.answer-capture textarea.answer-editor {
+  min-height: min(20vh, 148px);
+  max-height: min(38vh, 420px);
+  margin: 0 0 10px;
+  padding: 12px 16px;
+  font-size: 14px;
+  line-height: 1.75;
+  user-select: text;
+}
+.answer-capture .answer-editor { height: min(38vh, 420px); font-family: var(--font-mono, monospace); }
+.answer-capture .answer-output.note-preview > :first-child { margin-top: 0; }
+.answer-capture .answer-output.note-preview > :last-child { margin-bottom: 0; }
+.answer-capture .note-preview a { pointer-events: none; }
+.answer-capture .note-preview:focus-visible { outline: 2px solid var(--accent); }
+.answer-capture .note-draft-row { gap: 6px 10px; }
+.answer-capture #draft-target { flex: 1 1 140px; min-width: 0; max-width: 100%; }
+.answer-capture .note-draft-row label { font-size: 12px; }

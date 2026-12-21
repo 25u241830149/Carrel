@@ -43,6 +43,7 @@ export interface CaptureDraft {
   placement: CapturePlacement
   /** Candidates are not links; links are created only on confirmed save. */
   sourceCandidates: NoteSourceCandidate[]
+  resourceTitles?: Record<string, string | undefined>
   /** Optional docKey (e.g. `D2`) -> document resourceId map for multi-file citations. */
   docKeyToResourceId?: Record<string, string | undefined>
   createdAt: number
