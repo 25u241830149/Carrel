@@ -288,7 +288,7 @@
 
 /* Narrow pane: tighten spacing so groups wrap as whole units instead of
    squeezing labels into two lines. */
-@container reader (max-width: 430px) {
+@container reader (max-width: 540px) {
   .reader-tools { gap: 2px; padding: 4px 8px; }
   .reader-tools .tool-sep { display: none; }
   .reader-tools .tool-spacer { display: none; }

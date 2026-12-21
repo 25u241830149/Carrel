@@ -2,6 +2,7 @@ import { Fragment, useEffect, useLayoutEffect, useRef, useState, type MouseEvent
 import { currentDraft } from '../courses/questionDrafts'
 import { citationIndex } from '../lib/citations'
 import { jumpCitation } from '../evidence/jump'
+import { CitationPreview } from '../evidence/CitationPreview'
 import { Evidence } from '../evidence/Evidence'
 import { questionBlockReason } from '../courses/documentTabs'
 import { textCache, useStore } from '../store'
@@ -827,6 +828,7 @@ export function AiPane ({ collapsed, onExpand, onCollapse }: {
       </div>
       {/* >>> integration:note-capture-editing */}
       <CaptureDraftPanel />
+      <CitationPreview />
       {/* <<< integration:note-capture-editing */}
     </section>
   )

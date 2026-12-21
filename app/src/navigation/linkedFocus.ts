@@ -74,6 +74,8 @@ export function observeLinks () {
     if (md && quote && CSS.highlights) CSS.highlights.set('source-glow',new Highlight(...findRangesInContainer(md,quote)))
   }
   const leave = (e:Event) => { if (e.target instanceof Element && e.target.closest(trigger)) clear() }
+  const escape = (event: KeyboardEvent) => { if (event.key === 'Escape') clear() }
+  document.addEventListener('keydown', escape)
   document.addEventListener('pointerover',preview)
   document.addEventListener('focusin',preview)
   document.addEventListener('pointerout',leave)
@@ -81,6 +83,7 @@ export function observeLinks () {
   document.addEventListener('click',clear)
   return ()=>{
     clear()
+    document.removeEventListener('keydown', escape)
     document.removeEventListener('pointerover',preview)
     document.removeEventListener('focusin',preview)
     document.removeEventListener('pointerout',leave)

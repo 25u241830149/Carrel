@@ -72,3 +72,26 @@
   color: #fff;
   background: #386453;
 }
+
+.citation-preview {
+  position: fixed;
+  z-index: 215;
+  width: min(320px, calc(100vw - 20px));
+  box-sizing: border-box;
+  padding: 12px 14px;
+  color: #35463b;
+  font-size: 13px;
+  line-height: 1.6;
+  background: #fffefb;
+  border: 1px solid #d8e1d6;
+  border-radius: 10px;
+  box-shadow: 0 6px 25px #21382d21, 0 1px 4px #21382d0d;
+  overflow-wrap: anywhere;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.citation-preview strong { font-size: 12px; font-weight: 600; color: #58705e; }
+.citation-preview p { margin: 6px 0; white-space: pre-wrap; }
+.citation-preview button.link { color: #35634d; font-size: 12px; font-weight: 600; padding: 3px 0; }
+
+.app .msg-body button.cite.source-glow { color: #604d29; }

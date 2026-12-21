@@ -1,3 +1,4 @@
+import { previewPosition } from '../src/evidence/previewPosition.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { parseAnswerMulti, parseAnswer } from '../src/lib/verify.ts'
@@ -66,4 +67,32 @@ test('numbering follows first use and merges adjacent duplicate markers, preserv
   const html = renderAnswer(content, citations)
   assert.deepEqual([...html.matchAll(/>(\d+)<\/button>/g)].map(m => m[1]), ['1', '2', '3', '1'])
   assert.doesNotMatch(html, />第 1 页</)
+})
+
+test('preview stays in the viewport near edges and caps height above a low anchor', () => {
+  const nearBottom = previewPosition({ left: 370, width: 16, top: 320, bottom: 336 }, 320, 900, 400, 350)
+  assert.equal(nearBottom.left, 70)
+  assert.equal(nearBottom.top, 10)
+  assert.equal(nearBottom.maxHeight, 304)
+  const nearTop = previewPosition({ left: 1, width: 16, top: 8, bottom: 24 }, 240, 130, 260, 350)
+  assert.equal(nearTop.left, 10)
+  assert.equal(nearTop.top, 30)
+})
+
+test('legacy page preview cannot take its sole match from another document', () => {
+  const index = citationIndex('甲[[p1]]', [
+    { verified: true, page: 1, quote: '另一份讲义', fileId: 'two', docKey: 'D2' }
+  ], docs, 'one')
+  assert.equal(index.resolve('[[p1]]').citation, undefined)
+  assert.equal(index.resolve('[[p1]]').ambiguous, true)
+  assert.equal(index.resolve('[[D2:p1]]').citation.quote, '另一份讲义')
+})
+
+test('a legacy document key without a file id cannot silently inherit the active file', () => {
+  const row = { verified: true, page: 1, quote: '另一份讲义', docKey: 'D2', citeId: 'c1' }
+  const index = citationIndex('甲[[p1]]', [row], docs, 'one')
+  assert.equal(index.resolve('[[p1]]').citation, undefined)
+  assert.equal(index.resolve('[[D2:p1]]').fileId, 'two')
+  assert.equal(citationIndex('', [row], [], 'one').resolve('[[c1]]').fileId, undefined)
+  assert.equal(citationGroups([row], [], 'one')[0].fileId, undefined)
 })

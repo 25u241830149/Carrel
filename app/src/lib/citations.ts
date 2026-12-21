@@ -45,11 +45,17 @@ export function citationIndex (
       if (fileId && c.fileId) return c.fileId === fileId
       return c.docKey?.toUpperCase() === key
     })
-    const c = candidates.length === 1 ? candidates[0] : undefined
-    const ambiguous = candidates.length > 1 || c?.ambiguous
+    // An unqualified old page marker must not inherit another document's
+    // excerpt merely because the primary document has no matching ledger row.
+    const foreign = !id && !key && candidates.some(c => {
+      const source = c.fileId ?? docs.get(c.docKey?.toUpperCase() ?? '')
+      return source ? source !== primary : !!c.docKey || registry.length > 1
+    })
+    const c = candidates.length === 1 && !foreign ? candidates[0] : undefined
+    const ambiguous = foreign || candidates.length > 1 || c?.ambiguous
     if (c) return {
       citation: c, number: numbers.get(c), ambiguous, page: c.page,
-      fileId: c.fileId ?? docs.get(c.docKey?.toUpperCase() ?? '') ?? fileId,
+      fileId: c.fileId ?? (c.docKey ? docs.get(c.docKey.toUpperCase()) : fileId),
       docKey: c.docKey ?? key
     }
     return { page, docKey: key, fileId: id ? undefined : fileId, ambiguous }
@@ -81,7 +87,8 @@ interface CitationGroup {
 export function citationGroups (ordered: Citation[], registry: DocManifestEntry[], defaultFileId?: string) {
   const groups = new Map<string, CitationGroup>()
   ordered.forEach((citation, i) => {
-    const fileId = citation.fileId ?? registry.find(d => d.docKey === citation.docKey)?.fileId ?? defaultFileId
+    const fileId = citation.fileId ?? (citation.docKey
+      ? registry.find(d => d.docKey.toUpperCase() === citation.docKey?.toUpperCase())?.fileId : defaultFileId)
     const page = citation.page
     const key = JSON.stringify([fileId ?? citation.docKey, page])
     const doc = registry.find(d => d.fileId === fileId)

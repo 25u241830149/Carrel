@@ -54,9 +54,8 @@ function chip (marker: string, target: CitationTarget, registry: DocManifestEntr
     fileId ? 'data-file-id="' + escapeHtml(fileId) + '"' : '',
     citation && !ambiguous ? 'data-quote="' + escapeHtml(citation.quote) + '"' : ''
   ].filter(Boolean).join(' ')
-  const status = ambiguous ? '原文无法唯一定位' : citation?.quote ?? '没有可核实的原文摘录'
   return '<button type="button" class="cite ' + (citation ? 'is-verified' : 'is-unverified') +
-    '" ' + attrs + ' title="' + escapeHtml(status) + '">' + number + '</button>'
+    '" ' + attrs + '>' + number + '</button>'
 }
 
 // Process only Markdown text tokens. Replacing markers in serialized HTML can

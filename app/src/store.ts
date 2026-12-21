@@ -32,7 +32,7 @@ import { readerCapture } from './notes/readerCapture'
 import { regionInput, saveRegionImage } from './region/region'
 import { cropBounds } from './region/bounds'
 import { isOfficeDocument, isPdfMode } from './lib/office'
-import { parseAnswerMulti, stripCiteLines } from './lib/verify'
+import { locateQuote, parseAnswerMulti, stripCiteLines } from './lib/verify'
 import { assembleContext, buildCompactionPrompt, questionTarget, type PageAnnotationInput } from './lib/contextEngine'
 import { uid } from './lib/format'
 import type {
@@ -427,6 +427,14 @@ export const useStore = create<Store>((set, get) => {
       if (get().workspace.activeTab !== sourceId) return
       get().setReaderPanel('doc')
       if (location?.page) get().setPage(sourceId, location.page)
+      if (location?.quote && location.page && !location.rects?.length) {
+        const text = textCache.get(sourceId)?.[location.page - 1]
+        if (text && locateQuote(location.quote, [text])?.ambiguous) {
+          get().notify('同页有多处相同原文，仅定位到页面。')
+          get().focusOn(sourceId, location.page, '')
+          return
+        }
+      }
       if (location?.quote || location?.rects?.length) get().focusOn(sourceId, location.page ?? 1, location.quote ?? '', location.rects)
     },
     openNote (sourceId, location) {
