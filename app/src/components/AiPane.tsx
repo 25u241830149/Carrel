@@ -20,7 +20,7 @@ import { capturePlacement, captureTargetNoteId, stripCiteMarkers } from '../note
 import { stripCiteLines } from '../lib/verify'
 import { CaptureDraftPanel } from '../notes/CaptureDraftPanel'
 import { useNoteUi } from '../notes/ui'
-import type { NoteSourceCandidate } from '../notes/contracts'
+import { answerSources } from '../notes/answerSources'
 // <<< integration:note-capture-editing
 
 const SCOPE_LABEL: Record<ContextScope, string> = {
@@ -880,29 +880,9 @@ function Message ({ message }: { message: ChatMessage }) {
       notify('先新建一份笔记', 'error')
       return
     }
-    const conversation = await state.ensureResource({ kind: 'conversation', sourceId: message.sessionId, title: 'AI 学习会话' })
-    const candidates: NoteSourceCandidate[] = [{
-      resourceId: conversation.id,
-      selector: { type: 'message', messageId: message.id, quote: { exact: stripCiteMarkers(text) } },
-      relation: 'derived_from',
-      selected: true
-    }]
-    const fallbackFile = state.files.find((item) => item.id === message.fileId)
-    const docKeyToResourceId: Record<string, string | undefined> = {}
-    const registryByFile = new Map(docRegistry.map((entry) => [entry.fileId, entry.docKey]))
-    for (const citation of citations.filter((item) => item.verified)) {
-      const targetFile = citation.fileId ? state.files.find((item) => item.id === citation.fileId) : fallbackFile
-      if (!targetFile) continue
-      const resource = await state.ensureResource({ kind: 'document', sourceId: targetFile.id, title: targetFile.name })
-      const key = citation.docKey?.toUpperCase() ?? registryByFile.get(targetFile.id)?.toUpperCase()
-      if (key) docKeyToResourceId[key] = resource.id
-      candidates.push({
-        resourceId: resource.id,
-        selector: { type: 'document-text', page: citation.page, quote: { exact: citation.quote } },
-        relation: 'derived_from',
-        selected: !selectedText || selectedText.includes(citation.quote)
-      })
-    }
+    const { candidates, docKeyToResourceId } = await answerSources(
+      message, text, Boolean(selectedText), state.files, state.ensureResource
+    )
     useNoteUi.getState().openDraft({
       id: uid(),
       targetNoteId: targetId,

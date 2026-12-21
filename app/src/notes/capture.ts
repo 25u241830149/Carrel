@@ -12,9 +12,38 @@ export interface CaptureSource {
   text: string
 }
 
-/** Removes the `@cite` ledger and the inline `[[pN]]` / `[[D2:pN]]` markers from an AI answer. */
+const MARKER = /[ \t]*(\[\[\s*(?:c\d+|(?:d\d+\s*[:：]\s*)?p\s*\d+)\s*\]\])/gi
+
+function normalize (marker: string) {
+  return marker.replace(/\s+/g, '').replace('：', ':').toLowerCase()
+}
+
+export function citationMarkers (content: string) {
+  return Array.from(content.matchAll(MARKER), match => normalize(match[1]))
+}
+
 export function stripCiteMarkers (text: string): string {
-  return stripCiteLines(text).replace(/[ \t]*\[\[\s*(?:[dD]\d+\s*[:：]\s*)?p\s*\d+\s*\]\]/gi, '').trim()
+  return stripCiteLines(text).replace(MARKER, '').trim()
+}
+
+export function sourceGroups (candidates: NoteSourceCandidate[]) {
+  const groups = new Map<string, number[]>()
+  candidates.forEach(({ resourceId, selector }, i) => {
+    const key = selector.type === 'document-text' ? 'page:' + resourceId + ':' + selector.page : 'single:' + i
+    const group = groups.get(key)
+    if (group) group.push(i)
+    else groups.set(key, [i])
+  })
+  return [...groups.values()]
+}
+
+function matchesMarker (candidate: NoteSourceCandidate, raw: string, docs?: Record<string, string | undefined>) {
+  const marker = normalize(raw)
+  if (candidate.markers) return candidate.markers.includes(marker)
+  // Legacy callers without an answer index may resolve a unique page only.
+  const page = marker.match(/^\[\[(?:(d\d+):)?p(\d+)\]\]$/)
+  return page && candidate.selector.type === 'document-text' && candidate.selector.page === Number(page[2]) &&
+    (!page[1] || docs?.[page[1].toUpperCase()] === candidate.resourceId)
 }
 
 function shortTitle (name: string): string {
@@ -42,52 +71,22 @@ export function buildAnswerCaptureMarkdown (input: {
   if (!cleaned) return ''
 
   const selected = input.candidates.filter((candidate) => candidate.selected)
-  const docIndicesByPage = new Map<number, number[]>()
-  const docIndicesByResPage = new Map<string, number[]>()
-  selected.forEach((candidate, index) => {
-    if (candidate.selector.type !== 'document-text') return
-    const page = candidate.selector.page
-    const list = docIndicesByPage.get(page) ?? []
-    list.push(index + 1)
-    docIndicesByPage.set(page, list)
-
-    const rpKey = `${candidate.resourceId}:${page}`
-    const rpList = docIndicesByResPage.get(rpKey) ?? []
-    rpList.push(index + 1)
-    docIndicesByResPage.set(rpKey, rpList)
-  })
-
-  const keyCursor = new Map<string, number>()
   const usedResPages = new Set<string>()
-  const usedPages = new Set<number>()
   let inlineCount = 0
-
-  const withInline = cleaned.replace(
-    /([ \t]*)\[\[\s*(?:([dD]\d+)\s*[:：]\s*)?p\s*(\d+)\s*\]\]/gi,
-    (_match, leadingSpace: string, rawKey: string | undefined, rawPage: string) => {
-      const page = Number(rawPage)
-      const docKey = rawKey?.toUpperCase()
-      const mappedResId = docKey ? input.docKeyToResourceId?.[docKey] : undefined
-      const bucketKey = mappedResId ? `${mappedResId}:${page}` : `p:${page}`
-      // A deselected document must not silently borrow another document's page.
-      if (docKey && !mappedResId) return ''
-      const list = mappedResId ? docIndicesByResPage.get(bucketKey) : docIndicesByPage.get(page)
-      if (!list || list.length === 0) return ''
-      const pos = keyCursor.get(bucketKey) ?? 0
-      const placeholderIndex = list[Math.min(pos, list.length - 1)]
-      keyCursor.set(bucketKey, pos + 1)
-
-      const matchedCand = selected[placeholderIndex - 1]
-      if (matchedCand) usedResPages.add(`${matchedCand.resourceId}:${page}`)
-      usedPages.add(page)
-      inlineCount += 1
-
-      const space = leadingSpace ? ' ' : ''
-      const title = docKey && mappedResId ? input.resourceTitles?.[mappedResId] : undefined
-      const chipText = title ? `${shortTitle(title)} · 第 ${page} 页` : `第 ${page} 页`
-      return `${space}[${chipText}](csref:NEW${placeholderIndex})`
-    }
-  ).trim()
+  const withInline = cleaned.replace(MARKER, (match, marker: string) => {
+    // Resolve against all original candidates before filtering. Deselecting A
+    // must never move its inline marker onto B just because they share a page.
+    const matches = input.candidates.filter(candidate => matchesMarker(candidate, marker, input.docKeyToResourceId))
+    const source = matches.length === 1 ? matches[0] : undefined
+    if (!source?.selected || source.selector.type !== 'document-text') return ''
+    const page = source.selector.page
+    usedResPages.add(source.resourceId + ':' + page)
+    inlineCount++
+    const title = /d\d+/i.test(marker) ? input.resourceTitles?.[source.resourceId] : undefined
+    const label = source.citationNumber ? '〔' + source.citationNumber + '〕'
+      : (title ? shortTitle(title) + ' · ' : '') + '第 ' + page + ' 页'
+    return (match.startsWith('[') ? '' : ' ') + '[' + label + '](csref:NEW' + (selected.indexOf(source) + 1) + ')'
+  }).trim()
 
   // Append only selected document sources whose (resource, page) did not appear inline (deduplicated).
   const fallbackSeen = new Set<string>()
@@ -96,7 +95,7 @@ export function buildAnswerCaptureMarkdown (input: {
     if (candidate.selector.type !== 'document-text') return
     const page = candidate.selector.page
     const key = `${candidate.resourceId}:${page}`
-    if (usedResPages.has(key) || (!input.docKeyToResourceId && usedPages.has(page))) return
+    if (usedResPages.has(key)) return
     if (fallbackSeen.has(key)) return
     fallbackSeen.add(key)
     const title = input.resourceTitles?.[candidate.resourceId] ?? '资料'

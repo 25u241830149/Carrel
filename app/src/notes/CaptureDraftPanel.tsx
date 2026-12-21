@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import DOMPurify from 'dompurify'
 import { useStore } from '../store'
-import { buildAnswerCaptureMarkdown, capturePlacement, stripCiteMarkers } from './capture'
+import { buildAnswerCaptureMarkdown, capturePlacement, sourceGroups, stripCiteMarkers } from './capture'
 import { streamAnswerSummary, summaryFormats, summaryMarkdown, type SummaryFormat } from './answerSummary'
 import type { CaptureDraft } from './contracts'
 import { activeRoute, authReady, routeOf } from '../lib/providers'
@@ -219,35 +219,8 @@ function DraftEditor ({ draft }: { draft: CaptureDraft }) {
             </select>
           </div>
 
-          <div className="note-draft-sources">
-            <p>来源（默认“整理自”，可取消；取消后不创建任何来源链接）</p>
-            {draft.sourceCandidates.length === 0 ? null : (
-              draft.sourceCandidates.map((candidate, index) => {
-                const resource = resources[candidate.resourceId]
-                const label = candidate.selector.type === 'document-text'
-                  ? `${resource?.title ?? '资料'} · 第 ${candidate.selector.page} 页${candidate.selector.quote.exact ? `（${candidate.selector.quote.exact.slice(0, 18)}${candidate.selector.quote.exact.length > 18 ? '…' : ''}）` : ''}`
-                  : candidate.selector.type === 'message'
-                    ? `${resource?.title ?? 'AI 学习助手'} · 回答原文`
-                    : resource?.title ?? '来源'
-                return (
-                  <label key={`${candidate.resourceId}-${index}`} className="note-draft-source">
-                    <input
-                      type="checkbox"
-                      checked={candidate.selected}
-                      onChange={(event) => {
-                        const sourceCandidates = draft.sourceCandidates.map((item, itemIndex) =>
-                          itemIndex === index ? { ...item, selected: event.target.checked } : item
-                        )
-                        updateDraft({ sourceCandidates })
-                      }}
-                    />
-                    <span>{label}</span>
-                    <span className="hint">{candidate.relation === 'quotes' ? '引用' : '整理自'}</span>
-                  </label>
-                )
-              })
-            )}
-          </div>
+          <SourceChoices candidates={draft.sourceCandidates} titles={resourceTitles}
+            onChange={sourceCandidates => updateDraft({ sourceCandidates })} disabled={busy} />
 
           {!summarize && error ? <p className="msg-error" role="alert">{error}</p> : null}
         </div>
@@ -262,6 +235,66 @@ function DraftEditor ({ draft }: { draft: CaptureDraft }) {
           <span className="tool-spacer" />
         </div>
       </section>
+    </div>
+  )
+}
+
+function SourceChoices ({ candidates, titles, onChange, disabled }: {
+  candidates: CaptureDraft['sourceCandidates']
+  titles: Record<string, string | undefined>
+  onChange: (sources: CaptureDraft['sourceCandidates']) => void
+  disabled: boolean
+}) {
+  const [expanded, setExpanded] = useState<Set<number>>(new Set())
+  const checkbox = (indices: number[], label: string) => {
+    const count = indices.filter(i => candidates[i].selected).length
+    return (
+      <label className="note-draft-source">
+        <input type="checkbox" disabled={disabled} checked={count === indices.length}
+          ref={el => { if (el) el.indeterminate = count > 0 && count < indices.length }}
+          onChange={event => onChange(candidates.map((item, i) =>
+            indices.includes(i) ? { ...item, selected: event.target.checked } : item
+          ))} />
+        <span>{label}</span>
+      </label>
+    )
+  }
+  return (
+    <div className="note-draft-sources" role="group" aria-label="来源">
+      <p>来源 · {candidates.some(item => item.selected) ? '仅关联勾选的内容' : '仅插入正文，不关联来源'}</p>
+      {sourceGroups(candidates).map(indices => {
+        const first = indices[0]
+        const { resourceId, selector } = candidates[first]
+        const title = titles[resourceId] || '资料'
+        if (selector.type !== 'document-text') {
+          const label = selector.type === 'message' ? 'AI 回答' : selector.type === 'document-region'
+            ? '框选 · ' + title + ' · 第 ' + selector.page + ' 页' : title
+          return <div key={first}>{checkbox(indices, label)}</div>
+        }
+        const open = expanded.has(first)
+        const label = title + ' · 第 ' + selector.page + ' 页'
+        return (
+          <div className="draft-group" key={first}>
+            <div className="draft-group-head">
+              {checkbox(indices, label)}
+              <button type="button" aria-expanded={open} aria-label={(open ? '收起' : '展开') + label + '的引用'}
+                onClick={() => {
+                  const next = new Set(expanded)
+                  if (open) next.delete(first)
+                  else next.add(first)
+                  setExpanded(next)
+                }}>
+                已选 {indices.filter(i => candidates[i].selected).length}/{indices.length} {open ? '▴' : '▾'}
+              </button>
+            </div>
+            {open && <div className="draft-fragments">{indices.map(i => {
+              const { selector: source, citationNumber } = candidates[i]
+              return source.type === 'document-text' &&
+                <div key={i}>{checkbox([i], (citationNumber ? '〔' + citationNumber + '〕' : '') + source.quote.exact)}</div>
+            })}</div>}
+          </div>
+        )
+      })}
     </div>
   )
 }

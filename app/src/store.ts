@@ -52,9 +52,10 @@ import { closeDocumentTab, questionBlockReason, sessionForFile } from './courses
 import { clearSentDraft, currentDraft, editDraft, type QuestionDraft, type QuestionDrafts } from './courses/questionDrafts'
 import { revisionOf } from './notes/blocks'
 import {
-  buildAnswerCaptureMarkdown, buildCaptureMarkdown, capturePlacement, captureTargetNoteId, sourceLabel, stripCiteMarkers
+  buildAnswerCaptureMarkdown, buildCaptureMarkdown, capturePlacement, captureTargetNoteId, sourceLabel
 } from './notes/capture'
 import { useNoteUi } from './notes/ui'
+import { answerSources } from './notes/answerSources'
 import type {
   InsertCaptureCommand, InsertCaptureResult, NoteBlock, NoteSourceCandidate, WritingPosition
 } from './notes/contracts'
@@ -1704,7 +1705,6 @@ export const useStore = create<Store>((set, get) => {
     insertAnswerToNote: (messageId) => {
       const message = get().messages.find((m) => m.id === messageId)
       if (!message) return
-      const file = get().files.find((f) => f.id === message.fileId) ?? get().files.find((f) => f.id === get().workspace.activeTab)
       const targetId = captureTargetNoteId(get().notes, get().workspace.activeNoteId, useNoteUi.getState().lastTargetNoteId)
       if (!targetId) return
       const session = get().sessions.find((item) => item.id === message.sessionId)
@@ -1724,45 +1724,15 @@ export const useStore = create<Store>((set, get) => {
         persist()
       }
       const rawBody = stripCiteLines(message.content).trim()
-      const plainBody = stripCiteMarkers(message.content)
-      const citations = (message.citations ?? []).filter((citation) => citation.verified)
       const placement = capturePlacement(get().notePositions[targetId], get().noteBlocks[targetId] ?? [])
       void (async () => {
         try {
-          const convResource = await ensureResource({
-            kind: 'conversation',
-            sourceId: message.sessionId,
-            title: session?.title || 'AI 学习会话'
-          })
-          const candidates: NoteSourceCandidate[] = [{
-            resourceId: convResource.id,
-            selector: { type: 'message', messageId: message.id, quote: { exact: plainBody.slice(0, 140) } },
-            relation: 'derived_from',
-            selected: true
-          }]
-          const resourceTitles: Record<string, string | undefined> = { [convResource.id]: convResource.title }
-          const docKeyToResourceId: Record<string, string | undefined> = {}
-          const registryByFile = new Map((message.docRegistry ?? []).map((entry) => [entry.fileId, entry.docKey]))
-          for (const citation of citations) {
-            const targetFile = (citation.fileId ? get().files.find((f) => f.id === citation.fileId) : undefined) ?? file
-            if (!targetFile) continue
-            const resource = await ensureResource({ kind: 'document', sourceId: targetFile.id, title: targetFile.name })
-            resourceTitles[resource.id] = resource.title
-            const key = citation.docKey?.toUpperCase() ?? registryByFile.get(targetFile.id)?.toUpperCase()
-            if (key) docKeyToResourceId[key] = resource.id
-            candidates.push({
-              resourceId: resource.id,
-              selector: { type: 'document-text', page: citation.page, quote: { exact: citation.quote } },
-              relation: 'derived_from',
-              selected: true
-            })
-          }
+          const { candidates, resourceTitles, docKeyToResourceId } = await answerSources(
+            message, rawBody, false, get().files, ensureResource, session?.title
+          )
           const contentMarkdown = buildAnswerCaptureMarkdown({
-            content: rawBody,
-            candidates,
-            resourceTitles,
-            docKeyToResourceId: Object.keys(docKeyToResourceId).length > 0 ? docKeyToResourceId : undefined,
-            fallbackMessageLabel: `${session?.title || 'AI 会话'} · 回答`
+            content: rawBody, candidates, resourceTitles, docKeyToResourceId,
+            fallbackMessageLabel: 'AI 回答'
           })
           await get().insertCapture({
             targetNoteId: targetId,

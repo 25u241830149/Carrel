@@ -1,9 +1,10 @@
+import { answerSources } from '../src/notes/answerSources.ts'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { parseBlocks, reconcileBlocks, revisionOf, blockAtOffset } from '../src/notes/blocks.ts'
 import { computeInsertion, placementFromPosition, removeInsertion } from '../src/notes/placement.ts'
 import { createNoteInsertService } from '../src/notes/insertService.ts'
-import { buildAnswerCaptureMarkdown, buildCaptureMarkdown, captureTargetNoteId } from '../src/notes/capture.ts'
+import { buildAnswerCaptureMarkdown, buildCaptureMarkdown, captureTargetNoteId, sourceGroups } from '../src/notes/capture.ts'
 import { sourceStatus } from '../src/notes/sourceStatus.ts'
 import { createNoteSessionManager } from '../src/notes/session.ts'
 import { matchesRewriteTarget, touchesSourceLink } from '../src/notes/rewrite.ts'
@@ -512,38 +513,26 @@ test('buildCaptureMarkdown keeps the quote block and optional source line', () =
   assert.equal(plain, '> 只有原文')
 })
 
-test('buildAnswerCaptureMarkdown replaces inline [[pN]] in place, drops unverified, and avoids trailing duplicates', () => {
-  const candidates = [
-    { resourceId: 'r-conv', selector: { type: 'message', messageId: 'm1', quote: { exact: '回答' } }, relation: 'derived_from', selected: true },
-    { resourceId: 'r-doc', selector: { type: 'document-text', page: 12, quote: { exact: '摘录一' } }, relation: 'derived_from', selected: true },
-    { resourceId: 'r-doc', selector: { type: 'document-text', page: 12, quote: { exact: '摘录二' } }, relation: 'derived_from', selected: true },
-    { resourceId: 'r-doc', selector: { type: 'document-text', page: 44, quote: { exact: '摘录三' } }, relation: 'derived_from', selected: true }
-  ]
-  const raw = [
-    '“高效性”是可用性目标之一 [[p8]]，衡量生产力水平 [[p12]]。',
-    '',
-    '1. 学会之后的稳定状态 [[p12]]。',
-    '2. 启发式原则 [[p44]]。',
-    '3. 补充说明 [[p12]]。',
-    '@cite 12 | 摘录一',
-    '@cite 44 | 摘录三'
-  ].join('\n')
+test('source groups use resource identity and keep candidate indices stable', () => {
+  const page = (resourceId, page) => ({ resourceId, selector: { type: 'document-text', page } })
+  assert.deepEqual(sourceGroups([
+    { selector: { type: 'message' } }, page('a', 1), page('b', 1), page('a', 1),
+    page('a', 2), { resourceId: 'a', selector: { type: 'document-region', page: 1 } }
+  ]), [[0], [1, 3], [2], [4], [5]])
+})
 
-  const md = buildAnswerCaptureMarkdown({
-    content: raw,
-    candidates,
-    resourceTitles: { 'r-doc': '3 交互设计原则与目标.pdf' }
-  })
-
-  // Unverified [[p8]] and its leading space are stripped cleanly.
-  assert.ok(md.includes('可用性目标之一，衡量生产力水平 [第 12 页](csref:NEW2)。'))
-  // Second and third mentions of p12 consume the second verified p12 quote then reuse it.
-  assert.ok(md.includes('1. 学会之后的稳定状态 [第 12 页](csref:NEW3)。'))
-  assert.ok(md.includes('2. 启发式原则 [第 44 页](csref:NEW4)。'))
-  assert.ok(md.includes('3. 补充说明 [第 12 页](csref:NEW3)。'))
-  // No @cite ledger and no trailing stacked source chips.
-  assert.ok(!md.includes('@cite'))
-  assert.ok(!md.includes('来源：3 交互设计原则与目标.pdf'))
+test('unchecked and ambiguous same-page markers never pick up a different excerpt', () => {
+  const candidates = ['A', 'B'].map((exact, i) => ({
+    resourceId: 'r-doc', selector: { type: 'document-text', page: 12, quote: { exact } },
+    relation: 'derived_from', selected: i === 1, markers: ['[[c' + (i + 1) + ']]'], citationNumber: i + 1
+  }))
+  const content = '一 [[c1]]，二 [[c2]]，旧回答 [[p12]]。'
+  const build = () => buildAnswerCaptureMarkdown({ content, candidates })
+  assert.equal(build().split('\n')[0], '一，二 [〔2〕](csref:NEW1)，旧回答。')
+  candidates.forEach(item => { delete item.markers })
+  assert.equal(build().split('\n')[0], '一，二，旧回答。')
+  candidates[1].selected = false
+  assert.equal(build(), '一，二，旧回答。')
 })
 
 test('buildAnswerCaptureMarkdown falls back to deduplicated trailing sources when content has no [[pN]]', () => {
@@ -694,4 +683,20 @@ test('session keeps a position per note and tracks the block at the caret', () =
   manager.setSelection('n1', body.length, body.length)
   const last = manager.positionOf('n1')
   assert.notEqual(last.blockId, first.blockId)
+})
+
+test('answer candidates resolve original markers before selecting a passage or removing a file', async () => {
+  const message = {
+    id: 'm1', sessionId: 's1', fileId: 'a', content: 'A[[c1]] B[[c2]] C[[c3]] A[[c1]]',
+    citations: [3, 2, 1].map(i => ({
+      page: 1, fileId: i === 3 ? 'b' : 'a', citeId: 'c' + i, quote: '原文' + i, verified: true
+    }))
+  }
+  const files = ['a', 'b'].map(id => ({ id, name: '同名.pdf' }))
+  const ensure = async ref => ({ id: ref.sourceId })
+  const { candidates } = await answerSources(message, 'B[[c2]]', true, files, ensure)
+  assert.deepEqual(candidates.map(c => c.selected), [true, false, true, false])
+  assert.deepEqual(candidates.slice(1).map(c => c.selector.quote.exact), ['原文1', '原文2', '原文3'])
+  const missing = await answerSources(message, message.content, false, [files[0]], ensure)
+  assert.deepEqual(missing.candidates.map(c => c.resourceId), ['s1', 'a', 'a'])
 })

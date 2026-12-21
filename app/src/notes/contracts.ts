@@ -25,6 +25,9 @@ export interface NoteSourceCandidate {
   resourceId: string
   selector: ContentSelector
   relation: NoteSourceRelation
+  /** Original resolved markers, including aliases. Empty means no precise inline target. */
+  markers?: string[]
+  citationNumber?: number
   selected: boolean
 }
 

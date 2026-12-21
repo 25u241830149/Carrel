@@ -63,3 +63,17 @@
 .answer-output table { border-collapse: collapse; }
 .answer-output :is(th,td) { padding: 4px 8px; border: 1px solid var(--line); }
 .answer-output th { background: var(--surface-2); }
+
+.answer-capture .note-draft-source { padding: 6px 0; font-size: 12.5px; line-height: 1.55; }
+.answer-capture .note-draft-source input { flex: none; }
+.draft-group-head { display: flex; align-items: center; gap: 8px; justify-content: space-between; }
+.draft-group-head button {
+  flex: none;
+  padding: 5px 8px;
+  border-radius: 6px;
+  color: var(--accent-hover);
+  font-size: 12px;
+}
+.draft-group-head button:hover, .draft-group-head button[aria-expanded=true] { background: var(--accent-soft); }
+.draft-fragments { margin: 0 0 4px 6px; padding: 0 12px; border-left: 2px solid var(--line); }
+.draft-fragments .note-draft-source { align-items: baseline; }
