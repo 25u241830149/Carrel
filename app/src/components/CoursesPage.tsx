@@ -21,9 +21,6 @@ export function CoursesPage () {
   const active = courses.filter((course) => !course.archivedAt)
   const archived = courses.filter((course) => course.archivedAt)
   const termGroups = groupCoursesByTerm(active)
-  const unfiledSessions = sessions.filter((session) => !session.courseId)
-  const unfiledFiles = files.filter((file) => !file.courseId)
-  const unfiledNotes = notes.filter((note) => !note.courseId)
   const allTermOptions = termOptions(courses.map((course) => course.term))
 
   const stats = (id: string) => {
@@ -118,28 +115,6 @@ export function CoursesPage () {
               <p className="muted">还没有进行中的课程。</p>
             </section>
           )}
-
-          {unfiledSessions.length > 0 ? (
-            <section className="section">
-              <button type="button" className="course-unfiled" onClick={() => openCourse(null)}>
-                <span className="course-unfiled-left">
-                  <img src="icons/empty-library.png" className="course-unfiled-icon" alt="" aria-hidden="true" />
-                  <span className="course-unfiled-main">
-                    <span className="course-unfiled-count">未归类内容</span>
-                    <span className="course-unfiled-hint">
-                      {unfiledSessions.length} 场会话
-                      {unfiledFiles.length > 0 ? ` · ${unfiledFiles.length} 份资料` : ''}
-                      {unfiledNotes.length > 0 ? ` · ${unfiledNotes.length} 篇笔记` : ''}
-                    </span>
-                  </span>
-                </span>
-                <span className="muted course-unfiled-action">
-                  <span>查看</span>
-                  <IconChevronRight size={13} />
-                </span>
-              </button>
-            </section>
-          ) : null}
 
           {archived.length ? (
             <section className="section">

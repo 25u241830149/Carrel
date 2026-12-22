@@ -101,15 +101,6 @@
 .course-page .course-table:not(.notes-table) th:nth-last-child(2) { width: 124px; }
 .course-page .course-table:not(.notes-table) th:last-child { width: 64px; }
 .course-page .course-table.is-unfiled th:nth-child(4) { width: 160px; }
-.course-page .page-sub { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
-.course-page .course-term-select {
-  height: 26px;
-  min-width: 102px;
-  padding: 0 24px 0 8px;
-  font-size: var(--type-meta);
-  border-radius: var(--radius-control);
-}
-.course-page .course-meta-sep { color: var(--faint); }
 
 /* ---------- home ---------- */
 

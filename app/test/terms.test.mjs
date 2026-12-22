@@ -9,15 +9,21 @@ test('currentTerm switches to fall from August onwards', () => {
   assert.equal(currentTerm(new Date('2026-12-22')), '2026 秋')
 })
 
-test('termOptions returns descending standard terms and preserves custom values', () => {
-  const opts = termOptions(['2026 秋', '2021 暑期班', ''], new Date('2026-12-22'))
-  assert.equal(opts[0], '2028 秋')
-  assert.equal(opts[1], '2028 春')
-  assert.ok(opts.includes('2026 秋'))
-  assert.ok(opts.includes('2022 春'))
-  assert.equal(opts.filter((item) => item === '2026 秋').length, 1)
-  assert.ok(opts.includes('2021 暑期班'))
-  assert.ok(!opts.includes(''))
+test('termOptions returns current and past terms descending and preserves custom values', () => {
+  const fallOpts = termOptions(['2026 秋', '2021 暑期班', ''], new Date('2026-12-22'))
+  assert.equal(fallOpts[0], '2026 秋')
+  assert.equal(fallOpts[1], '2026 春')
+  assert.ok(!fallOpts.includes('2027 春'))
+  assert.ok(!fallOpts.includes('2027 秋'))
+  assert.ok(fallOpts.includes('2022 春'))
+  assert.equal(fallOpts.filter((item) => item === '2026 秋').length, 1)
+  assert.ok(fallOpts.includes('2021 暑期班'))
+  assert.ok(!fallOpts.includes(''))
+
+  const springOpts = termOptions([], new Date('2026-03-10'))
+  assert.equal(springOpts[0], '2026 春')
+  assert.equal(springOpts[1], '2025 秋')
+  assert.ok(!springOpts.includes('2026 秋'))
 })
 
 test('groupCoursesByTerm sorts newest term first and puts empty terms last', () => {

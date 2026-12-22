@@ -11,14 +11,16 @@ export function currentTerm (now = new Date()): string {
 }
 
 /**
- * Generates descending `YYYY 秋 / YYYY 春` options from `year + 2` down to `year - 4`,
- * preserving any existing non-standard term values so legacy courses stay selectable.
+ * Generates descending `YYYY 秋 / YYYY 春` options from the current term back to `year - 4`
+ * (no future terms), preserving any existing non-standard term values so legacy courses stay selectable.
  */
 export function termOptions (existingTerms: (string | undefined)[] = [], now = new Date()): string[] {
   const year = now.getFullYear()
+  const isFall = now.getMonth() + 1 >= 8
   const base: string[] = []
-  for (let y = year + 2; y >= year - 4; y -= 1) {
-    base.push(`${y} 秋`, `${y} 春`)
+  for (let y = year; y >= year - 4; y -= 1) {
+    if (y < year || isFall) base.push(`${y} 秋`)
+    base.push(`${y} 春`)
   }
   const seen = new Set(base)
   const extras: string[] = []
