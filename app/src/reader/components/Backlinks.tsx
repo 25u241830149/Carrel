@@ -5,13 +5,15 @@ import { openNoteAt } from '../../notes/openNote'
 import type { AnnotationTurn, ReaderBacklink } from '../backlinks'
 import '../backlinks.css'
 
+// These rows navigate to a note. The link's source can be a whole AI reply,
+// so exposing it as data-link-id would preview the wrong side of the link.
 export function BacklinkRows ({ rows, onOpen }: { rows: ReaderBacklink[]; onOpen?: () => void }) {
   if (!rows.length) return null
   return (
     <div className="reader-backlinks">
       {rows.map(row => (
         <button type="button" key={row.noteId + ':' + row.linkId} data-note-id={row.noteId}
-          data-link-id={row.linkId} onClick={() => { openNoteAt(row.noteId, row.blockId); onOpen?.() }}>
+          data-note-block-id={row.blockId} onClick={() => { openNoteAt(row.noteId, row.blockId); onOpen?.() }}>
           <strong>↗ {row.title}</strong>
           {row.page && <small>第 {row.page} 页</small>}
           {(row.quote || row.excerpt) && <span>{row.quote || row.excerpt}</span>}
@@ -81,7 +83,7 @@ export function AnnotationNotes ({ rows, onOpen }: { rows: ReaderBacklink[]; onO
       <h4>相关笔记（{rows.length} 处）</h4>
       {rows.length > 0 && <div className="reader-backlinks">
         {rows.map(row => (
-          <button type="button" key={row.linkId} title={excerpt(row)} data-note-id={row.noteId} data-link-id={row.linkId}
+          <button type="button" key={row.linkId} data-note-id={row.noteId} data-note-block-id={row.blockId}
             onClick={() => { openNoteAt(row.noteId, row.blockId); onOpen() }}>
             <strong>↗ {row.title}</strong>
             <small>{row.viaAnswer ? '通过回答整理' : '直接摘录'}</small>
