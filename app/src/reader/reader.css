@@ -26,9 +26,12 @@
   display: flex;
   align-items: center;
   flex-wrap: wrap;
+  max-width: 100%;
   gap: 6px;
   flex: 0 0 auto;
 }
+
+.reader-toolbar-main .tool-group { flex-wrap: wrap; }
 
 .reader-toolbar-side {
   display: flex;

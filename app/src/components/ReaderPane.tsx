@@ -166,7 +166,7 @@ export function ReaderPane ({ collapsed, onExpand, onCollapse }: {
   const page = file ? workspace.pages[file.id] ?? 1 : 1
   const pageCount = file?.pageCount || 1
   const zoom = workspace.zoom
-  const showAnnoToolbar = pdfMode && (annoToolsOpen || (tool !== 'select' && tool !== 'box') || panMode)
+  const showAnnoToolbar = pdfMode && (annoToolsOpen || tool !== 'select' || panMode)
 
   useEffect(() => {
     if (tool !== 'box') return
@@ -699,16 +699,6 @@ export function ReaderPane ({ collapsed, onExpand, onCollapse }: {
             {pdfMode ? (
               <>
                 <span className="tool-sep" />
-                <button type="button" className={tool === 'box' ? 'tool is-active' : 'tool'}
-                  aria-pressed={tool === 'box'} title="拖选区域后提问、标疑问、加入笔记或添加批注（Esc 取消）"
-                  onClick={() => {
-                    setPanMode(false)
-                    setTool(tool === 'box' ? 'select' : 'box')
-                    setReaderPanel('doc')
-                    window.getSelection()?.removeAllRanges()
-                  }}>
-                  框选
-                </button>
                 <div className="seg seg-small" role="group" aria-label="阅读区视图">
                   <button type="button" aria-pressed={workspace.readerPanel === 'doc'} onClick={() => setReaderPanel('doc')}>
                     阅读
@@ -774,7 +764,13 @@ export function ReaderPane ({ collapsed, onExpand, onCollapse }: {
           {showAnnoToolbar ? (
             <ReaderToolbar
               tool={tool}
-              onTool={setTool}
+              onTool={next => {
+                if (next === 'box') {
+                  setReaderPanel('doc')
+                  window.getSelection()?.removeAllRanges()
+                }
+                setTool(next)
+              }}
               color={color}
               onColor={setColor}
               showAnnotations={showAnnotations}
