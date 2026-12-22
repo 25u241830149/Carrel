@@ -20,7 +20,6 @@ export function CoursesPage () {
   const { expanded, setExpanded, pendingId, reveal, clearPending } = useCourseListUi()
   const pendingCard = useRef<HTMLButtonElement>(null)
   const { semesters, archived } = groupCourses(courses, term)
-  const unfiled = files.filter((file) => !file.courseId)
 
   useEffect(() => {
     const refresh = () => setTerm(currentTerm())
@@ -143,25 +142,6 @@ export function CoursesPage () {
       ) : (
         <>
           {semesters.map(section)}
-
-          <section className="section">
-            <div className="section-head">
-              <h3>未归类</h3>
-            </div>
-            <button type="button" className="course-unfiled" onClick={() => openCourse(null)}>
-              <span className="course-unfiled-left">
-                <img src="icons/empty-library.png" className="course-unfiled-icon" alt="" aria-hidden="true" />
-                <span className="course-unfiled-main">
-                  <span className="course-unfiled-count">{unfiled.length} 份资料</span>
-                  <span className="course-unfiled-hint">还没归入任何课程</span>
-                </span>
-              </span>
-              <span className="muted course-unfiled-action">
-                <span>打开</span>
-                <IconChevronRight size={13} />
-              </span>
-            </button>
-          </section>
 
           {archived.courses.length > 0 && section(archived)}
         </>

@@ -96,6 +96,7 @@ export function HomePage () {
   const selectNote = useStore((s) => s.selectNote)
   const createNote = useStore((s) => s.createNote)
   const selectSession = useStore((s) => s.selectSession)
+  const openCourse = useStore(s => s.openCourse)
 
   const { file, action, recentFiles } = homeReading(files, workspace)
   const recentNotes = [...notes].sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 3)
@@ -162,6 +163,7 @@ export function HomePage () {
           <section className="section">
             <div className="section-head">
               <h3>最近会话</h3>
+              <button type="button" className="link" onClick={() => openCourse(null)}>未归类会话</button>
             </div>
             {recentSessions.length === 0 ? (
               <p className="muted">还没有会话。</p>

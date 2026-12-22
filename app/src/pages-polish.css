@@ -121,10 +121,6 @@
 .courses-page .course-group h3 + * { margin-top: var(--space-2); }
 .courses-page .course-shelf-card { scroll-margin-block: var(--space-4); }
 
-.courses-page .course-unfiled-main { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
-.courses-page .course-unfiled-hint { color: var(--faint); font-size: var(--type-meta); }
-.courses-page .course-unfiled-count { color: var(--ink-2); font-variant-numeric: tabular-nums; }
-
 /* ---------- course page ---------- */
 
 .course-page .course-table:not(.notes-table) th:first-child { width: auto; }
@@ -132,7 +128,6 @@
 .course-page .course-table:not(.notes-table) th:nth-child(3) { width: 90px; }
 .course-page .course-table:not(.notes-table) th:nth-last-child(2) { width: 124px; }
 .course-page .course-table:not(.notes-table) th:last-child { width: 64px; }
-.course-page .course-table.is-unfiled th:nth-child(4) { width: 160px; }
 
 /* ---------- home ---------- */
 

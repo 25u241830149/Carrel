@@ -78,11 +78,13 @@ export function Workspace () {
     <div className="workspace">
       <div className="ws-head">
         <div className="ws-path">
-          <button type="button" className="ws-crumb" onClick={() => setView('courses')}>课程</button>
+          <button type="button" className="ws-crumb" onClick={() => setView(course ? 'courses' : 'library')}>
+            {course ? '课程' : '资料'}
+          </button>
           {file ? (
             <>
               <span className="ws-sep">/</span>
-              <PathName name={course?.name ?? '未归类'} onClick={() => openCourse(file.courseId)} />
+              <PathName name={course?.name ?? '未归类'} onClick={() => course ? openCourse(course.id) : setView('library', 'unfiled')} />
               <span className="ws-sep">/</span>
               <PathName name={file.name} />
               <span className="ws-page">

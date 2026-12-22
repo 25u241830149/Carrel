@@ -69,10 +69,12 @@ interface Toast { id: string; text: string; tone: 'info' | 'error' }
 interface Store extends PersistedState {
   hydrated: boolean
   view: View
+  initialLibraryFilter: 'all' | 'unfiled'
   officeConverters: OfficeConverterStatus | null
   convertingFiles: Record<string, boolean>
   /** Course shown by the course detail view; null is 未归类. */
   courseId: string | null
+  unfiledOrigin: 'home' | 'workspace' | 'courses'
   saveStatus: SaveStatus
   flushState: () => Promise<boolean>
   selection: {
@@ -108,7 +110,7 @@ interface Store extends PersistedState {
   openSettings: (connectionId?: string) => void
   closeSettings: () => void
   importDialog: (courseId?: string | null) => Promise<void>
-  setView: (view: View) => void
+  setView: (view: View, initialLibraryFilter?: 'all' | 'unfiled') => void
   notify: (text: string, tone?: 'info' | 'error') => void
   dismissToast: (id: string) => void
 
@@ -542,6 +544,8 @@ export const useStore = create<Store>((set, get) => {
     // <<< integration:course-reading-annotation
     hydrated: false,
     view: 'home',
+    initialLibraryFilter: 'all',
+    unfiledOrigin: 'home',
     officeConverters: null,
     convertingFiles: {},
     courseId: null,
@@ -741,14 +745,17 @@ export const useStore = create<Store>((set, get) => {
       void get().refreshStaleModels()
     },
 
-    setView: (view) => set({ view }),
+    setView: (view, initialLibraryFilter = 'all') => set({ view, initialLibraryFilter }),
     notify: (text, tone = 'info') => {
       const id = uid()
       set((s) => ({ toasts: [...s.toasts.filter((t) => t.text !== text || t.tone !== tone), { id, text, tone }] }))
     },
     dismissToast: (id) => set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) })),
 
-    openCourse: (id) => set({ courseId: id, view: 'course' }),
+    openCourse: (id) => set(s => ({
+      courseId: id, view: 'course',
+      unfiledOrigin: s.view === 'workspace' || s.view === 'home' ? s.view : 'courses'
+    })),
 
     createCourse: (name, term) => {
       const id = uid()

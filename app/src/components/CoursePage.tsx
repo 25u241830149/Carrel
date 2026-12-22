@@ -26,6 +26,8 @@ const TABS: { id: Tab; label: string }[] = [
 
 export function CoursePage () {
   const courseId = useStore((s) => s.courseId)
+  const origin = useStore(s => s.unfiledOrigin)
+  const back = courseId ? 'courses' : origin
   const courses = useStore((s) => s.courses)
   const files = useStore((s) => s.files)
   const sessions = useStore((s) => s.sessions)
@@ -46,7 +48,6 @@ export function CoursePage () {
   const restoreSession = useStore((s) => s.restoreSession)
   const deleteSession = useStore((s) => s.deleteSession)
   const importDialog = useStore((s) => s.importDialog)
-  const setFileCourse = useStore((s) => s.setFileCourse)
   const setSessionCourse = useStore((s) => s.setSessionCourse)
   const setNoteCourse = useStore((s) => s.setNoteCourse)
   const createNote = useStore((s) => s.createNote)
@@ -57,7 +58,7 @@ export function CoursePage () {
   const restoreCourse = useStore((s) => s.restoreCourse)
   const deleteCourse = useStore((s) => s.deleteCourse)
 
-  const [tab, setTab] = useState<Tab>('files')
+  const [tab, setTab] = useState<Tab>(courseId ? 'files' : 'sessions')
   const [renamingCourse, setRenamingCourse] = useState(false)
   const [draftName, setDraftName] = useState('')
   const [draftTerm, setDraftTerm] = useState<string | null>(null)
@@ -112,6 +113,15 @@ export function CoursePage () {
     if (value.trim() && value.trim() !== session.title) renameSession(session.id, value)
   }
 
+  const sessionCourse = (session: Session) => (
+    <CourseSelect
+      value={session.courseId}
+      onChange={(id) => setSessionCourse(session.id, id)}
+      className="session-course"
+      label="移到课程"
+    />
+  )
+
   const confirmDeleteCourse = () => {
     if (course) setPending({ kind: 'course', id: course.id, title: course.name })
   }
@@ -154,8 +164,8 @@ export function CoursePage () {
         </ActionDialog>
       )}
       <div className="course-back">
-        <button type="button" className="link icon-label" onClick={() => setView('courses')}>
-          <IconArrowLeft size={14} />课程
+        <button type="button" className="link icon-label" onClick={() => setView(back)}>
+          <IconArrowLeft size={14} />{back === 'workspace' ? '学习空间' : back === 'home' ? '首页' : '课程'}
         </button>
       </div>
 
@@ -184,8 +194,9 @@ export function CoursePage () {
             <h1>{course?.name ?? '未归类'}</h1>
           )}
           <p className="page-sub">
-            {course ? `${term || '未指定学期'} · ` : ''}
-            {courseFiles.length} 份资料 · {courseSessions.length} 场会话 · {courseNotes.length} 篇笔记
+            {course
+              ? `${term || '未指定学期'} · ${courseFiles.length} 份资料 · ${courseSessions.length} 场会话 · ${courseNotes.length} 篇笔记`
+              : '在这里管理尚未归入课程的会话、题库和导图。'}
           </p>
         </div>
         {course ? (
@@ -241,8 +252,8 @@ export function CoursePage () {
         ) : null}
       </header>
 
-      <div className="page-tabs" role="tablist" aria-label="课程内容">
-        {TABS.map((item) => (
+      <div className="page-tabs" role="tablist" aria-label={course ? '课程内容' : '未归类内容'}>
+        {TABS.filter(item => course || item.id === 'sessions' || item.id === 'studio').map((item) => (
           <button
             key={item.id}
             type="button"
@@ -289,13 +300,12 @@ export function CoursePage () {
               </button>
             </div>
           ) : (
-            <table className={`table course-table${courseId ? '' : ' is-unfiled'}`}>
+            <table className="table course-table">
               <thead>
                 <tr>
                   <th scope="col">名称</th>
                   <th scope="col">关联</th>
                   <th scope="col" className="num">页数</th>
-                  {courseId ? null : <th scope="col">课程</th>}
                   <th scope="col">最近打开</th>
                   <th scope="col" aria-label="操作" />
                 </tr>
@@ -321,14 +331,6 @@ export function CoursePage () {
                       </div>
                     </td>
                     <td className="num muted">{file.pageCount > 0 ? file.pageCount : '—'}</td>
-                    {courseId ? null : (
-                      <td>
-                        <CourseSelect
-                          value={file.courseId}
-                          onChange={(id) => setFileCourse(file.id, id)}
-                        />
-                      </td>
-                    )}
                     <td className="muted">{formatTime(file.lastOpenedAt)}</td>
                     <td className="row-actions">
                       <FileTrashButton file={file} />
@@ -397,12 +399,7 @@ export function CoursePage () {
                           </span>
                         </button>
                       )}
-                      <CourseSelect
-                        value={session.courseId}
-                        onChange={(id) => setSessionCourse(session.id, id)}
-                        className="session-course"
-                        label="移到课程"
-                      />
+                      {sessionCourse(session)}
                       <div className="session-actions">
                         <button
                           type="button"
@@ -439,6 +436,7 @@ export function CoursePage () {
                               {scopeLabel(session)} · {messages.filter((message) => message.sessionId === session.id).length} 条
                             </span>
                           </button>
+                          {sessionCourse(session)}
                           <div className="session-actions">
                             <button type="button" title="恢复" aria-label="恢复" onClick={() => restoreSession(session.id)}>
                               <IconRotateCcw size={14} />

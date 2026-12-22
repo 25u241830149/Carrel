@@ -50,8 +50,7 @@
 }
 
 .app .table,
-.app .library-detail,
-.app .course-unfiled {
+.app .library-detail {
   background-color: var(--bg-surface);
   border-color: var(--border-surface);
   box-shadow: var(--shadow-sm);
@@ -59,11 +58,6 @@
 
 .app .table th {
   border-bottom-color: var(--border-surface);
-}
-
-.app .course-unfiled:hover {
-  background-color: var(--bg-hover);
-  border-color: var(--border-hover);
 }
 
 /* Home continue reading card + recessed thumbnail stage */
@@ -220,8 +214,7 @@
 .app .reader-search .muted,
 .app .anno-count,
 .app .anno-page,
-.app .cite,
-.app .course-unfiled-count {
+.app .cite {
   font-variant-numeric: tabular-nums;
 }
 
@@ -279,15 +272,10 @@
 .wysiwyg-csref-del,
 .app .row-actions button,
 .app .session-actions button,
-.app .note-tools button,
-.app .course-unfiled-action {
+.app .note-tools button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-}
-
-.app .course-unfiled-action {
-  gap: 3px;
 }
 
 .app .chips .chip-icon-btn {
@@ -722,19 +710,6 @@
 }
 .app .course-shelf-card:hover .course-shelf-enter {
   transform: translateX(2px);
-}
-
-.app .course-unfiled-left {
-  display: inline-flex;
-  align-items: center;
-  gap: 12px;
-  min-width: 0;
-}
-.app .course-unfiled-icon {
-  width: 32px;
-  height: 32px;
-  object-fit: contain;
-  flex: 0 0 32px;
 }
 
 /* ---------- 9. Workspace: warm linen study desk + independent floating paper sheets ---------- */
