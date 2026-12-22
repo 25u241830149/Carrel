@@ -612,6 +612,7 @@ button.icon-danger:is(:hover, :focus-visible):not(:disabled) {
 .notes-empty p { margin-bottom: 10px; }
 
 .notes-detail { min-width: 0; min-height: 0; display: flex; background: var(--bg-paper); }
+.notes-detail > .notes-empty { margin: auto; }
 .notes-detail .note-editor { flex: 1; }
 .notes-detail .note-text { min-height: 420px; }
 
@@ -2037,6 +2038,14 @@ select option::checkmark {
 select option:is(:hover, :focus-visible) { background: var(--bg-hover); }
 select option:checked { background: var(--brand-soft); color: var(--brand-strong); font-weight: 600; }
 select option:focus-visible { outline: 1px solid var(--brand-primary); outline-offset: -1px; }
+.course-filter option[value="unfiled"] + option { margin-top: 8px; position: relative; }
+.course-menu .menu-name { white-space: normal; overflow-wrap: anywhere; }
+.course-filter option[value="unfiled"] + option::before {
+  content: "";
+  position: absolute;
+  inset: -5px 6px auto;
+  border-top: 1px solid var(--divider);
+}
 @media (forced-colors: active) {
   select option:checked { background: Highlight; color: HighlightText; }
 }

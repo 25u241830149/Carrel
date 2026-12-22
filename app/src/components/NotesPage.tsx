@@ -1,7 +1,8 @@
-import { useMemo, useState } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useStore } from '../store'
 import { NoteEditor } from './NoteEditor'
-import { Select } from './Select'
+import { CourseFilter } from './CourseFilter'
+import { matchesCourse } from '../courses/classification'
 import { RecoveryMenu } from './RecoveryMenu'
 import { IconSearch } from './Icons'
 import { formatTime, truncate } from '../lib/format'
@@ -23,16 +24,32 @@ export function NotesPage () {
   const [query, setQuery] = useState('')
   const [course, setCourse] = useState('all')
 
-  const active = notes.find((note) => note.id === activeNoteId) ?? notes[0]
+  const selected = notes.find(note => note.id === activeNoteId) ?? notes[0]
   const filtered = useMemo(() => {
     const keyword = query.trim().toLowerCase()
     return [...notes]
       .filter((note) =>
-        (course === 'all' || (course === 'independent' ? !note.courseId : note.courseId === course)) &&
+        matchesCourse(course, note.courseId) &&
         (!keyword || note.title.toLowerCase().includes(keyword) || note.body.toLowerCase().includes(keyword))
       )
       .sort((a, b) => b.updatedAt - a.updatedAt)
   }, [notes, query, course])
+  const clearFilter = () => {
+    setCourse('all')
+    setQuery('')
+  }
+
+  // Allow explicit navigation (Ctrl+J or a link) to leave the filtered list.
+  // Keep the editor stable when typing changes a keyword match.
+  const lastId = useRef(activeNoteId)
+  const active = selected && matchesCourse(course, selected.courseId) ? selected : filtered[0]
+  useLayoutEffect(() => {
+    const navigated = activeNoteId !== lastId.current && selected?.id === activeNoteId &&
+      (!lastId.current || notes.some(note => note.id === lastId.current))
+    lastId.current = activeNoteId
+    if (navigated && selected && !filtered.includes(selected)) clearFilter()
+    else if (active && active !== selected) selectNote(active.id)
+  }, [active, selected, activeNoteId, filtered, notes, selectNote])
 
   return (
     <div className="page notes-page">
@@ -52,12 +69,11 @@ export function NotesPage () {
               preview: truncate(plain(note.body.slice(0, 180)), 80) || '空白笔记'
             }))}
             restore={(id) => {
-              setCourse('all')
-              setQuery('')
+              clearFilter()
               restoreNote(id)
             }}
           />
-          <button type="button" className="btn btn-primary" onClick={() => createNote()}>
+          <button type="button" className="btn btn-primary" onClick={() => { clearFilter(); createNote() }}>
             新建笔记
           </button>
         </div>
@@ -66,18 +82,7 @@ export function NotesPage () {
 
       <div className="notes-layout">
         <aside className="notes-list">
-          <Select
-            className="select notes-filter"
-            value={course}
-            aria-label="按课程筛选"
-            onChange={(event) => setCourse(event.target.value)}
-          >
-            <option value="all">全部笔记</option>
-            <option value="independent">独立笔记</option>
-            {courses.map((item) => (
-              <option key={item.id} value={item.id}>{item.name}</option>
-            ))}
-          </Select>
+          <CourseFilter className="select notes-filter" kind="笔记" value={course} onChange={setCourse} />
           <label className="search">
             <IconSearch className="search-icon" size={14} />
             <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="搜索笔记" aria-label="搜索笔记" />
@@ -93,7 +98,7 @@ export function NotesPage () {
                   <span className="item-title">{note.title || '未命名笔记'}</span>
                   <span className="item-excerpt">{truncate(plain(note.body), 56) || '空笔记'}</span>
                   <span className="item-meta">
-                    {note.courseId ? `${courseNameOf(note.courseId, courses)} · ` : ''}
+                    {courseNameOf(note.courseId, courses)} ·{' '}
                     {formatTime(note.updatedAt)}
                     {note.refs.length > 0 ? ` · ${note.refs.length} 个来源` : ''}
                   </span>
@@ -103,10 +108,7 @@ export function NotesPage () {
             {filtered.length === 0 && notes.length > 0 && (
               <li className="notes-empty">
                 <p role="status">没有匹配的笔记</p>
-                <button type="button" className="btn btn-small" onClick={() => {
-                  setQuery('')
-                  setCourse('all')
-                }}>清除筛选</button>
+                <button type="button" className="btn btn-small" onClick={clearFilter}>清除筛选</button>
               </li>
             )}
           </ul>
@@ -118,6 +120,10 @@ export function NotesPage () {
             // No key: the note session restores caret and scroll without re-mounting.
             <NoteEditor note={active} variant="page" />
             // <<< integration:note-capture-editing
+          ) : notes.length ? (
+            <div className="notes-empty">
+              <p>当前筛选下没有可打开的笔记。</p>
+            </div>
           ) : (
             <div className="empty-block">
               <img src="icons/empty-notes.png" className="empty-spot-icon" alt="" />
