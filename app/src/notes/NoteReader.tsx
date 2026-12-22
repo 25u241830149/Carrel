@@ -1,4 +1,5 @@
-import { forwardRef, memo, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react'
+import { forwardRef, memo, useContext, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react'
+import { AnnotationSources, annotationLabel, annotationTitle, revealAnnotation } from './AnnotationSource'
 import { useStore } from '../store'
 import { ReflectionForm } from './ReflectionForm'
 import { originsByOffset, readingCue } from './recall'
@@ -28,6 +29,7 @@ export const NoteReader = forwardRef<NoteReaderHandle, NoteReaderProps>(function
   { noteId, body, statusInput, onOpenRef, onEdit }, ref
 ) {
   const root = useRef<HTMLElement>(null)
+  const annotationSources = useContext(AnnotationSources)
   const [recall, setRecall] = useState(false)
   const [reflect, setReflect] = useState(false)
   const [revealed, setRevealed] = useState<Set<number>>(new Set())
@@ -65,6 +67,25 @@ export const NoteReader = forwardRef<NoteReaderHandle, NoteReaderProps>(function
       link.dataset.status = view.status
     }
   }, [blocks, statusInput])
+
+  // Hydrate a separate action beside each retained source without changing Markdown.
+  useEffect(() => {
+    const buttons: HTMLButtonElement[] = []
+    for (const link of root.current?.querySelectorAll<HTMLAnchorElement>('a[data-ref]') ?? []) {
+      const item = annotationSources.get(link.dataset.ref!)
+      if (!item || link.classList.contains('region-image-link')) continue
+      const button = document.createElement('button')
+      button.type = 'button'
+      button.className = 'note-annotation-source'
+      button.dataset.navJump = ''
+      button.title = annotationTitle(item)
+      button.textContent = '↗ ' + annotationLabel(item)
+      button.onclick = () => void revealAnnotation(item.id)
+      link.after(button)
+      buttons.push(button)
+    }
+    return () => buttons.forEach(button => button.remove())
+  }, [blocks, annotationSources])
 
   // Only fold consecutive numbered footer links whose stored anchors agree.
   // Leave the Markdown untouched so copying, editing and undo keep every link.

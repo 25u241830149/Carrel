@@ -25,6 +25,7 @@ import { readerBacklinks, forAnnotation, annotationTurns, annotationNoteLinks, t
 import { DocumentBacklinks, AnnotationNotes, AnnotationAnswers } from '../reader/components/Backlinks'
 import { ReaderDoubts } from '../reader/components/Doubts'
 import { markDoubt, openAnnotation } from '../reader/doubtActions'
+import { isRenderableStatus } from '../reader/annotationResolve'
 import { effectivePdfPath, effectivePdfRevision, isPagedFile, isPdfMode } from '../lib/office'
 import type { DomSelectPayload } from '../lib/domPreview'
 import type { AnnotationStyle, ResolvedAnnotation, SelectionDraft } from '../shared/contracts/reader'
@@ -134,6 +135,8 @@ export function ReaderPane ({ collapsed, onExpand, onCollapse }: {
   // <<< integration:course-reading-annotation
 
   const adapterRef = useRef<PdfAdapter | null>(null)
+  const paneRef = useRef<HTMLElement>(null)
+  const annotationJump = useNoteUi(s => s.annotationJump)
   const viewStateRef = useRef<PdfViewState | null>(null)
 
   const file = files.find((item) => item.id === workspace.activeTab)
@@ -502,7 +505,7 @@ export function ReaderPane ({ collapsed, onExpand, onCollapse }: {
     return () => window.removeEventListener('keydown', onKey)
   }, [resourceId, undo])
 
-  const jumpTo = (item: ResolvedAnnotation) => {
+  const jumpTo = useCallback((item: ResolvedAnnotation) => {
     if (!file) return
     const target = item.page ?? 1
     setPage(file.id, target)
@@ -515,7 +518,31 @@ export function ReaderPane ({ collapsed, onExpand, onCollapse }: {
       const bounds = cropBounds(item.geometry)
       if (bounds) focusOn(file.id, target, '', [bounds])
     }
-  }
+  }, [file, anchors, setPage, setReaderPanel, focusOn])
+
+  // Consume the request only after the destination resource has been restored.
+  // Select by identity, including when several annotations share a position.
+  useEffect(() => {
+    if (!annotationJump || useNoteUi.getState().annotationJump !== annotationJump) return
+    if (file?.id !== annotationJump.fileId) {
+      useNoteUi.setState({ annotationJump: null })
+      return
+    }
+    if (collapsed) { onExpand(); return }
+    if (!ready || converting) return
+    useNoteUi.setState({ annotationJump: null })
+    const item = displayResolved.find(entry => entry.annotation.id === annotationJump.annotationId)
+    if (!item) return notify('找不到原标注，笔记内容仍保留', 'error')
+    setPopup(null)
+    if (isRenderableStatus(item.status)) jumpTo(item)
+    const pane = paneRef.current?.getBoundingClientRect()
+    setSelected({
+      items: [item], index: 0,
+      // Keep the highlighted passage visible beside the card when space permits.
+      x: (pane?.right ?? 0) + 8,
+      y: (pane?.top ?? 0) + 74
+    })
+  }, [annotationJump, file?.id, collapsed, onExpand, ready, converting, displayResolved, jumpTo, notify])
 
   const askAbout = (item: ResolvedAnnotation) => {
     if (!file) return
@@ -588,7 +615,7 @@ export function ReaderPane ({ collapsed, onExpand, onCollapse }: {
   // <<< integration:course-reading-annotation
 
   return (
-    <section className="pane reader-pane">
+    <section className="pane reader-pane" ref={paneRef}>
       <div className="pane-head reader-head">
         <div className="tabs" role="tablist" aria-label="打开的资料">
           {workspace.tabs.map((id) => {

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { readerBacklinks, forAnnotation, annotationTurns, annotationNoteLinks } from '../src/reader/backlinks.ts'
+import { readerBacklinks, forAnnotation, annotationTurns, annotationNoteLinks, noteAnnotationSources } from '../src/reader/backlinks.ts'
 
 test('annotation captures retain separate identities and can be found again after a block split', () => {
   const selector = { type: 'document-region', page: 2, annotationId: 'area1' }
@@ -67,6 +67,31 @@ test('one direct and two indirect passages survive deduplication and loss of a b
   assert.deepEqual(forAnnotation(rows, { id: 'annotation' }).map(r => [r.blockId, r.viaAnswer]),
     [['b1', false], ['b2', true], ['b3', true]])
   assert.deepEqual(forAnnotation(rows, { id: 'other' }), [])
+  const annotation = { id: 'annotation', resourceId: 'd' }
+  const sources = (items, body = state.notes[0].body) =>
+    noteAnnotationSources(rows, items, state.links, state.anchors, body)
+  assert.deepEqual([...sources([annotation]).keys()], ['L1', 'L2', 'L4'])
+  assert.deepEqual([...sources([annotation], '[区域](csref:L3)').keys()], ['L3'])
+  assert.equal(sources([]).size, 0)
+  assert.equal(sources([{ ...annotation, resourceId: 'different' }]).has('L1'), false)
   state.links = {}
   assert.deepEqual(annotationNoteLinks(state, turns, blocks), [])
+})
+
+test('two overlapping text annotations open only their own retained note sources', () => {
+  const annotations = ['first', 'second'].map(id => ({ id, resourceId: 'doc', kind: 'note' }))
+  const links = {}
+  const anchors = { origin: { resourceId: 'n', accepted: { selector: { type: 'note-block', blockId: 'b' } } } }
+  for (const id of ['first', 'second', 'plain']) {
+    links[id] = { id, fromAnchorId: 'origin', toAnchorId: id }
+    anchors[id] = { resourceId: 'doc', accepted: { selector: {
+      type: 'document-text', page: 1, quote: { exact: '相同选区' }, annotationId: id === 'plain' ? undefined : id
+    } } }
+  }
+  const body = '[原文](csref:first) [原文](csref:second) [原文](csref:plain)'
+  const resources = { n: { kind: 'note', sourceId: 'n' }, doc: { kind: 'document' } }
+  const rows = annotationNoteLinks({ links, anchors, resources, notes: [{ id: 'n', body }] },
+    new Map(), { n: [{ blockId: 'b', text: body, from: 0 }] })
+  const sources = noteAnnotationSources(rows, annotations, links, anchors, body)
+  assert.deepEqual([...sources], [['first', annotations[0]], ['second', annotations[1]]])
 })

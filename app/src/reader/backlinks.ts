@@ -107,6 +107,32 @@ export interface AnnotationTurn {
   createdAt: number
 }
 
+/** Invert the same proven links shown in the annotation card. One capture can
+ * have both an AI answer and its screenshot in the footer. Show one shortcut. */
+export function noteAnnotationSources (
+  rows: ReaderBacklink[], annotations: Annotation[], links: Record<string, ContentLink>,
+  anchors: Record<string, Anchor>, body: string
+) {
+  const byId = new Map(annotations.map(a => [a.id, a]))
+  const sources = new Map<string, Annotation>()
+  const seen = new Map<string, string>()
+  for (const { annotationId, blockId, linkId } of rows) {
+    if (!annotationId || !linkId || !blockId || !body.includes('](csref:' + linkId + ')')) continue
+    const annotation = byId.get(annotationId)
+    const target = anchors[links[linkId]?.toAnchorId]
+    if (!annotation || !target) continue
+    const message = target.accepted.selector.type === 'message'
+    if (!message && target.resourceId !== annotation.resourceId) continue
+    const key = JSON.stringify([blockId, annotationId])
+    const previous = seen.get(key)
+    if (previous && !message) continue
+    if (previous) sources.delete(previous)
+    seen.set(key, linkId)
+    sources.set(linkId, annotation)
+  }
+  return sources
+}
+
 /** Use the two ends of an explicit turn. Never infer the origin from page context. */
 export function annotationTurns (messages: ChatMessage[], sessions: Session[]) {
   const active = new Set(sessions.filter(session => !session.archivedAt).map(session => session.id))

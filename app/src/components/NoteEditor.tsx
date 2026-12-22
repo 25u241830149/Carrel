@@ -14,6 +14,7 @@ import { SourceInsertButton } from '../notes/SourceInsertButton'
 import { useNoteUi } from '../notes/ui'
 import { WysiwygEditor, type WysiwygHandle, type WysiwygSelection } from '../notes/WysiwygEditor'
 import { NoteReader, type NoteReaderHandle } from '../notes/NoteReader'
+import { AnnotationSource, AnnotationSources, useAnnotationSources } from '../notes/AnnotationSource'
 // <<< integration:note-capture-editing
 
 export function NoteEditor ({ note, variant }: { note: Note; variant: 'pane' | 'page' }) {
@@ -49,6 +50,7 @@ export function NoteEditor ({ note, variant }: { note: Note; variant: 'pane' | '
     if (noteMode==='reading' || noteMode==='source' || noteMode==='wysiwyg') setMode(noteMode)
   })
   const sourceMode = mode === 'source'
+  const annotationSources = useAnnotationSources(note)
   const reading = mode === 'reading'
   const readerRef = useRef<NoteReaderHandle>(null)
   const [menuOpen, setMenuOpen] = useState(false)
@@ -475,77 +477,85 @@ export function NoteEditor ({ note, variant }: { note: Note; variant: 'pane' | '
         </div>
       ) : null}
 
-      <div className="note-body">
-        {reading ? (
-          <NoteReader key={note.id} ref={readerRef} noteId={note.id} body={note.body} statusInput={statusInput}
-            onOpenRef={openRef} onEdit={() => setMode('wysiwyg')} />
-        ) : sourceMode ? (
-          <textarea
-            ref={areaRef}
-            className="note-text"
-            aria-label="Markdown 源码"
-            value={note.body}
-            placeholder="Markdown 源码…"
-            spellCheck={false}
-            onChange={(event) => {
-              const value = event.target.value
-              noteSessions.syncBody(note.id, value)
-              updateNote(note.id, { body: value })
-            }}
-            onSelect={trackSelection}
-            onKeyUp={trackSelection}
-            onMouseUp={trackSelection}
-            onScroll={trackScroll}
-            onFocus={() => noteSessions.setFocused(note.id, true)}
-            onBlur={() => {
-              noteSessions.setFocused(note.id, false)
-              trackSelection()
-              noteSessions.flush(note.id)
-            }}
-            onCompositionStart={() => { composingRef.current = true }}
-            onCompositionEnd={() => {
-              composingRef.current = false
-              trackSelection()
-            }}
-            onKeyDown={(event) => {
-              if (composingRef.current) return
-              const mod = event.metaKey || event.ctrlKey
-              if (!mod) return
-              const key = event.key.toLowerCase()
-              if (key === 'z' && !event.shiftKey) {
-                event.preventDefault()
-                void undoNoteEdit(note.id)
-              } else if ((key === 'z' && event.shiftKey) || key === 'y') {
-                event.preventDefault()
-                redoNoteEdit(note.id)
-              }
-            }}
-          />
-        ) : (
-          <WysiwygEditor
-            ref={wysiwygRef}
-            noteId={note.id}
-            markdown={note.body}
-            statusInput={statusInput}
-            noteCandidates={allNotes.map((n) => ({ id: n.id, title: n.title || '未命名笔记' }))}
-            onChangeMarkdown={(nextBody) => {
-              noteSessions.syncBody(note.id, nextBody)
-              updateNote(note.id, { body: nextBody })
-            }}
-            onOpenRef={(id) => void openRef(id)}
-            onLinkNote={(targetId) => createNoteLink(note.id, targetId)}
-            onRequestRewrite={openRewriteFromSelection}
-            onRequestInsertSource={() => setSourceTriggerTick((t) => t + 1)}
-            onRequestPickImage={() => void pickImage()}
-            onNotify={notify}
-            onFocusChange={(focused) => noteSessions.setFocused(note.id, focused)}
-            onScroll={(top) => noteSessions.setScroll(note.id, top)}
-            onUndo={() => void undoNoteEdit(note.id)}
-            onRedo={() => redoNoteEdit(note.id)}
-          />
-        )}
-      </div>
-
+      <AnnotationSources.Provider value={annotationSources}>
+        <div className="note-body">
+          {reading ? (
+            <NoteReader key={note.id} ref={readerRef} noteId={note.id} body={note.body} statusInput={statusInput}
+              onOpenRef={openRef} onEdit={() => setMode('wysiwyg')} />
+          ) : sourceMode ? (
+            <textarea
+              ref={areaRef}
+              className="note-text"
+              aria-label="Markdown 源码"
+              value={note.body}
+              placeholder="Markdown 源码…"
+              spellCheck={false}
+              onChange={(event) => {
+                const value = event.target.value
+                noteSessions.syncBody(note.id, value)
+                updateNote(note.id, { body: value })
+              }}
+              onSelect={trackSelection}
+              onKeyUp={trackSelection}
+              onMouseUp={trackSelection}
+              onScroll={trackScroll}
+              onFocus={() => noteSessions.setFocused(note.id, true)}
+              onBlur={() => {
+                noteSessions.setFocused(note.id, false)
+                trackSelection()
+                noteSessions.flush(note.id)
+              }}
+              onCompositionStart={() => { composingRef.current = true }}
+              onCompositionEnd={() => {
+                composingRef.current = false
+                trackSelection()
+              }}
+              onKeyDown={(event) => {
+                if (composingRef.current) return
+                const mod = event.metaKey || event.ctrlKey
+                if (!mod) return
+                const key = event.key.toLowerCase()
+                if (key === 'z' && !event.shiftKey) {
+                  event.preventDefault()
+                  void undoNoteEdit(note.id)
+                } else if ((key === 'z' && event.shiftKey) || key === 'y') {
+                  event.preventDefault()
+                  redoNoteEdit(note.id)
+                }
+              }}
+            />
+          ) : (
+            <WysiwygEditor
+              ref={wysiwygRef}
+              noteId={note.id}
+              markdown={note.body}
+              statusInput={statusInput}
+              noteCandidates={allNotes.map((n) => ({ id: n.id, title: n.title || '未命名笔记' }))}
+              onChangeMarkdown={(nextBody) => {
+                noteSessions.syncBody(note.id, nextBody)
+                updateNote(note.id, { body: nextBody })
+              }}
+              onOpenRef={(id) => void openRef(id)}
+              onLinkNote={(targetId) => createNoteLink(note.id, targetId)}
+              onRequestRewrite={openRewriteFromSelection}
+              onRequestInsertSource={() => setSourceTriggerTick((t) => t + 1)}
+              onRequestPickImage={() => void pickImage()}
+              onNotify={notify}
+              onFocusChange={(focused) => noteSessions.setFocused(note.id, focused)}
+              onScroll={(top) => noteSessions.setScroll(note.id, top)}
+              onUndo={() => void undoNoteEdit(note.id)}
+              onRedo={() => redoNoteEdit(note.id)}
+            />
+          )}
+        </div>
+      </AnnotationSources.Provider>
+      {sourceMode && annotationSources.size > 0 && (
+        <div className="note-refs note-annotation-list">
+          {[...new Set(annotationSources.values())].map(item => (
+            <AnnotationSource key={item.id} item={item} detail />
+          ))}
+        </div>
+      )}
       {chipRefs.length > 0 ? (
         <div className="note-refs">
           <span className="note-refs-label">来源</span>

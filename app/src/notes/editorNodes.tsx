@@ -4,7 +4,8 @@
 // 3. MathBlockNode  — `$$latex$$` live KaTeX display formula with inline editor
 // 4. NoteImageNode  — `![alt](note-asset:id)` local-first image resolved from userData/note-assets
 
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { AnnotationSource, AnnotationSources } from './AnnotationSource'
 import { Node, mergeAttributes, nodeInputRule } from '@tiptap/core'
 import { NodeViewWrapper, ReactNodeViewRenderer, type NodeViewProps } from '@tiptap/react'
 import Image from '@tiptap/extension-image'
@@ -27,38 +28,42 @@ function CsRefView ({ node, extension, deleteNode, selected }: NodeViewProps) {
   const statusInput = opts.getStatusInput()
   const view = sourceStatus(linkId, statusInput)
   const displayLabel = fallbackLabel || view.label
+  const annotation = useContext(AnnotationSources).get(linkId)
 
   return (
-    <NodeViewWrapper as="span" className={`wysiwyg-csref-wrap${selected ? ' is-selected' : ''}`} contentEditable={false}>
-      <button
-        type="button"
-        className={`wysiwyg-csref is-${view.status}`}
-        data-ref={linkId}
-        title={view.title}
-        onMouseDown={(e) => e.preventDefault()}
-        onClick={(e) => {
-          e.preventDefault()
-          e.stopPropagation()
-          opts.onOpenRef(linkId)
-        }}
-      >
-        <span className="wysiwyg-csref-arrow" aria-hidden="true">↗</span>
-        <span className="wysiwyg-csref-text">{displayLabel}</span>
-      </button>
-      <button
-        type="button"
-        className="wysiwyg-csref-del"
-        title="移除该来源锚点"
-        aria-label="移除来源锚点"
-        onMouseDown={(e) => e.preventDefault()}
-        onClick={(e) => {
-          e.preventDefault()
-          e.stopPropagation()
-          deleteNode()
-        }}
-      >
-        ×
-      </button>
+    <NodeViewWrapper as="span" contentEditable={false}>
+      <span className={`wysiwyg-csref-wrap${selected ? ' is-selected' : ''}`}>
+        <button
+          type="button"
+          className={`wysiwyg-csref is-${view.status}`}
+          data-ref={linkId}
+          title={view.title}
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={(e) => {
+            e.preventDefault()
+            e.stopPropagation()
+            opts.onOpenRef(linkId)
+          }}
+        >
+          <span className="wysiwyg-csref-arrow" aria-hidden="true">↗</span>
+          <span className="wysiwyg-csref-text">{displayLabel}</span>
+        </button>
+        <button
+          type="button"
+          className="wysiwyg-csref-del"
+          title="移除该来源锚点"
+          aria-label="移除来源锚点"
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={(e) => {
+            e.preventDefault()
+            e.stopPropagation()
+            deleteNode()
+          }}
+        >
+          ×
+        </button>
+      </span>
+      {annotation && <AnnotationSource item={annotation} />}
     </NodeViewWrapper>
   )
 }

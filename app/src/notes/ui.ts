@@ -50,6 +50,7 @@ export interface UndoBanner {
 }
 
 interface NoteUi {
+  annotationJump: { fileId: string; annotationId: string } | null
   focus: NoteFocusRequest | null
   highlight: NoteHighlight | null
   /** Move the caret only when the note editor already has focus. */
@@ -81,6 +82,7 @@ let nonce = 0
 let undoTimer: ReturnType<typeof setTimeout> | undefined
 
 export const useNoteUi = create<NoteUi>((set) => ({
+  annotationJump: null,
   focus: null,
   highlight: null,
   caret: null,
