@@ -3,6 +3,7 @@ import { readingProgress } from '../reader/readingProgress'
 import { formatTime, greeting } from '../lib/format'
 import { DocIcon, TypeBadge } from './TypeBadge'
 import { FilePreview } from './FilePreview'
+import { HomeCourses } from './HomeCourses'
 import { courseNameOf } from './CourseSelect'
 import { IconChevronRight, IconPlus } from './Icons'
 import '../pages-polish.css'
@@ -20,7 +21,6 @@ export function HomePage () {
   const setView = useStore((s) => s.setView)
   const selectNote = useStore((s) => s.selectNote)
   const createNote = useStore((s) => s.createNote)
-  const openCourse = useStore((s) => s.openCourse)
   const selectSession = useStore((s) => s.selectSession)
 
   const active = files.find((f) => f.id === workspace.activeTab)
@@ -85,46 +85,7 @@ export function HomePage () {
         </section>
       )}
 
-      <section className="section">
-        <div className="section-head">
-          <h3>我的课程</h3>
-          <button type="button" className="link" onClick={() => setView('courses')}>全部课程</button>
-        </div>
-        {courses.length === 0 ? (
-          <p className="muted">还没有课程，可以在课程页新建一门。</p>
-        ) : (
-          <div className="course-book-grid">
-            {courses.filter((course) => !course.archivedAt).slice(0, 4).map((course) => {
-              const fileCount = files.filter((f) => f.courseId === course.id).length
-              const sessionCount = sessions.filter((s) => s.courseId === course.id && !s.archivedAt).length
-              const noteCount = notes.filter((n) => (n.courseId ?? null) === course.id).length
-              return (
-                <button
-                  key={course.id}
-                  type="button"
-                  className="course-book-card"
-                  style={{ ['--spine-color' as string]: course.color }}
-                  title={course.name}
-                  onClick={() => openCourse(course.id)}
-                >
-                  <span className="course-book-top">
-                    <img src="icons/feature-courses.png" className="course-book-icon" alt="" aria-hidden="true" />
-                    {course.term ? <span className="course-book-term">{course.term}</span> : null}
-                  </span>
-                  <span className="course-book-name">{course.name}</span>
-                  <span className="course-book-meta">
-                    {fileCount} 资料 · {sessionCount} 会话 · {noteCount} 笔记
-                  </span>
-                </button>
-              )
-            })}
-            <button type="button" className="course-book-card is-add" onClick={() => setView('courses')}>
-              <span className="course-book-add-icon"><IconPlus size={16} /></span>
-              <span className="course-book-add-label">管理或新建课程</span>
-            </button>
-          </div>
-        )}
-      </section>
+      <HomeCourses />
 
       <div className="home-grid">
         <div className="home-col">

@@ -3,14 +3,8 @@ import { useStore } from '../store'
 import { formatTime } from '../lib/format'
 import { recentActivity } from './CourseSelect'
 import { IconChevronRight, IconDisclosure } from './Icons'
-import { ActionDialog } from './ActionDialog'
+import { NewCourseDialog } from './NewCourseDialog'
 import '../pages-polish.css'
-
-function defaultTerm (): string {
-  const now = new Date()
-  const year = now.getFullYear()
-  return now.getMonth() + 1 >= 8 ? `${year} 秋` : `${year} 春`
-}
 
 export function CoursesPage () {
   const courses = useStore((s) => s.courses)
@@ -18,7 +12,6 @@ export function CoursesPage () {
   const sessions = useStore((s) => s.sessions)
   const notes = useStore((s) => s.notes)
   const openCourse = useStore((s) => s.openCourse)
-  const createCourse = useStore((s) => s.createCourse)
   const [creating, setCreating] = useState(false)
   const [showArchived, setShowArchived] = useState(false)
 
@@ -143,42 +136,7 @@ export function CoursesPage () {
         </>
       )}
 
-      {creating ? (
-        <NewCourseDialog
-          onClose={() => setCreating(false)}
-          onCreate={(name, term) => {
-            const id = createCourse(name, term)
-            openCourse(id)
-          }}
-        />
-      ) : null}
+      {creating && <NewCourseDialog onClose={() => setCreating(false)} onCreated={openCourse} />}
     </div>
-  )
-}
-
-function NewCourseDialog ({ onClose, onCreate }: {
-  onClose: () => void
-  onCreate: (name: string, term: string) => void
-}) {
-  const [name, setName] = useState('')
-  const [term, setTerm] = useState(defaultTerm())
-
-  return (
-    <ActionDialog
-      title="新建课程" action="创建" disabled={!name.trim()} onClose={onClose}
-      onConfirm={() => {
-        onCreate(name, term)
-        onClose()
-      }}
-    >
-      <label className="field">
-        <span>名称</span>
-        <input data-dialog-input value={name} onChange={(event) => setName(event.target.value)} placeholder="如 高等数学" />
-      </label>
-      <label className="field">
-        <span>学期</span>
-        <input value={term} onChange={(event) => setTerm(event.target.value)} placeholder="如 2026 秋" />
-      </label>
-    </ActionDialog>
   )
 }
