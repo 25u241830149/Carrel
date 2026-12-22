@@ -300,7 +300,7 @@ button.icon-danger:is(:hover, :focus-visible):not(:disabled) {
 .page-head > .btn,
 .page-head .recovery-actions > .btn,
 .page-head .course-actions .btn,
-.continue-actions .btn-primary { height: var(--control-height); }
+.continue-actions .btn { height: var(--control-height); }
 .btn-block { width: 100%; margin-top: 10px; }
 .add-note { display: inline-flex; align-items: center; margin-top: 12px; font-size: var(--type-control); }
 
@@ -2247,6 +2247,9 @@ select option:focus-visible { outline: 1px solid var(--brand-primary); outline-o
   white-space: nowrap;
 }
 .continue-meta { color: var(--muted); font-size: var(--type-support); }
+.continue-missing { display: grid; gap: var(--space-2); font-size: var(--type-support); }
+.continue-missing .flag { margin-right: var(--space-2); }
+.continue-path { color: var(--muted); overflow-wrap: anywhere; user-select: text; }
 .continue-card .progress { height: 2px; margin-top: 8px; background: #ece8df; }
 .continue-actions { display: flex; align-items: center; gap: var(--space-3); margin-top: var(--space-2); }
 .continue-progress { color: var(--faint); font-size: var(--type-meta); font-variant-numeric: tabular-nums; }

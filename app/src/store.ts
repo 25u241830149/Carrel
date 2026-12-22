@@ -130,6 +130,7 @@ interface Store extends PersistedState {
   deleteSession: (id: string) => void
 
   importPaths: (paths: string[], courseId?: string | null) => Promise<void>
+  refreshFileAvailability: (id: string) => Promise<void>
   openFile: (id: string) => Promise<void>
   openFromLibrary: (id: string) => Promise<void>
   closeTab: (id: string) => void
@@ -1086,6 +1087,21 @@ export const useStore = create<Store>((set, get) => {
       }
     },
 
+    refreshFileAvailability: async (id) => {
+      const file = get().files.find((f) => f.id === id)
+      if (!file) return
+      try {
+        const paths = await window.cs.missing([file.path])
+        const missing = paths[file.path]
+        if (typeof missing !== 'boolean' || missing === Boolean(file.missing)) return
+        // A later open or removal may have replaced the record while we checked.
+        if (!get().files.includes(file)) return
+        set((s) => ({ files: s.files.map((f) => f === file ? { ...f, missing } : f) }))
+      } catch {
+        // Keep the last known status. Opening the file will verify it again.
+      }
+    },
+
     openFromLibrary: async (id) => {
       const file = get().files.find((f) => f.id === id)
       if (!file) return
@@ -1099,11 +1115,13 @@ export const useStore = create<Store>((set, get) => {
           textCache.delete(id)
           set((s) => ({
             files: s.files.map((f) =>
-              f.id === id ? { ...f, changed: true, hash: info.hash, pdfPreview: undefined, previewError: undefined } : f
+              f.id === id ? { ...f, missing: false, changed: true, hash: info.hash, pdfPreview: undefined, previewError: undefined } : f
             )
           }))
           // <<< integration:course-reading-annotation
           get().notify('文件已在外部修改，已有标注可能错位', 'error')
+        } else if (file.missing) {
+          set((s) => ({ files: s.files.map((f) => f.id === id ? { ...f, missing: false } : f) }))
         }
       } catch {
         set((s) => ({ files: s.files.map((f) => (f.id === id ? { ...f, missing: true } : f)) }))

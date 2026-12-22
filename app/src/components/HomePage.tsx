@@ -1,5 +1,8 @@
+import { useEffect, useState } from 'react'
 import { documentResourceId, useStore } from '../store'
+import { homeReading } from '../reader/homeReading'
 import { readingProgress } from '../reader/readingProgress'
+import type { FileRec } from '../types'
 import { formatTime, greeting } from '../lib/format'
 import { DocIcon, TypeBadge } from './TypeBadge'
 import { FilePreview } from './FilePreview'
@@ -10,8 +13,79 @@ import '../pages-polish.css'
 
 const plain = (body: string) => body.replace(/[#>*`\n\-[\]()]/g, ' ').replace(/\s+/g, ' ').trim()
 
+function ReadingCard ({ file, action }: { file: FileRec; action: string }) {
+  const course = useStore(s => courseNameOf(file.courseId, s.courses))
+  const page = useStore(s => s.workspace.pages[file.id])
+  const saved = useStore(s => {
+    const id = documentResourceId(s, file.id)
+    return id ? s.readingStates?.[id] : undefined
+  })
+  const refresh = useStore(s => s.refreshFileAvailability)
+  const open = useStore(s => s.openFromLibrary)
+  const setView = useStore(s => s.setView)
+  const [opening, setOpening] = useState(false)
+  const progress = file.missing ? null : readingProgress(file, page, saved)
+
+  useEffect(() => {
+    const check = () => void refresh(file.id)
+    check()
+    window.addEventListener('focus', check)
+    return () => window.removeEventListener('focus', check)
+  }, [file.id, refresh])
+
+  const handleOpen = async () => {
+    setOpening(true)
+    try {
+      await open(file.id)
+    } finally {
+      setOpening(false)
+    }
+  }
+
+  return (
+    <section className="continue-card">
+      <div className="continue-thumb-stage">
+        {file.missing ? (
+          <div className="file-preview continue-thumb" style={{ width: 176 }}>
+            <div className="file-preview-fallback"><DocIcon kind={file.kind} size={64} /></div>
+          </div>
+        ) : <FilePreview file={file} width={176} className="continue-thumb" />}
+      </div>
+      <div className="continue-main">
+        <h2>{file.name}</h2>
+        {progress ? (
+          <>
+            <p className="continue-meta">
+              {course} · {progress.label} · 上次打开 {formatTime(file.lastOpenedAt)}
+            </p>
+            {progress.percent !== null && (
+              <div className="progress" role="progressbar" aria-label="阅读进度" aria-valuetext={progress.text}
+                aria-valuenow={progress.percent} aria-valuemin={0} aria-valuemax={100}>
+                <span style={{ width: `${progress.percent}%` }} />
+              </div>
+            )}
+          </>
+        ) : (
+          <div className="continue-missing" role="status">
+            <p><span className="flag is-error">文件缺失</span>请将原文件放回以下位置，然后重试。</p>
+            <p className="continue-path">{file.path}</p>
+          </div>
+        )}
+        <div className="continue-actions">
+          <button type="button" className="btn btn-primary" onClick={handleOpen} disabled={opening} aria-busy={opening}>
+            {opening ? '正在打开…' : action}
+          </button>
+          {file.missing && <button type="button" className="btn" onClick={() => setView('library')} disabled={opening}>打开资料库</button>}
+          {progress?.text && <span className="continue-progress">{progress.text}</span>}
+        </div>
+      </div>
+    </section>
+  )
+}
+
 export function HomePage () {
   const files = useStore((s) => s.files)
+  const hasTrash = useStore((s) => s.fileTrash.length > 0)
   const notes = useStore((s) => s.notes)
   const courses = useStore((s) => s.courses)
   const sessions = useStore((s) => s.sessions)
@@ -23,18 +97,12 @@ export function HomePage () {
   const createNote = useStore((s) => s.createNote)
   const selectSession = useStore((s) => s.selectSession)
 
-  const active = files.find((f) => f.id === workspace.activeTab)
-  const recentFiles = [...files].sort((a, b) => b.lastOpenedAt - a.lastOpenedAt).slice(0, 5)
+  const { file, action, recentFiles } = homeReading(files, workspace)
   const recentNotes = [...notes].sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 3)
   const recentSessions = sessions
     .filter((session) => !session.archivedAt)
     .sort((a, b) => b.updatedAt - a.updatedAt)
     .slice(0, 3)
-  const saved = useStore((s) => {
-    const id = active && documentResourceId(s, active.id)
-    return id ? s.readingStates?.[id] : undefined
-  })
-  const progress = active && readingProgress(active, workspace.pages[active.id], saved)
 
   return (
     <div className="page home">
@@ -50,37 +118,15 @@ export function HomePage () {
         </button>
       </header>
 
-      {active && progress ? (
-        <section className="continue-card">
-          <div className="continue-thumb-stage">
-            <FilePreview file={active} width={176} className="continue-thumb" />
-          </div>
-          <div className="continue-main">
-            <h2>{active.name}</h2>
-            <p className="continue-meta">
-              {courseNameOf(active.courseId, courses)} · {progress.label} · 上次打开 {formatTime(active.lastOpenedAt)}
-            </p>
-            {progress.percent !== null && (
-              <div className="progress" role="progressbar" aria-label="阅读进度" aria-valuetext={progress.text}
-                aria-valuenow={progress.percent} aria-valuemin={0} aria-valuemax={100}>
-                <span style={{ width: `${progress.percent}%` }} />
-              </div>
-            )}
-            <div className="continue-actions">
-              <button type="button" className="btn btn-primary" onClick={() => void openFile(active.id)}>
-                {active.kind === 'image' ? '继续查看' : '继续阅读'}
-              </button>
-              {progress.text && <span className="continue-progress">{progress.text}</span>}
-            </div>
-          </div>
-        </section>
+      {file ? (
+        <ReadingCard key={file.id} file={file} action={action} />
       ) : (
         <section className="empty-hero home-empty">
           <img src="icons/empty-library.png" className="empty-spot-icon" alt="" />
-          <h2>还没有打开的资料</h2>
-          <p>导入课件或文章，读到哪里都会自动记住。</p>
-          <button type="button" className="btn btn-primary" onClick={() => void importDialog()}>
-            导入第一份资料
+          <h2>{hasTrash ? '资料库暂时为空' : '还没有打开的资料'}</h2>
+          <p>{hasTrash ? '可以从「资料」页的回收站恢复资料。' : '导入课件或文章，读到哪里都会自动记住。'}</p>
+          <button type="button" className="btn btn-primary" onClick={() => hasTrash ? setView('library') : void importDialog()}>
+            {hasTrash ? '打开资料库' : '导入第一份资料'}
           </button>
         </section>
       )}
