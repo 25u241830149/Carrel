@@ -2350,10 +2350,11 @@ export const useStore = create<Store>((set, get) => {
           studioReq.onDelta?.(delta)
           return
         }
+        if (event.type === 'reasoning' || event.type === 'tool') return
         studioPending.delete(event.reqId)
         if (event.type === 'done') {
           studioReq.resolve(event.text || studioReq.text)
-        } else {
+        } else if (event.type === 'error') {
           studioReq.reject(new Error(event.message || '生成失败'))
         }
         return
