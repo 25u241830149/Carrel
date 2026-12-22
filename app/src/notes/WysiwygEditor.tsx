@@ -23,7 +23,7 @@ import Link from '@tiptap/extension-link'
 import { Table, TableCell, TableHeader, TableRow } from '@tiptap/extension-table'
 import 'katex/dist/katex.min.css'
 import { CsRefNode, MathBlockNode, MathInlineNode, NoteImageNode } from './editorNodes'
-import { docToMarkdown, editorBlockIndex, looksLikeMarkdown, markdownToEditorHtml, type ProseNode } from './markdownCodec'
+import { docToMarkdown, editorBlockPosition, looksLikeMarkdown, markdownToEditorHtml, type ProseNode } from './markdownCodec'
 import { saveBlobToNoteAsset } from './noteImageCache'
 import type { SourceStatusInput } from './sourceStatus'
 import type { RewriteTarget } from '../types'
@@ -116,6 +116,11 @@ export const WysiwygEditor = forwardRef<WysiwygHandle, WysiwygEditorProps>(funct
   ref
 ) {
   const hostRef = useRef<HTMLDivElement>(null)
+  const jumpFlash = useRef<Animation | null>(null)
+  useEffect(() => () => {
+    jumpFlash.current?.cancel()
+    jumpFlash.current = null
+  }, [noteId])
   const bubbleRef = useRef<HTMLDivElement>(null)
   const lastNoteIdRef = useRef<string>(noteId)
   const lastEmittedRef = useRef<string>(markdown)
@@ -595,20 +600,26 @@ export const WysiwygEditor = forwardRef<WysiwygHandle, WysiwygEditorProps>(funct
     },
     scrollToText: (snippet: string, offset?: number) => {
       const host = hostRef.current
-      if (!host || !snippet.trim()) return
-      const template = document.createElement('template')
-      template.innerHTML = markdownToEditorHtml(snippet)
-      const needle = (template.content.textContent || '').trim().split('\n')[0].slice(0, 32)
-      const refId = template.content.querySelector('[data-csref]')?.getAttribute('data-csref')
-      const blocks = Array.from(host.querySelectorAll('.wysiwyg-prose > *'))
-      const index = offset === undefined ? -1 : editorBlockIndex(lastEmittedRef.current, offset)
-      const hit = blocks[index] || (refId && blocks.find(el => el.querySelector(`[data-ref="${CSS.escape(refId)}"]`))) ||
-        (needle && blocks.find((el) => (el.textContent || '').includes(needle)))
-      if (hit) {
-        hit.scrollIntoView({ block: 'center', behavior: 'smooth' })
-        hit.classList.add('wysiwyg-block-flash')
-        setTimeout(() => hit.classList.remove('wysiwyg-block-flash'), 1600)
+      if (!host || !editor || editor.isDestroyed || !snippet.trim()) return
+      const pos = offset === undefined ? undefined : editorBlockPosition(editor.state.doc, lastEmittedRef.current, offset)
+      let hit = pos === undefined ? null : editor.view.nodeDOM(pos)
+      if (!(hit instanceof Element)) {
+        const template = document.createElement('template')
+        template.innerHTML = markdownToEditorHtml(snippet)
+        const needle = (template.content.textContent || '').trim().split('\n')[0].slice(0, 32)
+        const refId = template.content.querySelector('[data-csref]')?.getAttribute('data-csref')
+        const blocks = Array.from(host.querySelectorAll('.wysiwyg-prose > *'))
+        hit = (refId && blocks.find(el => el.querySelector(`[data-ref="${CSS.escape(refId)}"]`))) ||
+          (needle && blocks.find(el => el.textContent?.includes(needle))) || null
       }
+      if (!(hit instanceof Element)) return
+      jumpFlash.current?.cancel()
+      hit.scrollIntoView({ block: 'center', behavior: 'smooth' })
+      // Animating without mutating class/style keeps ProseMirror from reparsing the target.
+      const target = hit.querySelector('.wysiwyg-image-figure') ?? hit
+      const highlight = { backgroundColor: 'rgba(217,196,156,.55)', boxShadow: '0 0 0 3px rgba(190,145,65,.75)' }
+      // Hold the highlight while smooth scrolling brings a distant block into view.
+      jumpFlash.current = target.animate([highlight, { ...highlight, offset: 0.45 }, {}], 1500)
     }
   }), [editor, readSelection, matchesTarget])
 

@@ -3,6 +3,7 @@
 // Kept pure (no browser DOM dependencies) so unit tests run directly under node.
 
 import MarkdownIt from 'markdown-it'
+import type { Node as EditorNode } from '@tiptap/pm/model'
 
 export interface ProseNode {
   type: string
@@ -165,6 +166,21 @@ export function editorBlockIndex (markdown: string, offset: number): number {
   const line = markdown.slice(0, offset).split('\n').length - 1
   const blocks = mdParser.parse(markdown, {}).filter(token => token.level === 0 && token.map)
   return blocks.findIndex(token => token.map && token.map[1] > line)
+}
+
+/** A block image parsed from <p><img …></p> can leave an empty paragraph
+ * in ProseMirror. Such paragraphs have no corresponding Markdown block. */
+export function editorBlockPosition (doc: EditorNode, markdown: string, offset: number): number | undefined {
+  let remaining = editorBlockIndex(markdown, offset)
+  let position = 0
+  for (let i = 0; remaining >= 0 && i < doc.childCount; i++) {
+    const node = doc.child(i)
+    if (node.type.name !== 'paragraph' || node.content.size > 0) {
+      if (remaining === 0) return position
+      remaining--
+    }
+    position += node.nodeSize
+  }
 }
 
 export function markdownToEditorHtml (markdown: string): string {

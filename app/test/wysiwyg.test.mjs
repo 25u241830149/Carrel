@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { docToMarkdown, editorBlockIndex, markdownToEditorHtml } from '../src/notes/markdownCodec.ts'
+import { Schema } from '@tiptap/pm/model'
+import { docToMarkdown, editorBlockIndex, editorBlockPosition, markdownToEditorHtml } from '../src/notes/markdownCodec.ts'
 
 test('markdownToEditorHtml converts csref links into atomic data-csref spans', () => {
   const html = markdownToEditorHtml('核心原则见 [第04讲.pdf · 第 1 页](csref:link_1)。')
@@ -95,4 +96,23 @@ test('repeated headings, lists and screenshot blocks are located by their Markdo
   assert.equal(editorBlockIndex(md, md.indexOf('第二')), 1)
   assert.equal(editorBlockIndex(md, md.indexOf('!')), 2)
   assert.equal(editorBlockIndex(md, md.lastIndexOf('#')), 3)
+})
+
+test('editor jumps skip image placeholders but count image and formula nodes', () => {
+  const schema = new Schema({ nodes: {
+    doc: { content: 'block+' },
+    paragraph: { group: 'block', content: 'text*' },
+    image: { group: 'block' },
+    mathBlock: { group: 'block' },
+    text: {}
+  } })
+  const p = text => schema.node('paragraph', null, text ? schema.text(text) : null)
+  const blocks = [p('AI 总结'), p(), schema.node('image'), schema.node('mathBlock'),
+    p('AI 总结'), p(), schema.node('image'), p()]
+  const doc = schema.node('doc', null, blocks)
+  const md = ['AI 总结', '![截图](note-asset:a.png)', '$$\nx\n$$', 'AI 总结', '![截图](note-asset:b.png)'].join('\n\n')
+  for (const [offset, index] of [[0, 0], [md.indexOf('!'), 2], [md.indexOf('x'), 3],
+    [md.lastIndexOf('AI'), 4], [md.lastIndexOf('!'), 6]]) {
+    assert.equal(doc.nodeAt(editorBlockPosition(doc, md, offset)), blocks[index])
+  }
 })
