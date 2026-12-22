@@ -7,7 +7,9 @@ import type { Rect } from '../types'
 
 /** Preview related passages in visible panels only. Hover never opens a file or scrolls. */
 export function observeLinks () {
-  const trigger = '.cite,[data-ref],[data-link-id],.evidence-jump'
+  // Only source references can preview their target. A backlink to a note
+  // would otherwise resolve to the message containing the backlink itself.
+  const trigger = '.cite,[data-ref],.evidence-jump'
   const clear = () => {
     document.querySelectorAll('.source-glow').forEach(el=>el.classList.remove('source-glow'))
     document.querySelectorAll('.source-overlay').forEach(el=>el.remove())
@@ -18,7 +20,7 @@ export function observeLinks () {
     if (!el) return
     clear()
     const s = useStore.getState()
-    const linkId = el.dataset.ref ?? el.dataset.linkId
+    const linkId = el.dataset.ref
     const messageId = el.closest<HTMLElement>('[data-message-id]')?.dataset.messageId
     const msg = s.messages.find(m=>m.id===messageId)
     const resolve = (id?:string) => {
@@ -50,7 +52,7 @@ export function observeLinks () {
     } else quote = el.dataset.quote ?? ''
     el.classList.add('source-glow')
     document.querySelectorAll<HTMLElement>(trigger).forEach(other=>{
-      const id = other.dataset.ref ?? other.dataset.linkId
+      const id = other.dataset.ref
       const ref = resolve(id)
       const sel = ref.selector
       const mid = other.closest<HTMLElement>('[data-message-id]')?.dataset.messageId

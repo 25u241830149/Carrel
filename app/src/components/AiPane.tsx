@@ -21,6 +21,7 @@ import { capturePlacement, captureTargetNoteId, stripCiteMarkers } from '../note
 import { stripCiteLines } from '../lib/verify'
 import { CaptureDraftPanel } from '../notes/CaptureDraftPanel'
 import { useNoteUi } from '../notes/ui'
+import { openNoteAt } from '../notes/openNote'
 import { answerSources } from '../notes/answerSources'
 import { selectedAnswerMarkdown } from '../notes/answerSelection'
 // <<< integration:note-capture-editing
@@ -1080,7 +1081,6 @@ function MessageBacklinks ({ messageId }: { messageId: string }) {
   const resources = useStore((s) => s.resources)
   const anchors = useStore((s) => s.anchors)
   const links = useStore((s) => s.links)
-  const selectNote = useStore((s) => s.selectNote)
 
   const linked = notesLinkedToMessage(messageId, { files, sessions, messages, notes, annotations, resources, anchors, links })
   if (linked.length === 0) return null
@@ -1092,12 +1092,10 @@ function MessageBacklinks ({ messageId }: { messageId: string }) {
           key={item.linkId}
           type="button"
           className="msg-note-chip"
-          data-link-id={item.linkId}
+          data-note-id={item.noteId}
+          data-note-block-id={item.blockId}
           title="点击定位到关联笔记段落"
-          onClick={() => {
-            selectNote(item.noteId)
-            useNoteUi.getState().requestFocus(item.noteId, item.blockId ? 'block' : 'end', item.blockId)
-          }}
+          onClick={() => openNoteAt(item.noteId, item.blockId)}
         >
           已收入《{item.title}》↗
         </button>

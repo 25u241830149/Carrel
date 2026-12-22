@@ -5,8 +5,6 @@ import { openNoteAt } from '../../notes/openNote'
 import type { AnnotationTurn, ReaderBacklink } from '../backlinks'
 import '../backlinks.css'
 
-// These rows navigate to a note. The link's source can be a whole AI reply,
-// so exposing it as data-link-id would preview the wrong side of the link.
 export function BacklinkRows ({ rows, onOpen }: { rows: ReaderBacklink[]; onOpen?: () => void }) {
   if (!rows.length) return null
   return (
