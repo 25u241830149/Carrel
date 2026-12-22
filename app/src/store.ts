@@ -44,6 +44,7 @@ import { noteSessions } from './notes/session'
 import { createNoteInsertService, type NoteDocumentCommit } from './notes/insertService'
 import { ensureNoteState } from './notes/migrate'
 import { migrateCourseState } from './courses/migrate'
+import { withExistingCourse } from './courses/classification'
 import { restoreTrashedFile, trashFile } from './courses/fileTrash'
 import { planTrashPurge, type TrashEntry, type TrashKind } from './courses/purgeTrash'
 import { closeDocumentTab, questionBlockReason, sessionForFile } from './courses/documentTabs'
@@ -205,6 +206,7 @@ interface Store extends PersistedState {
   mindMaps: MindMapArtifact[]
   runStudioAI: (system: string, prompt: string) => Promise<string>
   saveQuiz: (quiz: QuizSet) => void
+  setStudioCourse: (kind: 'quiz' | 'mindmap', id: string, courseId: string | null) => void
   updateQuizQuestion: (quizId: string, questionId: string, patch: Partial<QuizQuestion>) => void
   deleteQuiz: (quizId: string) => void
   saveMindMap: (map: MindMapArtifact) => void
@@ -609,6 +611,8 @@ export const useStore = create<Store>((set, get) => {
           courses: saved.courses,
           sessions: saved.sessions
         })
+        const quizzes = (state.quizzes ?? []).map(q => withExistingCourse(q, migrated.courses))
+        const mindMaps = (state.mindMaps ?? []).map(m => withExistingCourse(m, migrated.courses))
         set({
           files: migrated.files,
           fileTrash: state.fileTrash ?? [],
@@ -630,14 +634,15 @@ export const useStore = create<Store>((set, get) => {
           resources: state.resources ?? {},
           anchors: state.anchors ?? {},
           links: state.links ?? {},
-          quizzes: state.quizzes ?? [],
-          mindMaps: state.mindMaps ?? [],
+          quizzes,
+          mindMaps,
           workspace: migrated.workspace,
           connections: connections.map((item) => withAuth(item, auth[item.id])),
           activeModel
         })
         // Persist the migrated courses/sessions once, so ids stay stable on next launch.
-        if (!Array.isArray(saved.courses) || migrated.sessions.length !== (saved.sessions?.length ?? 0)) persist(true)
+        if (!Array.isArray(saved.courses) || migrated.sessions.length !== (saved.sessions?.length ?? 0) ||
+          quizzes.some((q, i) => q !== state.quizzes?.[i]) || mindMaps.some((m, i) => m !== state.mindMaps?.[i])) persist(true)
         if (state.files.length) {
           const missing = await window.cs.missing(state.files.map((f) => f.path))
           set((s) => ({ files: s.files.map((f) => ({ ...f, missing: Boolean(missing[f.path]) })) }))
@@ -803,9 +808,11 @@ export const useStore = create<Store>((set, get) => {
       const used =
         state.files.some((file) => file.courseId === id) ||
         state.sessions.some((session) => session.courseId === id) ||
-        state.notes.some((note) => note.courseId === id)
+        state.notes.some((note) => note.courseId === id) ||
+        state.quizzes.some((quiz) => quiz.courseId === id) ||
+        state.mindMaps.some((map) => map.courseId === id)
       // A course with content is only removable after it has been archived;
-      // its files, sessions and notes are released to 未归类, never deleted.
+      // all associated content is released to 未归类, never deleted.
       if (used && !course.archivedAt) {
         state.notify('先归档课程，再删除', 'error')
         return
@@ -817,6 +824,8 @@ export const useStore = create<Store>((set, get) => {
         noteTrash: s.noteTrash.map((note) => (note.courseId === id ? { ...note, courseId: null } : note)),
         sessions: s.sessions.map((session) => (session.courseId === id ? { ...session, courseId: null } : session)),
         notes: s.notes.map((note) => (note.courseId === id ? { ...note, courseId: null } : note)),
+        quizzes: s.quizzes.map((quiz) => (quiz.courseId === id ? { ...quiz, courseId: null } : quiz)),
+        mindMaps: s.mindMaps.map((map) => (map.courseId === id ? { ...map, courseId: null } : map)),
         courseId: s.courseId === id ? null : s.courseId,
         view: s.view === 'course' && s.courseId === id ? 'courses' : s.view
       }))
@@ -2751,9 +2760,17 @@ export const useStore = create<Store>((set, get) => {
       })
     },
 
+    setStudioCourse: (kind, id, courseId) => {
+      if (courseId !== null && !get().courses.some(course => course.id === courseId)) return
+      set(s => kind === 'quiz'
+        ? { quizzes: s.quizzes.map(q => q.id === id ? { ...q, courseId } : q) }
+        : { mindMaps: s.mindMaps.map(m => m.id === id ? { ...m, courseId } : m) })
+      persist()
+    },
+
     saveQuiz: (quiz) => {
       set((s) => ({
-        quizzes: [quiz, ...s.quizzes.filter((q) => q.id !== quiz.id)]
+        quizzes: [withExistingCourse(quiz, s.courses), ...s.quizzes.filter((q) => q.id !== quiz.id)]
       }))
       persist()
     },
@@ -2780,7 +2797,7 @@ export const useStore = create<Store>((set, get) => {
 
     saveMindMap: (map) => {
       set((s) => ({
-        mindMaps: [map, ...s.mindMaps.filter((m) => m.id !== map.id)]
+        mindMaps: [withExistingCourse(map, s.courses), ...s.mindMaps.filter((m) => m.id !== map.id)]
       }))
       persist()
     },

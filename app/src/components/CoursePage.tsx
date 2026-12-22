@@ -40,6 +40,7 @@ export function CoursePage () {
   const quizzes = useStore((s) => s.quizzes)
   const mindMaps = useStore((s) => s.mindMaps)
   const openFile = useStore((s) => s.openFile)
+  const openCourse = useStore(s => s.openCourse)
   const newSession = useStore((s) => s.newSession)
   const selectSession = useStore((s) => s.selectSession)
   const renameSession = useStore((s) => s.renameSession)
@@ -72,6 +73,7 @@ export function CoursePage () {
     .filter((file) => (file.courseId ?? null) === courseId)
     .sort((a, b) => b.lastOpenedAt - a.lastOpenedAt)
   const courseSessions = sessions.filter((session) => (session.courseId ?? null) === courseId)
+  const studioCount = quizzes.filter(q => q.courseId === courseId).length + mindMaps.filter(m => m.courseId === courseId).length
   const activeSessions = courseSessions
     .filter((session) => !session.archivedAt)
     .sort((a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)) || b.updatedAt - a.updatedAt)
@@ -157,7 +159,7 @@ export function CoursePage () {
         >
           <p className="action-subject">{pending.title}</p>
           {pending.kind === 'course' ? (
-            <p>课程删除后无法恢复。关联的资料、会话和笔记会保留并移至「未归类」。</p>
+            <p>课程删除后无法恢复。关联的资料、会话、笔记、题库和导图会保留并移至「未归类」。</p>
           ) : (
             <p>会话及其全部消息和提问草稿将被删除，无法从回收站恢复。</p>
           )}
@@ -237,7 +239,7 @@ export function CoursePage () {
               <button type="button" className="menu-item" aria-haspopup="dialog" onClick={() => setDraftTerm(term)}>
                 <span className="menu-name">修改学期</span>
               </button>
-              {course.archivedAt || (!courseFiles.length && !courseSessions.length && !courseNotes.length) ? (
+              {course.archivedAt || (!courseFiles.length && !courseSessions.length && !courseNotes.length && !studioCount) ? (
                 <button
                   type="button"
                   className="menu-item is-danger"
@@ -270,8 +272,7 @@ export function CoursePage () {
                   ? courseSessions.length
                   : item.id === 'notes'
                     ? courseNotes.length
-                    : quizzes.filter((q) => (q.courseId ?? null) === courseId).length +
-                      mindMaps.filter((m) => (m.courseId ?? null) === courseId).length}
+                    : studioCount}
             </span>
           </button>
         ))}
@@ -279,7 +280,7 @@ export function CoursePage () {
 
       {tab === 'studio' ? (
         <section className="section">
-          <StudyStudio courseId={courseId} variant="page" />
+          <StudyStudio courseId={courseId} onCourseChange={openCourse} variant="page" />
         </section>
       ) : null}
 

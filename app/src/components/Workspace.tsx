@@ -52,7 +52,9 @@ export function Workspace () {
   const course = courses.find((item) => item.id === file?.courseId)
   const page = file ? workspace.pages[file.id] ?? 1 : 0
   const [relationsOpen, setRelationsOpen] = useState(false)
-  const [studioOpen, setStudioOpen] = useState(false)
+  // Undefined closes the modal, null browses unfiled work.
+  const [studioCourse, setStudioCourse] = useState<string | null>()
+  const studioOpen = studioCourse !== undefined
 
   const relationCount = useMemo(() => {
     if (!file) return 0
@@ -106,7 +108,7 @@ export function Workspace () {
             className={`btn btn-ghost btn-small ws-rel-btn${studioOpen ? ' is-active' : ''}`}
             aria-haspopup="dialog"
             aria-expanded={studioOpen}
-            onClick={() => setStudioOpen(true)}
+            onClick={() => setStudioCourse(course?.id ?? null)}
           >
             学习工坊
           </button>
@@ -166,12 +168,13 @@ export function Workspace () {
       </PanelGroup>
       <RelationsDrawer open={relationsOpen} onClose={() => setRelationsOpen(false)} />
       {studioOpen ? (
-        <div className="studio-modal-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) setStudioOpen(false) }}>
+        <div className="studio-modal-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) setStudioCourse(undefined) }}>
           <StudyStudio
-            courseId={file?.courseId ?? null}
-            initialFileId={file?.id ?? null}
+            courseId={studioCourse}
+            onCourseChange={setStudioCourse}
+            initialFileId={studioCourse === file?.courseId ? file?.id : null}
             variant="modal"
-            onClose={() => setStudioOpen(false)}
+            onClose={() => setStudioCourse(undefined)}
           />
         </div>
       ) : null}

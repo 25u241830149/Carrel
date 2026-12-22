@@ -5,6 +5,9 @@
 
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { ActionDialog } from '../components/ActionDialog'
+import { CourseOptions } from '../components/CourseFilter'
+import { MoveToCourseDialog } from '../components/MoveToCourseDialog'
+import { Select } from '../components/Select'
 import { useModalA11y } from '../lib/useModalA11y'
 import { textCache, useStore } from '../store'
 import { activeRoute, authReady } from '../lib/providers'
@@ -33,15 +36,16 @@ import {
 import type { MindMapArtifact, MindMapNode, QuizQuestion, QuizSet, StudySourceRef } from './types'
 import { MindMapCanvas } from './MindMapCanvas'
 import { QuizRunner } from './QuizRunner'
-import { IconClose, IconMinus, IconPlus, IconTrash } from '../components/Icons'
+import { IconClose, IconFolderPin, IconMinus, IconPlus, IconTrash } from '../components/Icons'
 import './studio.css'
 
 type StudioTab = 'quiz' | 'mindmap'
+type SavedItem = { kind: '题库' | '导图'; id: string; title: string }
 
 function keepTabInStudio (event: KeyboardEvent<HTMLDivElement>) {
   if (event.key !== 'Tab' || event.defaultPrevented) return
   const controls = event.currentTarget.querySelectorAll<HTMLElement>(
-    'button:enabled, input:enabled, textarea:enabled, [tabindex="0"]'
+    'button:enabled:not(.select-value), select:enabled, input:enabled, textarea:enabled, [tabindex="0"]'
   )
   const first = controls[0]
   const last = controls[controls.length - 1]
@@ -78,11 +82,13 @@ function QuestionCount ({ label, value, max, onChange }: {
 
 export function StudyStudio ({
   courseId,
+  onCourseChange,
   initialFileId,
   variant = 'page',
   onClose
 }: {
   courseId: string | null
+  onCourseChange: (courseId: string | null) => void
   initialFileId?: string | null
   variant?: 'page' | 'modal'
   onClose?: () => void
@@ -99,7 +105,10 @@ export function StudyStudio ({
   const deleteQuiz = useStore((s) => s.deleteQuiz)
   const saveMindMap = useStore((s) => s.saveMindMap)
   const deleteMindMap = useStore((s) => s.deleteMindMap)
-  const [pendingDelete, setPendingDelete] = useState<{ kind: '题库' | '导图'; id: string; title: string } | null>(null)
+  const setStudioCourse = useStore(s => s.setStudioCourse)
+  const [pendingDelete, setPendingDelete] = useState<SavedItem | null>(null)
+  const [moving, setMoving] = useState<SavedItem | null>(null)
+  const [drafts, setDrafts] = useState<Record<string, Record<string, string>>>({})
   const openFile = useStore((s) => s.openFile)
   const setPage = useStore((s) => s.setPage)
   const focusOn = useStore((s) => s.focusOn)
@@ -152,6 +161,7 @@ export function StudyStudio ({
   useEffect(() => {
     setSelectedFileIds(initialFileId ? [initialFileId] : courseFiles.slice(0, 3).map((f) => f.id))
     setSelectedNoteIds([])
+    setFocusTopic('')
   }, [courseId, initialFileId])
 
   useEffect(() => {
@@ -168,6 +178,8 @@ export function StudyStudio ({
 
   const activeQuiz: QuizSet | null = courseQuizzes.find((q) => q.id === activeQuizId) ?? courseQuizzes[0] ?? null
   const activeMap: MindMapArtifact | null = courseMaps.find((m) => m.id === activeMapId) ?? courseMaps[0] ?? null
+  const savedItems = tab === 'quiz' ? courseQuizzes : courseMaps
+  const savedKind = tab === 'quiz' ? '题库' : '导图'
   const route = activeRoute(connections, activeModel)
   const isDemoModel = !route || route.connection.protocol === 'demo' || !authReady(route.connection)
 
@@ -417,6 +429,11 @@ export function StudyStudio ({
       aria-labelledby={modal ? 'studio-title' : undefined}
       onKeyDown={modal ? keepTabInStudio : undefined}
     >
+      {moving && (
+        <MoveToCourseDialog kind={moving.kind} title={moving.title} courseId={courseId}
+          onMove={id => setStudioCourse(moving.kind === '题库' ? 'quiz' : 'mindmap', moving.id, id)}
+          onClose={() => setMoving(null)} />
+      )}
       {pendingDelete && (
         <ActionDialog
           danger
@@ -467,7 +484,15 @@ export function StudyStudio ({
           ) : null}
 
           <section className="studio-side-sec">
-            <div className="studio-sec-label">选择来源（课件与笔记）</div>
+            <label className="studio-sec-label studio-course">
+              当前课程
+              <Select className="select" aria-label="切换学习工坊课程" value={courseId ?? ''}
+                disabled={generating || gradingId !== null}
+                onChange={event => onCourseChange(event.target.value || null)}>
+                <option value="">未归类</option>
+                <CourseOptions />
+              </Select>
+            </label>
             <div className="studio-source-list">
               {courseFiles.map((f) => (
                 <label key={f.id} className="studio-check-row">
@@ -492,7 +517,7 @@ export function StudyStudio ({
                 </label>
               ))}
               {courseFiles.length === 0 && courseNotes.length === 0 ? (
-                <p className="studio-side-empty">本课暂未导入资料，可直接体验内置 HCI 演示样例。</p>
+                <p className="studio-side-empty">暂无资料或笔记，可直接体验内置 HCI 演示样例。</p>
               ) : null}
             </div>
           </section>
@@ -537,61 +562,34 @@ export function StudyStudio ({
 
           <section className="studio-side-sec studio-saved-sec">
             <div className="studio-sec-label">
-              {tab === 'quiz' ? `已保存题库 (${courseQuizzes.length})` : `已保存导图 (${courseMaps.length})`}
+              已保存{savedKind} ({savedItems.length})
             </div>
             <div className="studio-saved-list">
-              {tab === 'quiz' ? (
-                courseQuizzes.length === 0 ? (
-                  <p className="studio-side-empty">点击上方生成，或载入 HCI 演示样例。</p>
-                ) : (
-                  courseQuizzes.map((q) => (
-                    <div
-                      key={q.id}
-                      className={`studio-saved-item${activeQuiz?.id === q.id ? ' is-active' : ''}`}
-                    >
-                      <button type="button" className="studio-saved-btn" onClick={() => setActiveQuizId(q.id)}>
-                        <span className="studio-saved-name">{q.title}</span>
-                        <span className="studio-saved-meta">{q.questions.length} 题</span>
-                      </button>
-                      <button
-                        type="button"
-                        className="studio-saved-del icon-danger"
-                        aria-label="删除题库"
-                        title={`删除题库「${q.title}」`}
-                        aria-haspopup="dialog"
-                        onClick={() => setPendingDelete({ kind: '题库', id: q.id, title: q.title })}
-                      >
-                        <IconTrash />
-                      </button>
-                    </div>
-                  ))
+              {savedItems.length === 0 ? (
+                <p className="studio-side-empty">点击上方生成，或载入 HCI 演示样例。</p>
+              ) : savedItems.map(item => {
+                const { id, title } = item
+                const active = tab === 'quiz' ? activeQuiz : activeMap
+                return (
+                  <div key={id} className={`studio-saved-item${active?.id === id ? ' is-active' : ''}`}>
+                    <button type="button" className="studio-saved-btn"
+                      onClick={() => tab === 'quiz' ? setActiveQuizId(id) : setActiveMapId(id)}>
+                      <span className="studio-saved-name">{title}</span>
+                      {'questions' in item && <span className="studio-saved-meta">{item.questions.length} 题</span>}
+                    </button>
+                    <button type="button" className="icon-btn" aria-label={`修改${savedKind}归属`}
+                      title={`修改${savedKind}「${title}」归属`} aria-haspopup="dialog"
+                      onClick={() => setMoving({ kind: savedKind, id, title })}>
+                      <IconFolderPin />
+                    </button>
+                    <button type="button" className="studio-saved-del icon-danger" aria-label={`删除${savedKind}`}
+                      title={`删除${savedKind}「${title}」`} aria-haspopup="dialog"
+                      onClick={() => setPendingDelete({ kind: savedKind, id, title })}>
+                      <IconTrash />
+                    </button>
+                  </div>
                 )
-              ) : (
-                courseMaps.length === 0 ? (
-                  <p className="studio-side-empty">点击上方生成，或载入 HCI 演示样例。</p>
-                ) : (
-                  courseMaps.map((m) => (
-                    <div
-                      key={m.id}
-                      className={`studio-saved-item${activeMap?.id === m.id ? ' is-active' : ''}`}
-                    >
-                      <button type="button" className="studio-saved-btn" onClick={() => setActiveMapId(m.id)}>
-                        <span className="studio-saved-name">{m.title}</span>
-                      </button>
-                      <button
-                        type="button"
-                        className="studio-saved-del icon-danger"
-                        aria-label="删除导图"
-                        title={`删除导图「${m.title}」`}
-                        aria-haspopup="dialog"
-                        onClick={() => setPendingDelete({ kind: '导图', id: m.id, title: m.title })}
-                      >
-                        <IconTrash />
-                      </button>
-                    </div>
-                  ))
-                )
-              )}
+              })}
             </div>
           </section>
         </aside>
@@ -601,7 +599,12 @@ export function StudyStudio ({
           {tab === 'quiz' ? (
             activeQuiz ? (
               <QuizRunner
+                key={activeQuiz.id}
                 quiz={activeQuiz}
+                drafts={drafts[activeQuiz.id] ?? {}}
+                onDraft={(id, value) => setDrafts(prev => ({
+                  ...prev, [activeQuiz.id]: { ...prev[activeQuiz.id], [id]: value }
+                }))}
                 gradingId={gradingId}
                 onSelectChoice={(qId, optIdx) => updateQuizQuestion(activeQuiz.id, qId, { userChoice: optIdx })}
                 onSubmitSubjective={(qId, ans) => void handleSubmitSubjective(qId, ans)}
@@ -626,6 +629,7 @@ export function StudyStudio ({
           ) : (
             activeMap ? (
               <MindMapCanvas
+                key={activeMap.id}
                 artifact={activeMap}
                 onOpenSource={(src) => void handleOpenSource(src)}
                 onAskNode={(node) => void handleAskInWorkspace(`请结合课程资料详细讲解「${node.label}」的核心概念、应用场景与常见误区。`, node.source)}

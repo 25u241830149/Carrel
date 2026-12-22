@@ -16,6 +16,8 @@ const TYPE_LABEL: Record<QuizQuestionType, string> = {
 
 export function QuizRunner ({
   quiz,
+  drafts,
+  onDraft,
   gradingId,
   onSelectChoice,
   onSubmitSubjective,
@@ -24,6 +26,8 @@ export function QuizRunner ({
   onSaveToNote
 }: {
   quiz: QuizSet
+  drafts: Record<string, string>
+  onDraft: (questionId: string, value: string) => void
   gradingId: string | null
   onSelectChoice: (questionId: string, optionIndex: number) => void
   onSubmitSubjective: (questionId: string, answer: string) => void
@@ -32,7 +36,6 @@ export function QuizRunner ({
   onSaveToNote: (question: QuizQuestion) => void
 }) {
   const [filter, setFilter] = useState<'all' | 'todo' | 'review'>('all')
-  const [drafts, setDrafts] = useState<Record<string, string>>({})
 
   const stats = useMemo(() => {
     const total = quiz.questions.length
@@ -150,7 +153,7 @@ export function QuizRunner ({
                       rows={q.type === 'scenario' ? 4 : 3}
                       value={draft}
                       placeholder={q.type === 'scenario' ? '结合情景约束与课程原理，写出你的分析与设计方案…' : '用自己的话阐释这个概念及其核心机制…'}
-                      onChange={(e) => setDrafts((prev) => ({ ...prev, [q.id]: e.target.value }))}
+                      onChange={(e) => onDraft(q.id, e.target.value)}
                     />
                     <div className="quiz-sub-actions">
                       <button
