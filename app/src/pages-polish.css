@@ -89,6 +89,12 @@
 
 /* ---------- courses: list page ---------- */
 
+.action-dialog .term-select { color: var(--ink); }
+.term-select::picker(select) {
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-strong) transparent;
+}
+
 .courses-page .course-unfiled-main { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
 .courses-page .course-unfiled-hint { color: var(--faint); font-size: var(--type-meta); }
 .courses-page .course-unfiled-count { color: var(--ink-2); font-variant-numeric: tabular-nums; }

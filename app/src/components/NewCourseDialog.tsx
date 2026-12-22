@@ -1,12 +1,8 @@
 import { useState } from 'react'
+import { currentTerm } from '../courses/terms'
 import { useStore } from '../store'
 import { ActionDialog } from './ActionDialog'
-
-function defaultTerm (): string {
-  const now = new Date()
-  const year = now.getFullYear()
-  return now.getMonth() + 1 >= 8 ? `${year} 秋` : `${year} 春`
-}
+import { TermSelect } from './TermSelect'
 
 export function NewCourseDialog ({ onClose, onCreated }: {
   onClose: () => void
@@ -14,7 +10,7 @@ export function NewCourseDialog ({ onClose, onCreated }: {
 }) {
   const createCourse = useStore((s) => s.createCourse)
   const [name, setName] = useState('')
-  const [term, setTerm] = useState(defaultTerm())
+  const [term, setTerm] = useState(currentTerm)
 
   return (
     <ActionDialog
@@ -29,10 +25,7 @@ export function NewCourseDialog ({ onClose, onCreated }: {
         <span>名称</span>
         <input data-dialog-input value={name} onChange={(event) => setName(event.target.value)} placeholder="如 高等数学" />
       </label>
-      <label className="field">
-        <span>学期</span>
-        <input value={term} onChange={(event) => setTerm(event.target.value)} placeholder="如 2026 秋" />
-      </label>
+      <TermSelect value={term} onChange={setTerm} />
     </ActionDialog>
   )
 }
