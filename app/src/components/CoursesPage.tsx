@@ -1,16 +1,12 @@
 import { useState } from 'react'
 import { useStore } from '../store'
 import { formatTime } from '../lib/format'
+import { currentTerm, groupCoursesByTerm, termOptions } from '../lib/terms'
 import { recentActivity } from './CourseSelect'
 import { IconChevronRight, IconDisclosure } from './Icons'
 import { ActionDialog } from './ActionDialog'
+import { Select } from './Select'
 import '../pages-polish.css'
-
-function defaultTerm (): string {
-  const now = new Date()
-  const year = now.getFullYear()
-  return now.getMonth() + 1 >= 8 ? `${year} 秋` : `${year} 春`
-}
 
 export function CoursesPage () {
   const courses = useStore((s) => s.courses)
@@ -24,7 +20,11 @@ export function CoursesPage () {
 
   const active = courses.filter((course) => !course.archivedAt)
   const archived = courses.filter((course) => course.archivedAt)
-  const unfiled = files.filter((file) => !file.courseId)
+  const termGroups = groupCoursesByTerm(active)
+  const unfiledSessions = sessions.filter((session) => !session.courseId)
+  const unfiledFiles = files.filter((file) => !file.courseId)
+  const unfiledNotes = notes.filter((note) => !note.courseId)
+  const allTermOptions = termOptions(courses.map((course) => course.term))
 
   const stats = (id: string) => {
     const owned = files.filter((file) => file.courseId === id)
@@ -104,31 +104,42 @@ export function CoursesPage () {
         </section>
       ) : (
         <>
-          <section className="section">
-            <div className="section-head">
-              <h3>本学期</h3>
-            </div>
-            {active.length ? shelf(active) : <p className="muted">本学期还没有课程。</p>}
-          </section>
+          {termGroups.length ? (
+            termGroups.map((group) => (
+              <section key={group.key || 'unset'} className="section">
+                <div className="section-head">
+                  <h3>{group.label}</h3>
+                </div>
+                {shelf(group.items)}
+              </section>
+            ))
+          ) : (
+            <section className="section">
+              <p className="muted">还没有进行中的课程。</p>
+            </section>
+          )}
 
-          <section className="section">
-            <div className="section-head">
-              <h3>未归类</h3>
-            </div>
-            <button type="button" className="course-unfiled" onClick={() => openCourse(null)}>
-              <span className="course-unfiled-left">
-                <img src="icons/empty-library.png" className="course-unfiled-icon" alt="" aria-hidden="true" />
-                <span className="course-unfiled-main">
-                  <span className="course-unfiled-count">{unfiled.length} 份资料</span>
-                  <span className="course-unfiled-hint">还没归入任何课程</span>
+          {unfiledSessions.length > 0 ? (
+            <section className="section">
+              <button type="button" className="course-unfiled" onClick={() => openCourse(null)}>
+                <span className="course-unfiled-left">
+                  <img src="icons/empty-library.png" className="course-unfiled-icon" alt="" aria-hidden="true" />
+                  <span className="course-unfiled-main">
+                    <span className="course-unfiled-count">未归类内容</span>
+                    <span className="course-unfiled-hint">
+                      {unfiledSessions.length} 场会话
+                      {unfiledFiles.length > 0 ? ` · ${unfiledFiles.length} 份资料` : ''}
+                      {unfiledNotes.length > 0 ? ` · ${unfiledNotes.length} 篇笔记` : ''}
+                    </span>
+                  </span>
                 </span>
-              </span>
-              <span className="muted course-unfiled-action">
-                <span>打开</span>
-                <IconChevronRight size={13} />
-              </span>
-            </button>
-          </section>
+                <span className="muted course-unfiled-action">
+                  <span>查看</span>
+                  <IconChevronRight size={13} />
+                </span>
+              </button>
+            </section>
+          ) : null}
 
           {archived.length ? (
             <section className="section">
@@ -145,6 +156,7 @@ export function CoursesPage () {
 
       {creating ? (
         <NewCourseDialog
+          options={allTermOptions}
           onClose={() => setCreating(false)}
           onCreate={(name, term) => {
             const id = createCourse(name, term)
@@ -156,12 +168,13 @@ export function CoursesPage () {
   )
 }
 
-function NewCourseDialog ({ onClose, onCreate }: {
+function NewCourseDialog ({ options, onClose, onCreate }: {
+  options: string[]
   onClose: () => void
   onCreate: (name: string, term: string) => void
 }) {
   const [name, setName] = useState('')
-  const [term, setTerm] = useState(defaultTerm())
+  const [term, setTerm] = useState(currentTerm())
 
   return (
     <ActionDialog
@@ -177,7 +190,11 @@ function NewCourseDialog ({ onClose, onCreate }: {
       </label>
       <label className="field">
         <span>学期</span>
-        <input value={term} onChange={(event) => setTerm(event.target.value)} placeholder="如 2026 秋" />
+        <Select value={term} onChange={(event) => setTerm(event.target.value)} aria-label="学期">
+          {options.map((item) => (
+            <option key={item} value={item}>{item}</option>
+          ))}
+        </Select>
       </label>
     </ActionDialog>
   )

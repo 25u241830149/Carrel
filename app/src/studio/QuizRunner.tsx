@@ -5,8 +5,10 @@
 // Includes source backlink jump, AI follow-up, and one-click save to course note.
 
 import { useMemo, useState } from 'react'
+import DOMPurify from 'dompurify'
 import { IconSource } from '../components/Icons'
-import type { QuizQuestion, QuizQuestionType, QuizSet, StudySourceRef } from './types'
+import { md } from '../lib/markdown'
+import type { QuizChatMessage, QuizQuestion, QuizQuestionType, QuizSet, StudySourceRef } from './types'
 
 const TYPE_LABEL: Record<QuizQuestionType, string> = {
   choice: '选择题',
@@ -14,25 +16,43 @@ const TYPE_LABEL: Record<QuizQuestionType, string> = {
   scenario: '情景主观题'
 }
 
+function renderChatHtml (content: string): string {
+  return DOMPurify.sanitize(md.render(content))
+}
+
 export function QuizRunner ({
   quiz,
   gradingId,
+  questionChats,
+  chatStreaming,
+  chatErrors,
+  canUseAI,
   onSelectChoice,
   onSubmitSubjective,
   onOpenSource,
-  onAskQuestion,
+  onSendChat,
+  onStopChat,
+  onClearChat,
   onSaveToNote
 }: {
   quiz: QuizSet
   gradingId: string | null
+  questionChats: Record<string, QuizChatMessage[]>
+  chatStreaming: { key: string; text: string } | null
+  chatErrors: Record<string, string>
+  canUseAI: boolean
   onSelectChoice: (questionId: string, optionIndex: number) => void
   onSubmitSubjective: (questionId: string, answer: string) => void
   onOpenSource: (source: StudySourceRef) => void
-  onAskQuestion: (question: QuizQuestion) => void
-  onSaveToNote: (question: QuizQuestion) => void
+  onSendChat: (question: QuizQuestion, text: string) => void
+  onStopChat: () => void
+  onClearChat: (questionId: string) => void
+  onSaveToNote: (question: QuizQuestion, chat: QuizChatMessage[]) => void
 }) {
   const [filter, setFilter] = useState<'all' | 'todo' | 'review'>('all')
   const [drafts, setDrafts] = useState<Record<string, string>>({})
+  const [openChats, setOpenChats] = useState<Record<string, boolean>>({})
+  const [chatInputs, setChatInputs] = useState<Record<string, string>>({})
 
   const stats = useMemo(() => {
     const total = quiz.questions.length
@@ -98,6 +118,18 @@ export function QuizRunner ({
             const isGrading = gradingId === q.id
             const choiceAnswered = q.type === 'choice' && q.userChoice !== undefined
             const choiceCorrect = choiceAnswered && q.userChoice === q.answerIndex
+            const chatKey = `${quiz.id}:${q.id}`
+            const chatHistory = questionChats[chatKey] ?? []
+            const chatOpen = Boolean(openChats[q.id])
+            const isChatStreaming = chatStreaming?.key === chatKey
+            const chatError = chatErrors[chatKey]
+            const chatInput = chatInputs[q.id] ?? ''
+            const sendChat = () => {
+              const text = chatInput.trim()
+              if (!text || isChatStreaming) return
+              setChatInputs((prev) => ({ ...prev, [q.id]: '' }))
+              onSendChat(q, text)
+            }
 
             return (
               <article key={q.id} className="quiz-card">
@@ -202,13 +234,99 @@ export function QuizRunner ({
                         </button>
                       ) : !quiz.isDemo ? <span className="hint">来源未核实</span> : null}
                       <span className="tool-spacer" />
-                      <button type="button" className="link" onClick={() => onAskQuestion(q)}>
-                        向 AI 追问
+                      <button
+                        type="button"
+                        className="link"
+                        aria-expanded={chatOpen}
+                        onClick={() => setOpenChats((prev) => ({ ...prev, [q.id]: !prev[q.id] }))}
+                      >
+                        {chatOpen ? '收起追问' : chatHistory.length > 0 ? `向 AI 追问（${chatHistory.length}）` : '向 AI 追问'}
                       </button>
-                      <button type="button" className="link" onClick={() => onSaveToNote(q)}>
+                      <button type="button" className="link" onClick={() => onSaveToNote(q, chatHistory)}>
                         沉淀到笔记
                       </button>
                     </div>
+
+                    {chatOpen ? (
+                      <div className="quiz-chat">
+                        <div className="quiz-chat-head">
+                          <span>题下追问</span>
+                          <div className="quiz-chat-head-actions">
+                            {chatHistory.length > 0 ? (
+                              <button type="button" className="link" disabled={isChatStreaming} onClick={() => onClearChat(q.id)}>
+                                清空
+                              </button>
+                            ) : null}
+                            <button type="button" className="link" onClick={() => setOpenChats((prev) => ({ ...prev, [q.id]: false }))}>
+                              收起
+                            </button>
+                          </div>
+                        </div>
+
+                        {!canUseAI ? (
+                          <p className="quiz-chat-notice">当前未配置可用模型服务，请先在「模型服务」配置。</p>
+                        ) : null}
+
+                        {chatHistory.length > 0 || isChatStreaming ? (
+                          <div className="quiz-chat-list">
+                            {chatHistory.map((msg, msgIdx) => (
+                              <div key={msgIdx} className={`quiz-chat-msg is-${msg.role}`}>
+                                {msg.role === 'assistant' ? (
+                                  <div
+                                    className="quiz-chat-body"
+                                    dangerouslySetInnerHTML={{ __html: renderChatHtml(msg.content) }}
+                                  />
+                                ) : (
+                                  <div className="quiz-chat-body">{msg.content}</div>
+                                )}
+                              </div>
+                            ))}
+                            {isChatStreaming ? (
+                              <div className="quiz-chat-msg is-assistant">
+                                <div
+                                  className="quiz-chat-body"
+                                  dangerouslySetInnerHTML={{
+                                    __html: renderChatHtml(chatStreaming.text || '正在思考…')
+                                  }}
+                                />
+                              </div>
+                            ) : null}
+                          </div>
+                        ) : null}
+
+                        {chatError ? <p className="quiz-chat-error" role="alert">{chatError}</p> : null}
+
+                        <div className="quiz-chat-composer">
+                          <textarea
+                            rows={1}
+                            value={chatInput}
+                            disabled={!canUseAI}
+                            placeholder="追问这道题的考点、易错点或相关概念…"
+                            onChange={(e) => setChatInputs((prev) => ({ ...prev, [q.id]: e.target.value }))}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+                                e.preventDefault()
+                                sendChat()
+                              }
+                            }}
+                          />
+                          {isChatStreaming ? (
+                            <button type="button" className="btn btn-small" onClick={onStopChat}>
+                              停止
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              className="btn btn-primary btn-small"
+                              disabled={!canUseAI || !chatInput.trim()}
+                              onClick={sendChat}
+                            >
+                              发送
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    ) : null}
                   </div>
                 ) : null}
               </article>

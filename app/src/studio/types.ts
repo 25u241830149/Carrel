@@ -19,6 +19,11 @@ export interface QuizGrading {
   gradedAt: number
 }
 
+export interface QuizChatMessage {
+  role: 'user' | 'assistant'
+  content: string
+}
+
 export interface QuizQuestion {
   id: string
   type: QuizQuestionType

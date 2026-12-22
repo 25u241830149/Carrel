@@ -62,8 +62,9 @@ function styleFor (kind: string, color: string): AnnotationStyle {
   }
 }
 
-export function ReaderPane ({ collapsed, onExpand, onCollapse }: {
+export function ReaderPane ({ collapsed, canCollapse = true, onExpand, onCollapse }: {
   collapsed: boolean
+  canCollapse?: boolean
   onExpand: () => void
   onCollapse: () => void
 }) {
@@ -563,7 +564,14 @@ export function ReaderPane ({ collapsed, onExpand, onCollapse }: {
         <button type="button" className="tab-add" title="导入资料（Ctrl+O）" aria-label="导入资料" onClick={() => void importDialog()}>
           <IconPlus size={14} />
         </button>
-        <button type="button" className="icon-btn" title="收起课件区" aria-label="收起课件区" onClick={onCollapse}>
+        <button
+          type="button"
+          className="icon-btn"
+          disabled={!canCollapse}
+          title={canCollapse ? '收起课件区' : '至少保留一栏'}
+          aria-label="收起课件区"
+          onClick={onCollapse}
+        >
           <IconChevronLeft />
         </button>
       </div>

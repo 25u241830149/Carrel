@@ -495,3 +495,120 @@ export function mindMapBranchToMarkdown (node: MindMapNode, depth = 0): string {
   const childLines = (node.children ?? []).map((child) => mindMapBranchToMarkdown(child, depth + 1))
   return [head, ...childLines].join('\n')
 }
+
+export function buildQuizFollowUpSystemPrompt (
+  question: QuizQuestion,
+  sourcesText = ''
+): string {
+  const lines: string[] = [
+    '你是一位严谨友善的大学课程助教，正在针对一道自测题与学生进行题下追问对话。',
+    '请结合当前题目、学生作答和参考资料直接解答疑问，条理清晰、精炼准确；如果问题超出资料范围，可结合学科通识补充并说明。',
+    '',
+    '【当前题目】',
+    `题型：${question.type === 'choice' ? '选择题' : question.type === 'concept' ? '概念阐释题' : '情景主观题'}`
+  ]
+  if (question.scenario) lines.push(`情景背景：${question.scenario}`)
+  lines.push(`题干：${question.prompt}`)
+  if (question.type === 'choice' && question.options?.length) {
+    lines.push('选项：')
+    question.options.forEach((opt, idx) => {
+      const key = String.fromCharCode(65 + idx)
+      const tags: string[] = []
+      if (idx === question.answerIndex) tags.push('正确答案')
+      if (idx === question.userChoice) tags.push('学生所选')
+      lines.push(`${key}. ${opt}${tags.length ? `（${tags.join('，')}）` : ''}`)
+    })
+  } else if (question.userAnswer) {
+    lines.push(`学生作答：${question.userAnswer}`)
+  }
+  if (question.grading) {
+    lines.push(`批改结果：${question.grading.score} 分，${question.grading.feedback}`)
+    if (question.grading.missedPoints.length > 0) {
+      lines.push(`遗漏要点：${question.grading.missedPoints.join('；')}`)
+    }
+  }
+  lines.push(`参考解析：${question.referenceAnswer}`)
+  if (question.keyPoints.length > 0) {
+    lines.push(`采分要点：${question.keyPoints.join('；')}`)
+  }
+  if (sourcesText.trim()) {
+    lines.push('', '【相关课程资料】', sourcesText.trim())
+  }
+  return lines.join('\n')
+}
+
+export function hasQuestionUserAnswer (question: QuizQuestion): boolean {
+  return question.type === 'choice'
+    ? question.userChoice !== undefined
+    : Boolean(question.userAnswer?.trim())
+}
+
+export function buildQuestionNoteMarkdown (
+  question: QuizQuestion,
+  options: {
+    includePrompt: boolean
+    includeAnswer: boolean
+    includeExplanation: boolean
+    includeChat: boolean
+    chat: Array<{ role: 'user' | 'assistant'; content: string }>
+  }
+): string {
+  const sections: string[] = []
+  if (options.includePrompt) {
+    const promptLines = [`### 自测复盘：${question.prompt}`]
+    if (question.scenario) promptLines.push(`> **情景**：${question.scenario}`)
+    if (question.type === 'choice' && question.options?.length) {
+      promptLines.push(
+        question.options
+          .map((opt, idx) => `- ${String.fromCharCode(65 + idx)}. ${opt}`)
+          .join('\n')
+      )
+    }
+    sections.push(promptLines.join('\n\n'))
+  }
+  if (options.includeAnswer && hasQuestionUserAnswer(question)) {
+    const answerLines: string[] = []
+    if (question.type === 'choice' && question.userChoice !== undefined) {
+      const pickedKey = String.fromCharCode(65 + question.userChoice)
+      const pickedText = question.options?.[question.userChoice] ?? ''
+      const verdict = question.userChoice === question.answerIndex ? '正确' : '有误'
+      answerLines.push(`**我的作答**：${pickedKey}. ${pickedText}（${verdict}）`)
+    } else if (question.userAnswer?.trim()) {
+      answerLines.push(`**我的作答**：${question.userAnswer.trim()}`)
+    }
+    if (question.grading) {
+      answerLines.push(`**评估（${question.grading.score} 分）**：${question.grading.feedback}`)
+    }
+    if (answerLines.length > 0) sections.push(answerLines.join('\n\n'))
+  }
+  if (options.includeExplanation) {
+    const parts: string[] = []
+    if (question.type === 'choice' && question.answerIndex !== undefined && question.options?.[question.answerIndex]) {
+      const rightKey = String.fromCharCode(65 + question.answerIndex)
+      parts.push(`**正确答案**：${rightKey}. ${question.options[question.answerIndex]}`)
+    }
+    parts.push(`**参考解析**：${question.referenceAnswer}`)
+    sections.push(parts.join('\n\n'))
+  }
+  if (options.includeChat && options.chat.length > 0) {
+    const qaLines = ['**AI 追问记录**']
+    for (const msg of options.chat) {
+      const prefix = msg.role === 'user' ? '**我**' : '**AI**'
+      qaLines.push(`${prefix}：${msg.content.trim()}`)
+    }
+    sections.push(qaLines.join('\n\n'))
+  }
+  return sections.join('\n\n')
+}
+
+export function pickDefaultTargetNoteId (
+  notes: Array<{ id: string; title: string; courseId?: string | null; updatedAt: number }>,
+  courseId: string | null
+): string | null {
+  const sameCourse = notes
+    .filter((note) => (note.courseId ?? null) === courseId)
+    .sort((a, b) => b.updatedAt - a.updatedAt)
+  if (sameCourse.length === 0) return null
+  const reviewNote = sameCourse.find((note) => /错题|复盘/.test(note.title))
+  return (reviewNote ?? sameCourse[0]).id
+}

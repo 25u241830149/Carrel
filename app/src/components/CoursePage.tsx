@@ -2,8 +2,10 @@ import { useState } from 'react'
 import { useStore } from '../store'
 import type { Session } from '../types'
 import { formatTime } from '../lib/format'
+import { termOptions } from '../lib/terms'
 import { Popover } from './Popover'
 import { ActionDialog } from './ActionDialog'
+import { Select } from './Select'
 import { CourseSelect } from './CourseSelect'
 import { FileTrashButton } from './TrashDialog'
 import { DocIcon, TypeBadge } from './TypeBadge'
@@ -164,7 +166,22 @@ export function CoursePage () {
             <h1>{course?.name ?? '未归类'}</h1>
           )}
           <p className="page-sub">
-            {course?.term ? `${course.term} · ` : ''}
+            {course ? (
+              <>
+                <Select
+                  className="course-term-select"
+                  value={course.term ?? ''}
+                  aria-label="课程学期"
+                  onChange={(event) => renameCourse(course.id, { term: event.target.value || undefined })}
+                >
+                  <option value="">未设置学期</option>
+                  {termOptions(courses.map((item) => item.term)).map((item) => (
+                    <option key={item} value={item}>{item}</option>
+                  ))}
+                </Select>
+                <span className="course-meta-sep">·</span>
+              </>
+            ) : null}
             {courseFiles.length} 份资料 · {courseSessions.length} 场会话 · {courseNotes.length} 篇笔记
           </p>
         </div>

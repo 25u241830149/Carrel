@@ -64,7 +64,8 @@ export type View = 'home' | 'courses' | 'course' | 'workspace' | 'library' | 'no
 /** Extracted page text lives outside React state: it can be megabytes. */
 export const textCache = new Map<string, string[]>()
 
-interface Toast { id: string; text: string; tone: 'info' | 'error' }
+interface ToastAction { label: string; onClick: () => void }
+interface Toast { id: string; text: string; tone: 'info' | 'error'; action?: ToastAction }
 
 interface Store extends PersistedState {
   hydrated: boolean
@@ -73,6 +74,7 @@ interface Store extends PersistedState {
   convertingFiles: Record<string, boolean>
   /** Course shown by the course detail view; null is 未归类. */
   courseId: string | null
+  libraryCourseFilter: string
   saveStatus: SaveStatus
   flushState: () => Promise<boolean>
   selection: {
@@ -109,7 +111,9 @@ interface Store extends PersistedState {
   closeSettings: () => void
   importDialog: (courseId?: string | null) => Promise<void>
   setView: (view: View) => void
-  notify: (text: string, tone?: 'info' | 'error') => void
+  openLibrary: (courseFilter?: string) => void
+  setLibraryCourseFilter: (courseFilter: string) => void
+  notify: (text: string, tone?: 'info' | 'error', action?: ToastAction) => void
   dismissToast: (id: string) => void
 
   openCourse: (id: string | null) => void
@@ -201,6 +205,12 @@ interface Store extends PersistedState {
   quizzes: QuizSet[]
   mindMaps: MindMapArtifact[]
   runStudioAI: (system: string, prompt: string) => Promise<string>
+  runStudioChat: (
+    system: string,
+    messages: Array<{ role: 'user' | 'assistant'; content: string }>,
+    onDelta?: (delta: string) => void
+  ) => { reqId: string; promise: Promise<string> }
+  cancelStudioAI: (reqId: string) => void
   saveQuiz: (quiz: QuizSet) => void
   updateQuizQuestion: (quizId: string, questionId: string, patch: Partial<QuizQuestion>) => void
   deleteQuiz: (quizId: string) => void
@@ -489,7 +499,7 @@ export const useStore = create<Store>((set, get) => {
   }
   // <<< integration:note-capture-editing
 
-  const studioPending = new Map<string, { text: string; resolve: (t: string) => void; reject: (e: Error) => void }>()
+  const studioPending = new Map<string, { text: string; onDelta?: (delta: string) => void; resolve: (t: string) => void; reject: (e: Error) => void }>()
   const pendingAutoCompact = new Map<string, { sessionId: string; shouldAutoCompact: boolean }>()
 
   return {
@@ -544,6 +554,7 @@ export const useStore = create<Store>((set, get) => {
     officeConverters: null,
     convertingFiles: {},
     courseId: null,
+    libraryCourseFilter: 'all',
     saveStatus: 'saved',
     flushState: async () => get().hydrated && saver.flush(),
     selection: null,
@@ -741,9 +752,11 @@ export const useStore = create<Store>((set, get) => {
     },
 
     setView: (view) => set({ view }),
-    notify: (text, tone = 'info') => {
+    openLibrary: (courseFilter = 'all') => set({ libraryCourseFilter: courseFilter, view: 'library' }),
+    setLibraryCourseFilter: (courseFilter) => set({ libraryCourseFilter: courseFilter }),
+    notify: (text, tone = 'info', action) => {
       const id = uid()
-      set((s) => ({ toasts: [...s.toasts.filter((t) => t.text !== text || t.tone !== tone), { id, text, tone }] }))
+      set((s) => ({ toasts: [...s.toasts.filter((t) => t.text !== text || t.tone !== tone), { id, text, tone, action }] }))
     },
     dismissToast: (id) => set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) })),
 
@@ -2332,7 +2345,9 @@ export const useStore = create<Store>((set, get) => {
       const studioReq = studioPending.get(event.reqId)
       if (studioReq) {
         if (event.type === 'delta') {
-          studioReq.text += event.delta || ''
+          const delta = event.delta || ''
+          studioReq.text += delta
+          studioReq.onDelta?.(delta)
           return
         }
         studioPending.delete(event.reqId)
@@ -2706,23 +2721,36 @@ export const useStore = create<Store>((set, get) => {
     },
 
     runStudioAI: async (system, prompt) => {
+      return get().runStudioChat(system, [{ role: 'user', content: prompt }]).promise
+    },
+
+    runStudioChat: (system, messages, onDelta) => {
       const state = get()
       const active = activeRoute(state.connections, state.activeModel)
       if (!active || active.connection.protocol === 'demo' || !authReady(active.connection)) {
-        throw new Error('当前未配置可用模型服务，请先在「模型服务」配置，或体验 HCI 本地演示')
+        return {
+          reqId: '',
+          promise: Promise.reject(new Error('当前未配置可用模型服务，请先在「模型服务」配置'))
+        }
       }
       const reqId = uid()
-      return new Promise<string>((resolve, reject) => {
-        studioPending.set(reqId, { text: '', resolve, reject })
+      const promise = new Promise<string>((resolve, reject) => {
+        studioPending.set(reqId, { text: '', onDelta, resolve, reject })
         void window.cs.startAI(reqId, {
           route: routeOf(active.connection, active.model),
           system,
-          messages: [{ role: 'user', content: prompt }]
+          messages
         }).catch((err) => {
           studioPending.delete(reqId)
           reject(err instanceof Error ? err : new Error(String(err)))
         })
       })
+      return { reqId, promise }
+    },
+
+    cancelStudioAI: (reqId) => {
+      if (!reqId) return
+      window.cs.cancelAI(reqId)
     },
 
     saveQuiz: (quiz) => {

@@ -626,6 +626,166 @@
   margin-top: 4px;
 }
 
+.quiz-chat {
+  margin-top: 6px;
+  padding: 12px;
+  border: 1px solid var(--border-surface);
+  border-radius: 10px;
+  background: var(--bg-inset);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.quiz-chat-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: var(--type-meta);
+  font-weight: 600;
+  color: var(--ink-2);
+}
+
+.quiz-chat-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.quiz-chat-notice {
+  margin: 0;
+  font-size: var(--type-support);
+  color: var(--muted);
+}
+
+.quiz-chat-error {
+  margin: 0;
+  padding: 6px 10px;
+  border-radius: 7px;
+  background: var(--danger-soft);
+  color: var(--danger-text);
+  font-size: var(--type-support);
+}
+
+.quiz-chat-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 260px;
+  overflow: auto;
+}
+
+.quiz-chat-msg {
+  padding: 8px 11px;
+  border-radius: 9px;
+  font-size: var(--type-support);
+  line-height: 1.6;
+}
+
+.quiz-chat-msg.is-user {
+  align-self: flex-end;
+  max-width: 85%;
+  background: var(--brand-soft);
+  color: var(--ink);
+  white-space: pre-wrap;
+}
+
+.quiz-chat-msg.is-assistant {
+  align-self: stretch;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-surface);
+  color: var(--ink);
+}
+
+.quiz-chat-body > :first-child { margin-top: 0; }
+.quiz-chat-body > :last-child { margin-bottom: 0; }
+.quiz-chat-body p,
+.quiz-chat-body ul,
+.quiz-chat-body ol { margin: 0 0 6px; }
+.quiz-chat-body ul,
+.quiz-chat-body ol { padding-left: 18px; }
+.quiz-chat-body code {
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: var(--bg-inset);
+  font-size: 0.92em;
+}
+
+.quiz-chat-composer {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.quiz-chat-composer textarea {
+  flex: 1;
+  min-width: 0;
+  min-height: 36px;
+  max-height: 110px;
+  padding: 7px 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-input);
+  background: var(--bg-surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--type-support);
+  resize: vertical;
+}
+
+.quiz-chat-composer textarea:focus-visible {
+  outline: none;
+  border-color: var(--brand-primary);
+}
+
+.save-note-dialog {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.save-note-checks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+}
+
+.save-note-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--type-support);
+  color: var(--ink-2);
+  cursor: pointer;
+}
+
+.save-note-preview {
+  width: 100%;
+  min-height: 148px;
+  max-height: 36vh;
+  padding: 9px 11px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-input);
+  background: var(--bg-surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--type-support);
+  line-height: 1.55;
+  resize: vertical;
+}
+
+.save-note-preview:focus-visible {
+  outline: none;
+  border-color: var(--brand-primary);
+}
+
+.save-note-source {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--type-meta);
+  color: var(--muted);
+}
+
 /* ─── Mind Map Canvas ─── */
 
 .mm-wrap {
