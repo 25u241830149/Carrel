@@ -247,6 +247,16 @@ test('hit testing prefers the smallest annotation under the point', () => {
   assert.equal(hitTestAnnotations([0.9, 0.9], [big, small]).length, 0)
 })
 
+test('only overlapping text lines, not gaps in their bounding box, open a second annotation', () => {
+  const text = { annotation: makeAnnotation(), status: 'ok', page: 1,
+    rects: [[0.1, 0.1, 0.6, 0.05], [0.1, 0.2, 0.2, 0.05]] }
+  const region = { annotation: makeAnnotation('a2', 'note'), status: 'ok', page: 1,
+    geometry: { type: 'rect', rect: [0.1, 0.1, 0.6, 0.2] } }
+  assert.deepEqual(hitTestAnnotations([0.5, 0.22], [text, region]), [region])
+  assert.deepEqual(hitTestAnnotations([0.2, 0.17], [text, region]), [region])
+  assert.equal(hitTestAnnotations([0.2, 0.22], [text, region]).length, 2)
+})
+
 // ─── validation ────────────────────────────────────────────────────────────
 
 test('a note can be empty, but a supplied comment must be plain text', () => {

@@ -48,7 +48,8 @@
   white-space: nowrap;
 }
 
-.reader-tool.is-active {
+.reader-toolbar .reader-tool.is-active,
+.reader-toolbar .reader-tool.is-active:hover {
   background: var(--brand-primary);
   color: #f8f7f2;
   border-color: var(--brand-primary);
@@ -608,16 +609,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-.anno-popover-quote {
-  margin-top: 8px;
-  padding: 7px 9px;
-  border-left: 2px solid var(--evidence);
-  background: var(--surface-2);
-  color: var(--ink-2);
-  font-size: 12.5px;
-  line-height: 1.6;
-}
-
 .anno-popover-status {
   margin-top: 8px;
   color: #6b5733;
@@ -630,6 +621,7 @@
   font-size: 12.5px;
   line-height: 1.65;
   white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 .anno-popover-actions {
@@ -660,9 +652,22 @@
   font-size: 11.5px;
 }
 
-.anno-popover-candidates .link.is-active {
-  color: var(--accent);
-  font-weight: 600;
+.anno-popover-candidates button {
+  border: 1px solid transparent;
+  background: var(--surface-2);
+  padding: 4px 8px;
+  border-radius: 6px;
+  color: var(--ink-2);
+  font-size: 12px;
+}
+
+.anno-popover-candidates button[aria-pressed=false]:hover:not(:disabled) {
+  border-color: var(--accent);
+  background: var(--brand-soft);
+}
+.anno-popover-candidates button[aria-pressed=true] {
+  background: var(--brand-primary);
+  color: var(--surface);
 }
 
 /* ---------- selection note composer ---------- */

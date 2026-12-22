@@ -1,4 +1,4 @@
-// Popover for an existing annotation: source excerpt, comment, colour, edit,
+// Popover for an existing annotation: comment, colour, edit,
 // delete, ask AI and send to notes. Also lists overlapping annotations.
 
 import { useEffect, useState } from 'react'
@@ -13,7 +13,8 @@ interface PopoverProps {
   x: number
   y: number
   items: ResolvedAnnotation[]
-  quoteOf: (item: ResolvedAnnotation) => string
+  index: number
+  onSelect: (index: number) => void
   relatedContent: (item: ResolvedAnnotation) => React.ReactNode
   onClose: () => void
   onUpdate: (annotationId: string, changes: { body?: string; style?: AnnotationStyle }) => Promise<void>
@@ -26,7 +27,8 @@ export function AnnotationPopover ({
   x,
   y,
   items,
-  quoteOf,
+  index,
+  onSelect,
   relatedContent,
   onClose,
   onUpdate,
@@ -34,11 +36,10 @@ export function AnnotationPopover ({
   onAsk,
   onAddToNote
 }: PopoverProps) {
-  const [index, setIndex] = useState(0)
   const [editing, setEditing] = useState(false)
   const [body, setBody] = useState('')
   const [saving, setSaving] = useState(false)
-  const item = items[Math.min(index, items.length - 1)]
+  const item = items[index]
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || event.isComposing) return
@@ -50,7 +51,6 @@ export function AnnotationPopover ({
   }, [editing, onClose])
   if (!item) return null
   const annotation = item.annotation
-  const quote = quoteOf(item)
 
   const left = typeof window === 'undefined' ? x : Math.max(8, Math.min(x, window.innerWidth - 340))
   const top = typeof window === 'undefined' ? y : Math.max(8, Math.min(y + 14, window.innerHeight * .42 - 12))
@@ -86,23 +86,21 @@ export function AnnotationPopover ({
       </div>
 
       {items.length > 1 ? (
-        <div className="anno-popover-candidates">
-          <span className="muted">此处有 {items.length} 条标注重叠：</span>
+        <div className="anno-popover-candidates" role="group" aria-label="切换此处标注">
+          <span className="muted">此处有 {items.length} 条标注</span>
           {items.map((candidate, candidateIndex) => (
             <button
               key={candidate.annotation.id}
               type="button"
-              className={`link${candidateIndex === index ? ' is-active' : ''}`}
-              onClick={() => setIndex(candidateIndex)}
+              aria-pressed={candidateIndex === index}
+              disabled={editing || saving}
+              onClick={() => onSelect(candidateIndex)}
             >
-              {KIND_LABEL[candidate.annotation.kind]}
-              {candidateIndex === index ? ' ✓' : ''}
+              {KIND_LABEL[candidate.annotation.kind]} {candidateIndex + 1}
             </button>
           ))}
         </div>
       ) : null}
-
-      {quote ? <p className="anno-popover-quote">{quote.length > 160 ? `${quote.slice(0, 160)}…` : quote}</p> : null}
 
       {item.status !== 'ok' ? (
         <p className="anno-popover-status">{STATUS_LABEL[item.status]}：{STATUS_HINT[item.status]}</p>
@@ -141,7 +139,7 @@ export function AnnotationPopover ({
         </div>
       ) : (
         <>
-          {annotation.body && annotation.body !== quote ? <p className="anno-popover-body">{annotation.body}</p> : null}
+          {annotation.body && <p className="anno-popover-body">{annotation.body}</p>}
           {relatedContent(item)}
           <div className="anno-popover-actions">
             <DoubtToggle annotation={annotation} />

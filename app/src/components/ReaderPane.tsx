@@ -111,7 +111,7 @@ export function ReaderPane ({ collapsed, onExpand, onCollapse }: {
   const setView = useStore((s) => s.setView)
 
   const [popup, setPopup] = useState<SelectionPopup | null>(null)
-  const [selected, setSelected] = useState<{ items: ResolvedAnnotation[]; x: number; y: number } | null>(null)
+  const [selected, setSelected] = useState<{ items: ResolvedAnnotation[]; index: number; x: number; y: number } | null>(null)
   const [searchOpen, setSearchOpen] = useState(false)
   const [query, setQuery] = useState('')
   const [matchAt, setMatchAt] = useState(0)
@@ -432,11 +432,11 @@ export function ReaderPane ({ collapsed, onExpand, onCollapse }: {
     if (!file || !resourceId) return
     const hits = hitTestAnnotations(
       payload.point,
-      displayResolved.filter((item) => item.page === payload.page)
+      showAnnotations ? filteredResolved.filter((item) => item.page === payload.page) : []
     )
     if (hits.length) {
       setPopup(null)
-      setSelected({ items: hits, x: payload.x, y: payload.y })
+      setSelected({ items: hits, index: 0, x: payload.x, y: payload.y })
       return
     }
     setSelected(null)
@@ -547,12 +547,6 @@ export function ReaderPane ({ collapsed, onExpand, onCollapse }: {
     setSelected(null)
   }
 
-  const quoteOf = (item: ResolvedAnnotation): string => {
-    const anchor = anchors[item.annotation.anchorId]
-    const selector = anchor?.accepted.selector
-    if (selector?.type === 'document-text') return selector.quote.exact
-    return anchor?.snapshot?.text ?? ''
-  }
   // <<< integration:course-reading-annotation
 
   if (collapsed) {
@@ -575,10 +569,10 @@ export function ReaderPane ({ collapsed, onExpand, onCollapse }: {
         pageHeight={view.height}
         visible={showAnnotations}
         filters={ALL_FILTERS}
-        selectedId={selected?.items[0]?.annotation.id ?? null}
+        selectedId={selected?.items[selected.index]?.annotation.id ?? null}
         onSelect={(annotationId) => {
           const item = displayResolved.find((candidate) => candidate.annotation.id === annotationId)
-          if (item) setSelected({ items: [item], x: window.innerWidth / 2, y: window.innerHeight / 2 })
+          if (item) setSelected({ items: [item], index: 0, x: window.innerWidth / 2, y: window.innerHeight / 2 })
         }}
       />
       {box && popup?.page === view.page && (
@@ -952,11 +946,13 @@ export function ReaderPane ({ collapsed, onExpand, onCollapse }: {
           ) : null}
 
           {selected ? (
-              <AnnotationPopover
+            <AnnotationPopover
+              key={selected.items[0].annotation.id}
               x={selected.x}
               y={selected.y}
               items={selected.items.map(item => displayResolved.find(entry => entry.annotation.id === item.annotation.id) ?? item)}
-              quoteOf={quoteOf}
+              index={selected.index}
+              onSelect={index => setSelected({ ...selected, index })}
               relatedContent={relatedContent}
               onClose={() => setSelected(null)}
               onUpdate={updateAnnotation}
