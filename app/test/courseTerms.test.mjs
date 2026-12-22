@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { currentTerm, groupCourses, termOptions } from '../src/courses/terms.ts'
+import { currentTerm, displayTerm, groupCourses, termOptions } from '../src/courses/terms.ts'
 
 test('the school calendar changes on March 1 and September 1, not on January 1', () => {
   assert.equal(currentTerm(new Date(2023, 11, 31)), '2023 秋')
@@ -38,4 +38,22 @@ test('semester rollover leaves past courses active, and keeps the new term visib
   assert.deepEqual(semesters[0].courses, [])
   assert.deepEqual(semesters[1].courses, [courses[0]])
   assert.equal(archived.courses.length, 1)
+})
+
+test('legacy spellings share a group and display, without rewriting the original course', () => {
+  for (const term of ['2026 秋', '2026秋季', '2026 年秋季学期', '２０２６年 秋', '2026秋学期']) {
+    assert.equal(displayTerm(term), '2026 秋')
+  }
+  const courses = [{ term: '2026年春季' }, { term: '2026 春' }, { term: '2020 秋' },
+    { term: '大一暑期实训' }, { term: '未指定学期' }, {}, { term: '2026 春', archivedAt: 3 }]
+  const original = structuredClone(courses)
+  const { semesters, archived } = groupCourses(courses, '2026 春')
+  assert.deepEqual(semesters.map(g => g.key), ['2026 春', '2020 秋', 'other', 'unspecified'])
+  assert.deepEqual(semesters.map(g => g.courses.length), [2, 1, 1, 2])
+  assert.equal(archived.courses.length, 1)
+  assert.equal(displayTerm('2025-2026 学年'), '2025-2026 学年')
+  assert.equal(displayTerm('大一暑期实训'), '大一暑期实训')
+  assert.equal(displayTerm('  '), '')
+  assert.equal(displayTerm(undefined), '')
+  assert.deepEqual(courses, original)
 })

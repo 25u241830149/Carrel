@@ -767,7 +767,7 @@ export const useStore = create<Store>((set, get) => {
       set((s) => ({
         courses: s.courses.map((course) =>
           course.id === id
-            ? { ...course, ...patch, name: (patch.name ?? course.name).trim() || course.name }
+            ? { ...course, ...patch, name: patch.name?.trim() || course.name }
             : course
         )
       }))

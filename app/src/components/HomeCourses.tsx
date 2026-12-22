@@ -3,6 +3,7 @@ import { useStore } from '../store'
 import { homeCourseCards } from '../courses/homeCourses'
 import { IconChevronLeft, IconChevronRight, IconPlus } from './Icons'
 import { NewCourseDialog } from './NewCourseDialog'
+import { CourseTermBadge } from './TermSelect'
 
 function useCourseScroll (count: number) {
   const list = useRef<HTMLDivElement>(null)
@@ -150,7 +151,7 @@ export function HomeCourses () {
             >
               <span className="course-book-top">
                 <img src="icons/feature-courses.png" className="course-book-icon" alt="" />
-                {course.term && <span className="course-book-term">{course.term}</span>}
+                <CourseTermBadge term={course.term} />
               </span>
               <span className="course-book-name">{course.name}</span>
               <span className="course-book-meta">{files} 资料 · {sessions} 会话 · {notes} 笔记</span>

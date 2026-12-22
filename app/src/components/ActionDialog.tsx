@@ -27,10 +27,10 @@ export function ActionDialog ({
     const element = dialog.current!
     const trigger = document.activeElement
     element.showModal()
-    const input = element.querySelector<HTMLInputElement>('[data-dialog-input]')
+    const input = element.querySelector<HTMLInputElement | HTMLSelectElement>('[data-dialog-input]')
     if (input) {
       input.focus()
-      input.select()
+      if (input instanceof HTMLInputElement) input.select()
     } else cancel.current?.focus()
     return () => {
       element.close()

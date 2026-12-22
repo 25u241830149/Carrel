@@ -19,9 +19,17 @@ export function termOptions (date = new Date()): string[] {
 
 const standardTerm = /^\d{4} [春秋]$/
 
+/** Read legacy free text without mutating the saved value or guessing ambiguous dates. */
+export function displayTerm (value?: string): string {
+  const text = value?.trim() ?? ''
+  if (!text || text === '不指定学期' || text === '未指定学期') return ''
+  const match = /^(\d{4})年?([春秋])季?(?:学期)?$/.exec(text.normalize('NFKC').replace(/\s/g, ''))
+  return match ? `${match[1]} ${match[2]}` : text
+}
+
 export function courseGroupKey (course: Course): string {
   if (course.archivedAt) return 'archived'
-  const term = course.term?.trim()
+  const term = displayTerm(course.term)
   if (!term) return 'unspecified'
   return standardTerm.test(term) ? term : 'other'
 }

@@ -6,6 +6,7 @@ import { formatTime } from '../lib/format'
 import { recentActivity } from './CourseSelect'
 import { IconChevronRight } from './Icons'
 import { NewCourseDialog } from './NewCourseDialog'
+import { CourseTermBadge } from './TermSelect'
 import '../pages-polish.css'
 
 export function CoursesPage () {
@@ -71,7 +72,7 @@ export function CoursesPage () {
           >
             <div className="course-shelf-top">
               <img src="icons/feature-courses.png" className="course-shelf-icon" alt="" aria-hidden="true" />
-              {course.term ? <span className="course-book-term">{course.term}</span> : null}
+              <CourseTermBadge term={course.term} />
             </div>
             <h4 className="course-shelf-name">{course.name}</h4>
             <div className="course-shelf-stats">

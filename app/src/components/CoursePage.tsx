@@ -1,9 +1,12 @@
 import { useState } from 'react'
+import { displayTerm } from '../courses/terms'
+import { useCourseListUi } from '../courses/listUi'
 import { useStore } from '../store'
 import type { Session } from '../types'
 import { formatTime } from '../lib/format'
 import { Popover } from './Popover'
 import { ActionDialog } from './ActionDialog'
+import { TermSelect } from './TermSelect'
 import { CourseSelect } from './CourseSelect'
 import { FileTrashButton } from './TrashDialog'
 import { DocIcon, TypeBadge } from './TypeBadge'
@@ -57,11 +60,13 @@ export function CoursePage () {
   const [tab, setTab] = useState<Tab>('files')
   const [renamingCourse, setRenamingCourse] = useState(false)
   const [draftName, setDraftName] = useState('')
+  const [draftTerm, setDraftTerm] = useState<string | null>(null)
   const [editingSession, setEditingSession] = useState<string | null>(null)
   const [showArchived, setShowArchived] = useState(false)
   const [pending, setPending] = useState<{ kind: 'course' | 'session'; id: string; title: string } | null>(null)
 
   const course = courses.find((item) => item.id === courseId) ?? null
+  const term = displayTerm(course?.term)
   const courseFiles = files
     .filter((file) => (file.courseId ?? null) === courseId)
     .sort((a, b) => b.lastOpenedAt - a.lastOpenedAt)
@@ -113,6 +118,21 @@ export function CoursePage () {
 
   return (
     <div className={`page course-page${tab === 'studio' ? ' course-studio' : ''}`}>
+      {course && draftTerm !== null && (
+        <ActionDialog
+          title="修改学期" action="保存" disabled={draftTerm === term}
+          onClose={() => setDraftTerm(null)}
+          onConfirm={() => {
+            const updated = { term: draftTerm || undefined }
+            renameCourse(course.id, updated)
+            useCourseListUi.getState().reveal({ ...course, ...updated })
+            setDraftTerm(null)
+          }}
+        >
+          <p className="action-subject">{course.name}</p>
+          <TermSelect value={draftTerm} original={term} onChange={setDraftTerm} />
+        </ActionDialog>
+      )}
       {pending && (
         <ActionDialog
           danger
@@ -164,7 +184,7 @@ export function CoursePage () {
             <h1>{course?.name ?? '未归类'}</h1>
           )}
           <p className="page-sub">
-            {course?.term ? `${course.term} · ` : ''}
+            {course ? `${term || '未指定学期'} · ` : ''}
             {courseFiles.length} 份资料 · {courseSessions.length} 场会话 · {courseNotes.length} 篇笔记
           </p>
         </div>
@@ -202,6 +222,9 @@ export function CoursePage () {
                 }}
               >
                 <span className="menu-name">重命名</span>
+              </button>
+              <button type="button" className="menu-item" aria-haspopup="dialog" onClick={() => setDraftTerm(term)}>
+                <span className="menu-name">修改学期</span>
               </button>
               {course.archivedAt || (!courseFiles.length && !courseSessions.length && !courseNotes.length) ? (
                 <button
