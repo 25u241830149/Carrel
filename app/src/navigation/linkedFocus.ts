@@ -56,11 +56,11 @@ export function observeLinks () {
       const ref = resolve(id)
       const sel = ref.selector
       const mid = other.closest<HTMLElement>('[data-message-id]')?.dataset.messageId
-      const sameMessage = sel?.type==='message' && sel.messageId===messageId
+      // An answer-level link doesn't establish which of its citations a note kept.
       const sameQuote = quote && ref.source===doc && sel?.type==='document-text' && sel.page===page && sel.quote.exact===quote
       const samePage = other.matches('.cite') && quote && Number(other.dataset.page)===page &&
         (other.dataset.fileId || s.messages.find(m=>m.id===mid)?.fileId)===doc && other.dataset.quote===quote
-      if ((id && id===linkId) || sameMessage || sameQuote || samePage) other.classList.add('source-glow')
+      if ((id && id===linkId) || sameQuote || samePage) other.classList.add('source-glow')
     })
     if (!doc || doc!==s.workspace.activeTab || !Number.isInteger(page)) return
     const surface = document.querySelector<HTMLElement>('[data-pdf-page="'+page+'"]')
