@@ -1,3 +1,10 @@
+export type TermSeason = '秋' | '春'
+
+export const TERM_SEASONS: ReadonlyArray<{ value: TermSeason; label: string }> = [
+  { value: '秋', label: '秋季学期' },
+  { value: '春', label: '春季学期' }
+]
+
 const SEASON_WEIGHT: Record<string, number> = {
   春: 1,
   夏: 2,
@@ -5,41 +12,53 @@ const SEASON_WEIGHT: Record<string, number> = {
   冬: 4
 }
 
-export function currentTerm (now = new Date()): string {
+export function currentAcademicTerm (now = new Date()): { academicYear: string; season: TermSeason } {
   const year = now.getFullYear()
-  return now.getMonth() + 1 >= 8 ? `${year} 秋` : `${year} 春`
+  const month = now.getMonth() + 1
+  if (month >= 8) return { academicYear: `${year}-${year + 1}`, season: '秋' }
+  if (month === 1) return { academicYear: `${year - 1}-${year}`, season: '秋' }
+  return { academicYear: `${year - 1}-${year}`, season: '春' }
+}
+
+export function formatAcademicTerm (academicYear: string, season: TermSeason): string {
+  return `${academicYear} ${season}`
+}
+
+export function currentTerm (now = new Date()): string {
+  const { academicYear, season } = currentAcademicTerm(now)
+  return formatAcademicTerm(academicYear, season)
 }
 
 /**
- * Generates descending `YYYY 秋 / YYYY 春` options from the current term back to `year - 4`
- * (no future terms), preserving any existing non-standard term values so legacy courses stay selectable.
+ * Generates descending academic year options (`YYYY-(YYYY+1)`) spanning
+ * 2 years ahead through 4 years behind the current academic year.
  */
-export function termOptions (existingTerms: (string | undefined)[] = [], now = new Date()): string[] {
-  const year = now.getFullYear()
-  const isFall = now.getMonth() + 1 >= 8
-  const base: string[] = []
-  for (let y = year; y >= year - 4; y -= 1) {
-    if (y < year || isFall) base.push(`${y} 秋`)
-    base.push(`${y} 春`)
+export function academicYearOptions (now = new Date()): string[] {
+  const { academicYear } = currentAcademicTerm(now)
+  const startYear = Number(academicYear.slice(0, 4))
+  const list: string[] = []
+  for (let y = startYear + 2; y >= startYear - 4; y -= 1) {
+    list.push(`${y}-${y + 1}`)
   }
-  const seen = new Set(base)
-  const extras: string[] = []
-  for (const raw of existingTerms) {
-    const term = raw?.trim()
-    if (term && !seen.has(term)) {
-      seen.add(term)
-      extras.push(term)
-    }
-  }
-  return [...base, ...extras]
+  return list
 }
 
 export function sortTermKey (term?: string): number {
   const trimmed = term?.trim()
   if (!trimmed) return Number.NEGATIVE_INFINITY
-  const match = /^(\d{4})\s*(春|夏|秋|冬)$/.exec(trimmed)
-  if (!match) return -1
-  return Number(match[1]) * 10 + SEASON_WEIGHT[match[2]]
+  const academic = /^(\d{4})\s*[-–]\s*(\d{4})\s*(春|夏|秋|冬)$/.exec(trimmed)
+  if (academic) {
+    const startYear = Number(academic[1])
+    const endYear = Number(academic[2])
+    const season = academic[3]
+    const calendarYear = season === '秋' || season === '冬' ? startYear : endYear
+    return calendarYear * 10 + SEASON_WEIGHT[season]
+  }
+  const single = /^(\d{4})\s*(春|夏|秋|冬)$/.exec(trimmed)
+  if (single) {
+    return Number(single[1]) * 10 + SEASON_WEIGHT[single[2]]
+  }
+  return -1
 }
 
 export interface TermGroup<T> {

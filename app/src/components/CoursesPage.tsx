@@ -1,7 +1,14 @@
 import { useState } from 'react'
 import { useStore } from '../store'
 import { formatTime } from '../lib/format'
-import { currentTerm, groupCoursesByTerm, termOptions } from '../lib/terms'
+import {
+  TERM_SEASONS,
+  academicYearOptions,
+  currentAcademicTerm,
+  formatAcademicTerm,
+  groupCoursesByTerm,
+  type TermSeason
+} from '../lib/terms'
 import { recentActivity } from './CourseSelect'
 import { IconChevronRight, IconDisclosure } from './Icons'
 import { ActionDialog } from './ActionDialog'
@@ -21,7 +28,6 @@ export function CoursesPage () {
   const active = courses.filter((course) => !course.archivedAt)
   const archived = courses.filter((course) => course.archivedAt)
   const termGroups = groupCoursesByTerm(active)
-  const allTermOptions = termOptions(courses.map((course) => course.term))
 
   const stats = (id: string) => {
     const owned = files.filter((file) => file.courseId === id)
@@ -131,7 +137,6 @@ export function CoursesPage () {
 
       {creating ? (
         <NewCourseDialog
-          options={allTermOptions}
           onClose={() => setCreating(false)}
           onCreate={(name, term) => {
             const id = createCourse(name, term)
@@ -143,19 +148,21 @@ export function CoursesPage () {
   )
 }
 
-function NewCourseDialog ({ options, onClose, onCreate }: {
-  options: string[]
+function NewCourseDialog ({ onClose, onCreate }: {
   onClose: () => void
   onCreate: (name: string, term: string) => void
 }) {
+  const initial = currentAcademicTerm()
+  const years = academicYearOptions()
   const [name, setName] = useState('')
-  const [term, setTerm] = useState(currentTerm())
+  const [academicYear, setAcademicYear] = useState(initial.academicYear)
+  const [season, setSeason] = useState<TermSeason>(initial.season)
 
   return (
     <ActionDialog
       title="新建课程" action="创建" disabled={!name.trim()} onClose={onClose}
       onConfirm={() => {
-        onCreate(name, term)
+        onCreate(name, formatAcademicTerm(academicYear, season))
         onClose()
       }}
     >
@@ -163,14 +170,21 @@ function NewCourseDialog ({ options, onClose, onCreate }: {
         <span>名称</span>
         <input data-dialog-input value={name} onChange={(event) => setName(event.target.value)} placeholder="如 高等数学" />
       </label>
-      <label className="field">
+      <div className="field">
         <span>学期</span>
-        <Select value={term} onChange={(event) => setTerm(event.target.value)} aria-label="学期">
-          {options.map((item) => (
-            <option key={item} value={item}>{item}</option>
-          ))}
-        </Select>
-      </label>
+        <div className="term-picker-row">
+          <Select value={academicYear} onChange={(event) => setAcademicYear(event.target.value)} aria-label="学年">
+            {years.map((item) => (
+              <option key={item} value={item}>{item} 学年</option>
+            ))}
+          </Select>
+          <Select value={season} onChange={(event) => setSeason(event.target.value as TermSeason)} aria-label="春秋学期">
+            {TERM_SEASONS.map((item) => (
+              <option key={item.value} value={item.value}>{item.label}</option>
+            ))}
+          </Select>
+        </div>
+      </div>
     </ActionDialog>
   )
 }
