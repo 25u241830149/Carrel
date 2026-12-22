@@ -136,7 +136,7 @@ export function CoursesPage () {
         </>
       )}
 
-      {creating && <NewCourseDialog onClose={() => setCreating(false)} onCreated={openCourse} />}
+      {creating && <NewCourseDialog onClose={() => setCreating(false)} />}
     </div>
   )
 }

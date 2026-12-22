@@ -42,31 +42,23 @@ function useCourseScroll (count: number) {
     const wheel = (event: WheelEvent) => {
       // Native trackpad panning and modified wheel gestures stay native.
       if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey || Math.abs(event.deltaX) >= Math.abs(event.deltaY)) return
+      // Keep the wheel in the course row even when it cannot advance.
+      if (!event.cancelable) return
+      event.preventDefault()
       const max = row.scrollWidth - row.clientWidth
-      if (!event.cancelable || max <= 0) return
       const from = target.current ?? row.scrollLeft
       const delta = event.deltaY
-      const canMove = delta < 0 ? from > 1 : from < max - 1
-      if (canMove) {
-        event.preventDefault()
-        // A precision touchpad produces many small pixel deltas per gesture.
-        if (event.timeStamp - lastTick > 160 || delta * pixels < 0) pixels = 0
-        lastTick = event.timeStamp
-        pixels += delta
-        if (event.deltaMode === WheelEvent.DOM_DELTA_PIXEL && Math.abs(pixels) < 32) return
+      if (delta < 0 ? from <= 1 : from >= max - 1) {
         pixels = 0
-        move(Math.sign(delta))
         return
       }
-      // Chromium can keep a wheel gesture latched to a snapped row at its
-      // edge. Pass that tick to the page even before the animation finishes.
-      const page = row.closest('.home')
-      if (!page) return
-      event.preventDefault()
-      const unit = event.deltaMode === WheelEvent.DOM_DELTA_LINE ? 32
-        : event.deltaMode === WheelEvent.DOM_DELTA_PAGE ? page.clientHeight : 1
+      // A precision touchpad produces many small pixel deltas per gesture.
+      if (event.timeStamp - lastTick > 160 || delta * pixels < 0) pixels = 0
+      lastTick = event.timeStamp
+      pixels += delta
+      if (event.deltaMode === WheelEvent.DOM_DELTA_PIXEL && Math.abs(pixels) < 32) return
       pixels = 0
-      page.scrollBy({ top: delta * unit })
+      move(Math.sign(delta))
     }
     reset()
     const observer = new ResizeObserver(reset)

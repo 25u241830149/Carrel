@@ -10,7 +10,7 @@ function defaultTerm (): string {
 
 export function NewCourseDialog ({ onClose, onCreated }: {
   onClose: () => void
-  onCreated: (id: string) => void
+  onCreated?: (id: string) => void
 }) {
   const createCourse = useStore((s) => s.createCourse)
   const [name, setName] = useState('')
@@ -20,7 +20,8 @@ export function NewCourseDialog ({ onClose, onCreated }: {
     <ActionDialog
       title="新建课程" action="创建" disabled={!name.trim()} onClose={onClose}
       onConfirm={() => {
-        onCreated(createCourse(name, term))
+        const id = createCourse(name, term)
+        onCreated?.(id)
         onClose()
       }}
     >
