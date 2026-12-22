@@ -106,7 +106,8 @@ ul { margin: 0; padding: 0; list-style: none; }
 
 .drop-hint {
   position: fixed;
-  inset: auto 0 40px 0;
+  inset: 12px 0 auto;
+  pointer-events: none;
   margin: 0 auto;
   width: max-content;
   padding: 8px 16px;
