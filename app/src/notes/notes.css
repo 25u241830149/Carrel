@@ -53,6 +53,8 @@
 .note-tabs-actions { display: flex; align-items: center; gap: 2px; flex: 0 0 auto; }
 .note-tabs-actions .icon-btn { width: var(--compact-height); height: var(--compact-height); }
 .note-pane .note-tabs-bar { border-bottom: 1px solid var(--border-surface); }
+.note-pane .doc-empty { padding-inline: var(--space-3); }
+.note-pane .doc-empty .row { flex-wrap: wrap; justify-content: center; }
 .note-tab {
   display: inline-flex;
   align-items: center;

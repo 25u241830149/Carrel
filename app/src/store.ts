@@ -54,6 +54,7 @@ import {
   buildAnswerCaptureMarkdown, buildCaptureMarkdown, capturePlacement, captureTargetNoteId, sourceLabel, stripCiteMarkers
 } from './notes/capture'
 import { useNoteUi } from './notes/ui'
+import { closeNoteTab, openNoteTab, restoreNoteTabs } from './notes/tabs'
 import type {
   InsertCaptureCommand, InsertCaptureResult, NoteBlock, NoteSourceCandidate, WritingPosition
 } from './notes/contracts'
@@ -267,12 +268,6 @@ let pendingNoteDocument: NoteDocumentCommit | null = null
 
 function stageNoteDocument (doc: NoteDocumentCommit | null): void {
   pendingNoteDocument = doc
-}
-
-/** Most recently used note tabs, capped at five; dropping a tab keeps the note. */
-function nextTabs (tabs: string[] | undefined, id: string): string[] {
-  const rest = (tabs ?? []).filter((item) => item !== id)
-  return [...rest, id].slice(-5)
 }
 // <<< integration:note-capture-editing
 
@@ -715,16 +710,11 @@ export const useStore = create<Store>((set, get) => {
         now: () => Date.now(),
         nextId: () => uid()
       })
-      const knownNotes = new Set(get().notes.map((note) => note.id))
-      const tabs = (get().workspace.noteTabs ?? []).filter((id) => knownNotes.has(id)).slice(-5)
       set({
         hydrated: true,
         noteBlocks: migrated.blocks,
         notePositions: migrated.positions,
-        workspace: {
-          ...get().workspace,
-          noteTabs: tabs.length > 0 ? tabs : get().notes.slice(0, 5).map((note) => note.id)
-        }
+        workspace: { ...get().workspace, ...restoreNoteTabs(get().workspace, get().notes) }
       })
       if (pendingMigration) {
         pendingMigration = false
@@ -1490,7 +1480,7 @@ export const useStore = create<Store>((set, get) => {
       const note: Note = { id: uid(), title, body: '', refs: [], createdAt: now, updatedAt: now, courseId, origin }
       set((s) => ({
         notes: [note, ...s.notes],
-        workspace: { ...s.workspace, activeNoteId: note.id, noteTabs: nextTabs(s.workspace.noteTabs, note.id) },
+        workspace: { ...s.workspace, ...openNoteTab(s.workspace, note.id) },
         noteBlocks: { ...s.noteBlocks, [note.id]: [] },
         notePositions: {
           ...s.notePositions,
@@ -1508,8 +1498,9 @@ export const useStore = create<Store>((set, get) => {
     },
 
     selectNote: (id) => {
+      if (!get().notes.some(note => note.id === id)) return
       set((s) => ({
-        workspace: { ...s.workspace, activeNoteId: id, noteTabs: nextTabs(s.workspace.noteTabs, id) }
+        workspace: { ...s.workspace, ...openNoteTab(s.workspace, id) }
       }))
       persist()
     },
@@ -1527,19 +1518,11 @@ export const useStore = create<Store>((set, get) => {
       const note = get().notes.find((item) => item.id === id)
       if (!note) return
       const deletedAt = Date.now()
-      set((s) => {
-        const notes = s.notes.filter((n) => n.id !== id)
-        const activeNoteId = s.workspace.activeNoteId === id ? notes[0]?.id ?? null : s.workspace.activeNoteId
-        return {
-          notes,
-          noteTrash: [{ ...note, deletedAt }, ...s.noteTrash],
-          workspace: {
-            ...s.workspace,
-            activeNoteId,
-            noteTabs: (s.workspace.noteTabs ?? []).filter((item) => item !== id)
-          }
-        }
-      })
+      set((s) => ({
+        notes: s.notes.filter((n) => n.id !== id),
+        noteTrash: [{ ...note, deletedAt }, ...s.noteTrash],
+        workspace: { ...s.workspace, ...closeNoteTab(s.workspace, id) }
+      }))
       persist()
       useNoteUi.getState().showUndo({ noteId: id, title: note.title || '未命名笔记', at: deletedAt })
     },
@@ -1551,7 +1534,7 @@ export const useStore = create<Store>((set, get) => {
       set((s) => ({
         notes: [note, ...s.notes],
         noteTrash: s.noteTrash.filter((item) => item.id !== id),
-        workspace: { ...s.workspace, activeNoteId: id, noteTabs: nextTabs(s.workspace.noteTabs, id) }
+        workspace: { ...s.workspace, ...openNoteTab(s.workspace, id) }
       }))
       if (useNoteUi.getState().undoBanner?.noteId === id) useNoteUi.getState().showUndo(null)
       persist()
@@ -1645,8 +1628,9 @@ export const useStore = create<Store>((set, get) => {
 
     closeNoteTab: (id) => {
       set((s) => ({
-        workspace: { ...s.workspace, noteTabs: (s.workspace.noteTabs ?? []).filter((item) => item !== id) }
+        workspace: { ...s.workspace, ...closeNoteTab(s.workspace, id) }
       }))
+      if (useNoteUi.getState().lastTargetNoteId === id) useNoteUi.setState({ lastTargetNoteId: null })
       persist()
     },
 
@@ -1684,11 +1668,16 @@ export const useStore = create<Store>((set, get) => {
 
     /** Legacy API: reader selection capture through the single insert command. */
     insertSelectionToNote: () => {
-      const { selection, files } = get()
+      const { selection, files, view, workspace } = get()
       if (!selection) return
       const file = files.find((f) => f.id === selection.fileId)
       if (!file) return
-      const targetId = captureTargetNoteId(get().notes, get().workspace.activeNoteId, useNoteUi.getState().lastTargetNoteId)
+      if (view === 'workspace' && !workspace.activeNoteId) {
+        useNoteUi.getState().openCapture({ fileId: file.id, fileName: file.name, page: selection.page, text: selection.text })
+        set({ selection: null })
+        return
+      }
+      const targetId = captureTargetNoteId(get().notes, workspace.activeNoteId, useNoteUi.getState().lastTargetNoteId)
       if (!targetId) {
         get().notify('先新建一份笔记', 'error')
         return

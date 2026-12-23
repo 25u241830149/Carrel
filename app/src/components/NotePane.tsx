@@ -27,13 +27,13 @@ export function NotePane ({ collapsed, onExpand, onCollapse }: {
   const activeNoteId = useStore((s) => s.workspace.activeNoteId)
   const selectNote = useStore((s) => s.selectNote)
 
-  const note = notes.find((item) => item.id === activeNoteId) ?? notes[0]
+  const note = notes.find((item) => item.id === activeNoteId)
   const activeFile = activeTab ? files.find((item) => item.id === activeTab) : null
   const fileCourse = activeFile?.courseId ? courses.find((item) => item.id === activeFile.courseId) : null
   const noteCourse = note?.courseId ? courses.find((item) => item.id === note.courseId) : null
   const courseMismatch = Boolean(fileCourse && noteCourse && fileCourse.id !== noteCourse.id)
   const linkedFileNote = useMemo(() => {
-    if (!activeFile) return null
+    if (!activeFile || !note) return null
     const rel = relationsForDocument(activeFile.id, { files, sessions, messages, notes, annotations, resources, anchors, links })
     const hit = rel.notes.find((entry) => entry.note.id !== note?.id)
     return hit?.note ?? null
@@ -117,10 +117,18 @@ export function NotePane ({ collapsed, onExpand, onCollapse }: {
       ) : (
         <div className="doc-empty">
           <img src="icons/empty-notes.png" className="empty-spot-icon is-compact" alt="" />
-          <p>还没有笔记。</p>
-          <button type="button" className="btn btn-small" aria-haspopup="dialog" onClick={() => openNewNote()}>
-            新建笔记
-          </button>
+          <p>{notes.length ? '当前没有打开的笔记' : '还没有笔记。'}</p>
+          <div className="row">
+            {notes.length > 0 && (
+              <button type="button" className="btn btn-primary btn-small" aria-haspopup="dialog"
+                onClick={() => useNoteUi.getState().openSwitcher()}>
+                打开笔记
+              </button>
+            )}
+            <button type="button" className="btn btn-small" aria-haspopup="dialog" onClick={() => openNewNote()}>
+              新建笔记
+            </button>
+          </div>
         </div>
       )}
     </section>

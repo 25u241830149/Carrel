@@ -35,7 +35,7 @@ export function ReaderCaptureEntry ({ fileId, fileName, page, text, x, y, onClos
   const activeNoteId = useStore((s) => s.workspace.activeNoteId)
   const lastTarget = useNoteUi((s) => s.lastTargetNoteId)
   const insertSource = useCaptureInsert()
-  const [menuOpen, setMenuOpen] = useState(notes.length === 0)
+  const [menuOpen, setMenuOpen] = useState(!activeNoteId)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const operationId = useRef(uid())

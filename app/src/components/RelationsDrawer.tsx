@@ -34,7 +34,7 @@ export function RelationsDrawer ({ open, onClose }: { open: boolean; onClose: ()
   const notify = useStore((s) => s.notify)
 
   const activeFile = files.find((f) => f.id === workspace.activeTab) ?? null
-  const activeNote = notes.find((n) => n.id === workspace.activeNoteId) ?? notes[0] ?? null
+  const activeNote = notes.find((n) => n.id === workspace.activeNoteId)
   const [tab, setTab] = useState<DrawerTab>(() => (activeFile ? 'file' : 'note'))
 
   useEffect(() => {

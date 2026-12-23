@@ -364,6 +364,10 @@ export function StudyStudio ({
 
   const saveMarkdownWithSource = async (markdown: string, source?: StudySourceRef, toast = '已沉淀到笔记') => {
     const state = useStore.getState()
+    if (!state.workspace.activeNoteId && state.notes.length) {
+      notify('请先打开一篇笔记，再保存内容。')
+      return
+    }
     const targetId = captureTargetNoteId(state.notes, state.workspace.activeNoteId, useNoteUi.getState().lastTargetNoteId)
     if (!targetId) {
       notify('请先新建一篇笔记', 'error')
