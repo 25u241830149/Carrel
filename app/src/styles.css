@@ -2100,6 +2100,7 @@ select option:focus-visible { outline: 1px solid var(--brand-primary); outline-o
   .toast { animation: toast-in var(--motion-normal); }
 }
 .toast span { overflow-wrap: anywhere; max-height: 16vh; overflow: auto; }
+.toast-action { flex: none; white-space: nowrap; font-size: var(--type-support); font-weight: 500; }
 .toast > .ui-icon { color: var(--brand-primary); }
 .toast .icon-btn { width: 26px; height: 26px; flex: none; }
 .toast.is-error { border-color: var(--danger-border); }

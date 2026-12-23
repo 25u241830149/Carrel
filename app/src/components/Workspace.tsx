@@ -1,6 +1,15 @@
-import { useEffect, useMemo, useRef, useState, type SyntheticEvent } from 'react'
-import { Panel, PanelGroup, PanelResizeHandle, type ImperativePanelHandle } from 'react-resizable-panels'
+import { useEffect, useEffectEvent, useMemo, useRef, useState, type SyntheticEvent } from 'react'
+import { Panel, PanelGroup, PanelResizeHandle, type ImperativePanelGroupHandle, type ImperativePanelHandle } from 'react-resizable-panels'
 import { useStore } from '../store'
+import {
+  PANE_COLLAPSED_SIZE,
+  PANE_DEFAULT_SIZES,
+  PANE_MIN_SIZE,
+  collapsePaneLayout,
+  expandPaneLayout,
+  type PaneKey,
+  type PaneTuple
+} from '../lib/workspaceLayout'
 import { ReaderPane } from './ReaderPane'
 import { AiPane } from './AiPane'
 import { NotePane } from './NotePane'
@@ -63,23 +72,58 @@ export function Workspace () {
     return rel.sessions.length + rel.notes.length
   }, [file, files, sessions, messages, notes, annotations, resources, anchors, links])
 
+  const groupRef = useRef<ImperativePanelGroupHandle>(null)
   const readerRef = useRef<ImperativePanelHandle>(null)
   const aiRef = useRef<ImperativePanelHandle>(null)
   const notesRef = useRef<ImperativePanelHandle>(null)
+  const rememberedSizesRef = useRef<Record<PaneKey, number>>({ ...PANE_DEFAULT_SIZES })
   const [collapsed, setCollapsed] = useState({ reader: false, ai: false, notes: false })
 
-  // A keyboard shortcut or the relations drawer can open a note while its pane is collapsed.
+  const currentLayout = (): PaneTuple => {
+    const raw = groupRef.current?.getLayout()
+    if (raw && raw.length === 3) return [raw[0], raw[1], raw[2]]
+    return [
+      readerRef.current?.getSize() ?? PANE_DEFAULT_SIZES.reader,
+      aiRef.current?.getSize() ?? PANE_DEFAULT_SIZES.ai,
+      notesRef.current?.getSize() ?? PANE_DEFAULT_SIZES.notes
+    ]
+  }
+
+  const rememberSize = (key: PaneKey, size: number) => {
+    if (size >= PANE_MIN_SIZE) rememberedSizesRef.current[key] = size
+  }
+
+  const collapsePane = (key: PaneKey) => {
+    const layout = currentLayout()
+    const idx = key === 'reader' ? 0 : key === 'ai' ? 1 : 2
+    rememberSize(key, layout[idx])
+    const next = collapsePaneLayout(layout, collapsed, key)
+    if (!next) return
+    groupRef.current?.setLayout(next)
+  }
+
+  const expandPane = (key: PaneKey) => {
+    const next = expandPaneLayout(currentLayout(), collapsed, rememberedSizesRef.current, key)
+    if (!next) return
+    groupRef.current?.setLayout(next)
+  }
+
+  const expandedCount = Number(!collapsed.reader) + Number(!collapsed.ai) + Number(!collapsed.notes)
+  const canCollapse = expandedCount > 1
+
+  // Keyboard shortcuts, relation links and studio saves should only reveal the notes pane.
+  const revealNotes = useEffectEvent(() => expandPane('notes'))
   useEffect(() => useNoteUi.subscribe((next, prev) => {
-    if (next.focus && next.focus !== prev.focus && notesRef.current?.isCollapsed()) notesRef.current.expand()
+    if (next.focus && next.focus !== prev.focus) revealNotes()
   }), [])
 
   const resetLayout = () => {
-    readerRef.current?.resize(46)
-    aiRef.current?.resize(28)
-    notesRef.current?.resize(26)
-    readerRef.current?.expand()
-    aiRef.current?.expand()
-    notesRef.current?.expand()
+    rememberedSizesRef.current = { ...PANE_DEFAULT_SIZES }
+    groupRef.current?.setLayout([
+      PANE_DEFAULT_SIZES.reader,
+      PANE_DEFAULT_SIZES.ai,
+      PANE_DEFAULT_SIZES.notes
+    ])
   }
 
   return (
@@ -135,41 +179,59 @@ export function Workspace () {
         </div>
       </div>
 
-      <PanelGroup direction="horizontal" autoSaveId="carrel-workspace" className="panes">
+      <PanelGroup ref={groupRef} direction="horizontal" autoSaveId="carrel-workspace" className="panes">
         <Panel
           ref={readerRef}
-          defaultSize={46}
-          minSize={18}
+          defaultSize={PANE_DEFAULT_SIZES.reader}
+          minSize={PANE_MIN_SIZE}
           collapsible
-          collapsedSize={2.4}
+          collapsedSize={PANE_COLLAPSED_SIZE}
+          onResize={(size) => rememberSize('reader', size)}
           onCollapse={() => setCollapsed((value) => ({ ...value, reader: true }))}
           onExpand={() => setCollapsed((value) => ({ ...value, reader: false }))}
         >
-          <ReaderPane collapsed={collapsed.reader} onExpand={() => readerRef.current?.expand()} onCollapse={() => readerRef.current?.collapse()} />
+          <ReaderPane
+            collapsed={collapsed.reader}
+            canCollapse={canCollapse}
+            onExpand={() => expandPane('reader')}
+            onCollapse={() => collapsePane('reader')}
+          />
         </Panel>
         <PanelResizeHandle className="resize-handle" />
         <Panel
           ref={aiRef}
-          defaultSize={28}
-          minSize={18}
+          defaultSize={PANE_DEFAULT_SIZES.ai}
+          minSize={PANE_MIN_SIZE}
           collapsible
-          collapsedSize={2.4}
+          collapsedSize={PANE_COLLAPSED_SIZE}
+          onResize={(size) => rememberSize('ai', size)}
           onCollapse={() => setCollapsed((value) => ({ ...value, ai: true }))}
           onExpand={() => setCollapsed((value) => ({ ...value, ai: false }))}
         >
-          <AiPane collapsed={collapsed.ai} onExpand={() => aiRef.current?.expand()} onCollapse={() => aiRef.current?.collapse()} />
+          <AiPane
+            collapsed={collapsed.ai}
+            canCollapse={canCollapse}
+            onExpand={() => expandPane('ai')}
+            onCollapse={() => collapsePane('ai')}
+          />
         </Panel>
         <PanelResizeHandle className="resize-handle" />
         <Panel
           ref={notesRef}
-          defaultSize={26}
-          minSize={18}
+          defaultSize={PANE_DEFAULT_SIZES.notes}
+          minSize={PANE_MIN_SIZE}
           collapsible
-          collapsedSize={2.4}
+          collapsedSize={PANE_COLLAPSED_SIZE}
+          onResize={(size) => rememberSize('notes', size)}
           onCollapse={() => setCollapsed((value) => ({ ...value, notes: true }))}
           onExpand={() => setCollapsed((value) => ({ ...value, notes: false }))}
         >
-          <NotePane collapsed={collapsed.notes} onExpand={() => notesRef.current?.expand()} onCollapse={() => notesRef.current?.collapse()} />
+          <NotePane
+            collapsed={collapsed.notes}
+            canCollapse={canCollapse}
+            onExpand={() => expandPane('notes')}
+            onCollapse={() => collapsePane('notes')}
+          />
         </Panel>
       </PanelGroup>
       <RelationsDrawer open={relationsOpen} onClose={() => setRelationsOpen(false)} />

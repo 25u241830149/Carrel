@@ -41,6 +41,19 @@ test('semester rollover leaves past courses active, and keeps the new term visib
   assert.equal(archived.courses.length, 1)
 })
 
+test('academic-year and calendar-year spellings share one semester without rewriting saved terms', () => {
+  const courses = ['2026 秋', '2026-2027 秋', '2026–2027 学年春季学期', '2027 春', '2025-2026 春']
+    .map(term => ({ term }))
+  const { semesters } = groupCourses(courses, '2026 秋')
+  assert.deepEqual(semesters.map(g => [g.key, g.courses.map(c => c.term)]), [
+    ['2026 秋', ['2026 秋', '2026-2027 秋']],
+    ['2027 春', ['2026–2027 学年春季学期', '2027 春']],
+    ['2026 春', ['2025-2026 春']]
+  ])
+  assert.equal(displayTerm('2025-2027 春'), '2025-2027 春')
+  assert.equal(displayTerm('2026-2027'), '2026-2027')
+})
+
 test('legacy spellings share a group and display, without rewriting the original course', () => {
   for (const term of ['2026 秋', '2026秋季', '2026 年秋季学期', '２０２６年 秋', '2026秋学期', '2026 秋（本学期）']) {
     assert.equal(displayTerm(term), '2026 秋')

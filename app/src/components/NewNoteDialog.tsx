@@ -31,19 +31,32 @@ function NewNoteForm ({ request }: { request: NewNoteRequest }) {
 
   return (
     <ActionDialog title="新建笔记" action="创建" disabled={!valid} onClose={close} onConfirm={create}>
+      <NewNoteFields title={title} courseId={courseId} onTitle={setTitle} onCourse={setCourseId} />
+    </ActionDialog>
+  )
+}
+
+export function NewNoteFields ({ title, courseId, onTitle, onCourse }: {
+  title: string
+  courseId: string | null
+  onTitle: (title: string) => void
+  onCourse: (courseId: string | null) => void
+}) {
+  return (
+    <>
       <label className="field">
         <span>笔记标题</span>
-        <input data-dialog-input value={title} onChange={event => setTitle(event.target.value)}
+        <input data-dialog-input value={title} onChange={event => onTitle(event.target.value)}
           placeholder="如 第三章复习要点" required />
       </label>
       <label className="field">
         <span>所属课程</span>
         <Select className="note-course-select" aria-label="所属课程" value={courseId ?? ''}
-          onChange={event => setCourseId(event.target.value || null)}>
+          onChange={event => onCourse(event.target.value || null)}>
           <option value="">未归类</option>
           <CourseOptions />
         </Select>
       </label>
-    </ActionDialog>
+    </>
   )
 }

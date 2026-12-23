@@ -23,8 +23,13 @@ const standardTerm = /^\d{4} [春秋]$/
 export function displayTerm (value?: string): string {
   const text = value?.trim() ?? ''
   if (!text || text === '不指定学期' || text === '未指定学期') return ''
-  const match = /^(\d{4})年?([春秋])季?(?:学期)?(?:\(本学期\))?$/.exec(text.normalize('NFKC').replace(/\s/g, ''))
-  return match ? `${match[1]} ${match[2]}` : text
+  const normalized = text.normalize('NFKC').replace(/\s/g, '')
+  const match = /^(\d{4})(?:[-–—](\d{4})(?:学年)?|年?)([春秋])季?(?:学期)?(?:\(本学期\))?$/.exec(normalized)
+  if (!match) return text
+  const [, start, end, season] = match
+  if (end && Number(end) !== Number(start) + 1) return text
+  // An academic year starts in autumn and ends the next spring.
+  return `${end && season === '春' ? end : start} ${season}`
 }
 
 export function courseGroupKey (course: Course): string {

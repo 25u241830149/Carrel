@@ -37,7 +37,7 @@ import type {
 } from './shared/contracts/content'
 import {
   createAnchorService, createLinkService, createNavigationService, createResourceRegistry,
-  createTransactionService, type SharedDataPort
+  createTransactionService, draftOf, type SharedDataPort
 } from './shared/services'
 // >>> integration:note-capture-editing
 import { noteSessions } from './notes/session'
@@ -66,7 +66,8 @@ export type View = 'home' | 'courses' | 'course' | 'workspace' | 'library' | 'no
 /** Extracted page text lives outside React state: it can be megabytes. */
 export const textCache = new Map<string, string[]>()
 
-interface Toast { id: string; text: string; tone: 'info' | 'error' }
+interface ToastAction { label: string; onClick: () => void }
+interface Toast { id: string; text: string; tone: 'info' | 'error'; action?: ToastAction }
 
 interface Store extends PersistedState {
   hydrated: boolean
@@ -113,7 +114,7 @@ interface Store extends PersistedState {
   closeSettings: () => void
   importDialog: (courseId?: string | null) => Promise<void>
   setView: (view: View, initialLibraryFilter?: 'all' | 'unfiled') => void
-  notify: (text: string, tone?: 'info' | 'error') => void
+  notify: (text: string, tone?: 'info' | 'error', action?: ToastAction) => void
   dismissToast: (id: string) => void
 
   openCourse: (id: string | null) => void
@@ -206,6 +207,12 @@ interface Store extends PersistedState {
   quizzes: QuizSet[]
   mindMaps: MindMapArtifact[]
   runStudioAI: (system: string, prompt: string) => Promise<string>
+  runStudioChat: (
+    system: string,
+    messages: Array<{ role: 'user' | 'assistant'; content: string }>,
+    onDelta?: (delta: string) => void
+  ) => { reqId: string; promise: Promise<string> }
+  cancelStudioAI: (reqId: string) => void
   saveQuiz: (quiz: QuizSet) => void
   setStudioCourse: (kind: 'quiz' | 'mindmap', id: string, courseId: string | null) => void
   updateQuizQuestion: (quizId: string, questionId: string, patch: Partial<QuizQuestion>) => void
@@ -386,9 +393,13 @@ export const useStore = create<Store>((set, get) => {
           resources: next.resources,
           anchors: next.anchors,
           links: next.links,
-          notes: state.notes.map((note) =>
-            note.id === staged.noteId ? { ...note, body: staged.body, updatedAt: Date.now() } : note
-          ),
+          notes: staged.newNote
+            ? [{ ...staged.newNote, id: staged.noteId, body: staged.body, refs: [],
+                createdAt: staged.position.updatedAt, updatedAt: staged.position.updatedAt }, ...state.notes]
+            : state.notes.map(note => note.id === staged.noteId ? { ...note, body: staged.body, updatedAt: Date.now() } : note),
+          workspace: staged.newNote
+            ? { ...state.workspace, ...openNoteTab(state.workspace, staged.noteId) }
+            : state.workspace,
           noteBlocks: { ...state.noteBlocks, [staged.noteId]: staged.blocks },
           notePositions: { ...state.notePositions, [staged.noteId]: staged.position }
         }))
@@ -468,8 +479,8 @@ export const useStore = create<Store>((set, get) => {
     readBlocks: (noteId) => noteSessions.get(noteId)?.blocks ?? get().noteBlocks[noteId] ?? [],
     readPosition: (noteId) => noteSessions.positionOf(noteId) ?? get().notePositions[noteId],
     readResource: (resourceId) => get().resources[resourceId],
-    readNoteResourceId: (noteId) =>
-      Object.values(get().resources).find(
+    readNoteResourceId: (noteId, tx) =>
+      Object.values(draftOf(tx, sharedPort).resources).find(
         (resource) => resource.kind === 'note' && resource.sourceId === noteId
       )?.id,
     stageNoteDocument,
@@ -489,7 +500,7 @@ export const useStore = create<Store>((set, get) => {
   }
   // <<< integration:note-capture-editing
 
-  const studioPending = new Map<string, { text: string; resolve: (t: string) => void; reject: (e: Error) => void }>()
+  const studioPending = new Map<string, { text: string; onDelta?: (delta: string) => void; resolve: (t: string) => void; reject: (e: Error) => void }>()
   const pendingAutoCompact = new Map<string, { sessionId: string; shouldAutoCompact: boolean }>()
 
   return {
@@ -741,9 +752,9 @@ export const useStore = create<Store>((set, get) => {
     },
 
     setView: (view, initialLibraryFilter = 'all') => set({ view, initialLibraryFilter }),
-    notify: (text, tone = 'info') => {
+    notify: (text, tone = 'info', action) => {
       const id = uid()
-      set((s) => ({ toasts: [...s.toasts.filter((t) => t.text !== text || t.tone !== tone), { id, text, tone }] }))
+      set((s) => ({ toasts: [...s.toasts.filter((t) => t.text !== text || t.tone !== tone), { id, text, tone, action }] }))
     },
     dismissToast: (id) => set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) })),
 
@@ -1549,30 +1560,36 @@ export const useStore = create<Store>((set, get) => {
     },
 
     insertCapture: async (command) => {
-      const state = get()
-      const note = state.notes.find((item) => item.id === command.targetNoteId)
-      if (!note) throw new Error('目标笔记不存在')
-      await ensureResource({ kind: 'note', sourceId: note.id, title: note.title })
       const operationId = command.operationId ?? uid()
-      const before = note.body
-      const result = await get().transactions.run(operationId, (tx) =>
-        noteInsert.insertCapture({ ...command, operationId }, tx)
-      )
-      const after = get().notes.find((item) => item.id === note.id)
+      const { targetNoteId: id, newNote } = command
+      const previous = noteInsert.appliedResult(operationId)
+      if (previous) return previous
+      const note = get().notes.find(item => item.id === id)
+      if (!newNote && !note) throw new Error('目标笔记不存在')
+      if (!newNote && note) await ensureResource({ kind: 'note', sourceId: id, title: note.title })
+      const before = note?.body ?? ''
+      const result = await get().transactions.run(operationId, async (tx) => {
+        if (newNote) {
+          if (newNote.courseId && !get().courses.some(c => c.id === newNote.courseId)) throw new Error('请选择有效的课程。')
+          await resourceRegistry.ensureResource({ kind: 'note', sourceId: id, title: newNote.title }, tx)
+        }
+        return noteInsert.insertCapture({ ...command, operationId }, tx)
+      })
+      const after = get().notes.find(item => item.id === id)
       if (after) {
         noteSessions.acceptExternalChange(
-          note.id,
+          id,
           before,
           after.body,
-          get().noteBlocks[note.id],
-          get().notePositions[note.id],
+          get().noteBlocks[id],
+          get().notePositions[id],
           operationId
         )
       }
-      useNoteUi.getState().setTargetNote(note.id)
-      const committedPosition = get().notePositions[note.id]
+      useNoteUi.getState().setTargetNote(id)
+      const committedPosition = get().notePositions[id]
       if (committedPosition?.selection) {
-        useNoteUi.getState().requestCaret(note.id, committedPosition.selection.from)
+        useNoteUi.getState().requestCaret(id, committedPosition.selection.from)
       }
       return result
     },
@@ -2339,13 +2356,16 @@ export const useStore = create<Store>((set, get) => {
       const studioReq = studioPending.get(event.reqId)
       if (studioReq) {
         if (event.type === 'delta') {
-          studioReq.text += event.delta || ''
+          const delta = event.delta || ''
+          studioReq.text += delta
+          studioReq.onDelta?.(delta)
           return
         }
+        if (event.type === 'reasoning' || event.type === 'tool') return
         studioPending.delete(event.reqId)
         if (event.type === 'done') {
           studioReq.resolve(event.text || studioReq.text)
-        } else {
+        } else if (event.type === 'error') {
           studioReq.reject(new Error(event.message || '生成失败'))
         }
         return
@@ -2713,23 +2733,36 @@ export const useStore = create<Store>((set, get) => {
     },
 
     runStudioAI: async (system, prompt) => {
+      return get().runStudioChat(system, [{ role: 'user', content: prompt }]).promise
+    },
+
+    runStudioChat: (system, messages, onDelta) => {
       const state = get()
       const active = activeRoute(state.connections, state.activeModel)
       if (!active || active.connection.protocol === 'demo' || !authReady(active.connection)) {
-        throw new Error('当前未配置可用模型服务，请先在「模型服务」配置，或体验 HCI 本地演示')
+        return {
+          reqId: '',
+          promise: Promise.reject(new Error('当前未配置可用模型服务，请先在「模型服务」配置'))
+        }
       }
       const reqId = uid()
-      return new Promise<string>((resolve, reject) => {
-        studioPending.set(reqId, { text: '', resolve, reject })
+      const promise = new Promise<string>((resolve, reject) => {
+        studioPending.set(reqId, { text: '', onDelta, resolve, reject })
         void window.cs.startAI(reqId, {
           route: routeOf(active.connection, active.model),
           system,
-          messages: [{ role: 'user', content: prompt }]
+          messages
         }).catch((err) => {
           studioPending.delete(reqId)
           reject(err instanceof Error ? err : new Error(String(err)))
         })
       })
+      return { reqId, promise }
+    },
+
+    cancelStudioAI: (reqId) => {
+      if (!reqId) return
+      window.cs.cancelAI(reqId)
     },
 
     setStudioCourse: (kind, id, courseId) => {

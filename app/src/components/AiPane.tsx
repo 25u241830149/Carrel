@@ -68,8 +68,9 @@ function ContextRing ({ ratio, warn }: { ratio: number; warn: boolean }) {
   )
 }
 
-export function AiPane ({ collapsed, onExpand, onCollapse }: {
+export function AiPane ({ collapsed, canCollapse = true, onExpand, onCollapse }: {
   collapsed: boolean
+  canCollapse?: boolean
   onExpand: () => void
   onCollapse: () => void
 }) {
@@ -249,7 +250,14 @@ export function AiPane ({ collapsed, onExpand, onCollapse }: {
       <div className="pane-head">
         <span className="pane-title">AI 学习助手</span>
         <span className="tool-spacer" />
-        <button type="button" className="icon-btn" title="收起 AI 区" aria-label="收起 AI 区" onClick={onCollapse}>
+        <button
+          type="button"
+          className="icon-btn"
+          disabled={!canCollapse}
+          title={canCollapse ? '收起 AI 区' : '至少保留一栏'}
+          aria-label="收起 AI 区"
+          onClick={onCollapse}
+        >
           <IconChevronRight />
         </button>
       </div>
