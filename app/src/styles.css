@@ -572,6 +572,7 @@ button.icon-danger:is(:hover, :focus-visible):not(:disabled) {
   border-radius: var(--radius-card);
   background: transparent;
 }
+.empty-block > .empty-spot-icon { margin-inline: auto; }
 .empty-block h2 { font-size: var(--type-panel); line-height: var(--leading-heading); font-weight: 600; }
 .empty-block p { margin: 8px auto 16px; max-width: 44ch; color: var(--muted); }
 
@@ -2269,7 +2270,9 @@ select option:focus-visible { outline: 1px solid var(--brand-primary); outline-o
   background: transparent;
   padding: 44px 0 40px;
   display: grid;
-  justify-items: start;
+  justify-items: center;
+  text-align: center;
+  text-wrap: balance;
   gap: 8px;
   max-width: 560px;
 }
