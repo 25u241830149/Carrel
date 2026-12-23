@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { displayTerm } from '../courses/terms'
 import { useCourseListUi } from '../courses/listUi'
 import { useStore } from '../store'
+import { openNewNote } from '../notes/openNote'
 import type { Session } from '../types'
 import { formatTime } from '../lib/format'
 import { Popover } from './Popover'
@@ -51,7 +52,6 @@ export function CoursePage () {
   const importDialog = useStore((s) => s.importDialog)
   const setSessionCourse = useStore((s) => s.setSessionCourse)
   const setNoteCourse = useStore((s) => s.setNoteCourse)
-  const createNote = useStore((s) => s.createNote)
   const selectNote = useStore((s) => s.selectNote)
   const setView = useStore((s) => s.setView)
   const renameCourse = useStore((s) => s.renameCourse)
@@ -470,10 +470,8 @@ export function CoursePage () {
             <button
               type="button"
               className="btn btn-small btn-primary"
-              onClick={() => {
-                createNote('未命名笔记', courseId)
-                setView('notes')
-              }}
+              aria-haspopup="dialog"
+              onClick={() => openNewNote({ courseId })}
             >
               新建笔记
             </button>

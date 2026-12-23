@@ -170,13 +170,13 @@ interface Store extends PersistedState {
   setReadingState: (resourceId: string, patch: ReadingStatePatch) => void
   // <<< integration:course-reading-annotation
 
-  createNote: (title?: string, courseId?: string | null, origin?: Note['origin']) => string
+  createNote: (title: string, courseId: string | null, origin?: Note['origin']) => string
   selectNote: (id: string) => void
   updateNote: (id: string, patch: Partial<Pick<Note, 'title' | 'body'>>) => void
   deleteNote: (id: string) => void
-  insertToNote: (noteId: string | null, markdown: string, refs?: Omit<NoteRef, 'id' | 'createdAt'>[]) => string
+  insertToNote: (noteId: string, markdown: string, refs?: Omit<NoteRef, 'id' | 'createdAt'>[]) => string
   insertSelectionToNote: () => void
-  insertAnswerToNote: (messageId: string) => void
+  insertAnswerToNote: (messageId: string, targetId: string) => void
   // >>> integration:note-capture-editing
   /** Single insert command for reader captures, AI drafts and in-note sources. */
   insertCapture: (command: InsertCaptureCommand) => Promise<InsertCaptureResult>
@@ -1485,7 +1485,7 @@ export const useStore = create<Store>((set, get) => {
     // <<< integration:course-reading-annotation
 
     // >>> integration:note-capture-editing
-    createNote: (title = '未命名笔记', courseId = null, origin) => {
+    createNote: (title, courseId, origin) => {
       const now = Date.now()
       const note: Note = { id: uid(), title, body: '', refs: [], createdAt: now, updatedAt: now, courseId, origin }
       set((s) => ({
@@ -1651,8 +1651,7 @@ export const useStore = create<Store>((set, get) => {
     },
 
     /** Legacy API: routes through the single insert command. */
-    insertToNote: (noteId, markdown, refs = []) => {
-      const id = noteId ?? get().createNote()
+    insertToNote: (id, markdown, refs = []) => {
       if (!get().notes.some((n) => n.id === id)) return id
       const placement = capturePlacement(get().notePositions[id], get().noteBlocks[id] ?? [])
       void (async () => {
@@ -1730,29 +1729,13 @@ export const useStore = create<Store>((set, get) => {
       })()
     },
 
-    /** Legacy API: direct answer insert, kept for callers that bypass the draft. */
-    insertAnswerToNote: (messageId) => {
+    /** Save to the confirmed note, independent of the last capture target or session course. */
+    insertAnswerToNote: (messageId, targetId) => {
       const message = get().messages.find((m) => m.id === messageId)
       if (!message) return
       const file = get().files.find((f) => f.id === message.fileId) ?? get().files.find((f) => f.id === get().workspace.activeTab)
-      const targetId = captureTargetNoteId(get().notes, get().workspace.activeNoteId, useNoteUi.getState().lastTargetNoteId)
-      if (!targetId) return
+      if (!get().notes.some(note => note.id === targetId)) return
       const session = get().sessions.find((item) => item.id === message.sessionId)
-      const targetNote = get().notes.find((item) => item.id === targetId)
-      if (session?.courseId && targetNote && !targetNote.courseId) {
-        set((s) => ({
-          notes: s.notes.map((note) =>
-            note.id === targetId
-              ? {
-                  ...note,
-                  courseId: session.courseId,
-                  origin: note.origin ?? { sessionId: session.id, fileId: message.fileId, page: message.page }
-                }
-              : note
-          )
-        }))
-        persist()
-      }
       const rawBody = stripCiteLines(message.content).trim()
       const plainBody = stripCiteMarkers(message.content)
       const citations = (message.citations ?? []).filter((citation) => citation.verified)

@@ -1,4 +1,5 @@
-import { useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { openNewNote } from '../notes/openNote'
 import { useStore } from '../store'
 import { NoteEditor } from './NoteEditor'
 import { CourseFilter } from './CourseFilter'
@@ -18,11 +19,18 @@ export function NotesPage () {
   const courses = useStore((s) => s.courses)
   const activeNoteId = useStore((s) => s.workspace.activeNoteId)
   const selectNote = useStore((s) => s.selectNote)
-  const createNote = useStore((s) => s.createNote)
   const noteTrash = useStore((s) => s.noteTrash)
   const restoreNote = useStore((s) => s.restoreNote)
   const [query, setQuery] = useState('')
   const [course, setCourse] = useState('all')
+
+  const newNote = useCallback(() => openNewNote({
+    courseId: courses.find(item => item.id === course)?.id ?? null,
+    onCreated: (_, courseId) => {
+      setQuery('')
+      if (!matchesCourse(course, courseId)) setCourse('all')
+    }
+  }), [courses, course])
 
   const selected = notes.find(note => note.id === activeNoteId) ?? notes[0]
   const filtered = useMemo(() => {
@@ -54,7 +62,7 @@ export function NotesPage () {
   return (
     <div className="page notes-page">
       {/* >>> integration:note-capture-editing */}
-      <NoteModuleHost />
+      <NoteModuleHost onNewNote={newNote} />
       {/* <<< integration:note-capture-editing */}
       <header className="page-head">
         <div>
@@ -73,7 +81,7 @@ export function NotesPage () {
               restoreNote(id)
             }}
           />
-          <button type="button" className="btn btn-primary" onClick={() => { clearFilter(); createNote() }}>
+          <button type="button" className="btn btn-primary" aria-haspopup="dialog" onClick={newNote}>
             新建笔记
           </button>
         </div>
@@ -129,7 +137,7 @@ export function NotesPage () {
               <img src="icons/empty-notes.png" className="empty-spot-icon" alt="" />
               <h2>还没有笔记</h2>
               <p>新建一篇笔记，或在阅读资料时选中文字加入笔记。</p>
-              <button type="button" className="btn btn-primary" onClick={() => createNote()}>
+              <button type="button" className="btn btn-primary" aria-haspopup="dialog" onClick={newNote}>
                 新建笔记
               </button>
             </div>

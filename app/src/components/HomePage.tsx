@@ -8,6 +8,7 @@ import { DocIcon, TypeBadge } from './TypeBadge'
 import { FilePreview } from './FilePreview'
 import { HomeCourses } from './HomeCourses'
 import { courseNameOf } from './CourseSelect'
+import { openNewNote } from '../notes/openNote'
 import { IconChevronRight, IconPlus } from './Icons'
 import '../pages-polish.css'
 
@@ -94,7 +95,6 @@ export function HomePage () {
   const importDialog = useStore((s) => s.importDialog)
   const setView = useStore((s) => s.setView)
   const selectNote = useStore((s) => s.selectNote)
-  const createNote = useStore((s) => s.createNote)
   const selectSession = useStore((s) => s.selectSession)
   const openCourse = useStore(s => s.openCourse)
 
@@ -218,7 +218,7 @@ export function HomePage () {
               ))}
             </ul>
           )}
-          <button type="button" className="link add-note" onClick={() => { createNote(); setView('notes') }}>
+          <button type="button" className="link add-note" aria-haspopup="dialog" onClick={() => openNewNote()}>
             <IconPlus size={13} />
             <span>新建笔记</span>
           </button>

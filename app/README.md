@@ -50,6 +50,7 @@ Electron 主进程 + React 渲染层的本地优先桌面应用。界面只负�
 
 ## 笔记
 
+- 新建笔记时先填写标题并选择所属课程，也可保留「未归类」。笔记页和学习空间支持 `Ctrl/Cmd + N`。从课程、资料或会话发起时会预选相应课程，确认创建前可修改，取消不会生成笔记。
 - 编辑器基于 TipTap v3 实现所见即所得块级编辑（`src/notes/WysiwygEditor.tsx`、`editorNodes.tsx`、`markdownCodec.ts`），底层持久化始终为标准 Markdown 文本，可随时切换源码视图编辑或导出。
 - 支持 `/` 块级菜单、选中文本悬浮格式条、KaTeX 行内/块级公式、表格、任务列表，以及 `[[` 笔记互链；课件摘录、聊天回答和互链笔记均渲染为可点击的 `csref:` 原子来源芯片。
 - 粘贴、拖拽或通过工具栏选取本地图片时，主进程将图片写入 `userData/note-assets/`，正文以 `note-asset:<id>` 引用，渲染层经 `notes:readImage` 与内存 Blob URL 缓存加载。

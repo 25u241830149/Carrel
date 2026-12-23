@@ -1,6 +1,15 @@
 /* Note module UI: capture menu, tabs, switcher, draft panel and feedback.
    Scoped with .note-* / .capture-* so nothing leaks into the shared shell. */
 
+/* Keep the title visible while choosing a course. */
+.note-course-select::picker(select) {
+  position-area: bottom;
+  position-try-fallbacks: none;
+  max-height: min(42vh, 340px, calc(100% - 18px));
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-strong) transparent;
+}
+
 /* Keep the note toolbar readable in the narrow side pane. */
 .note-toolbar .seg button,
 .note-toolbar .note-tools button,

@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type SyntheticEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type SyntheticEvent } from 'react'
 import { Panel, PanelGroup, PanelResizeHandle, type ImperativePanelHandle } from 'react-resizable-panels'
 import { useStore } from '../store'
 import { ReaderPane } from './ReaderPane'
@@ -7,6 +7,7 @@ import { NotePane } from './NotePane'
 import { RelationsDrawer } from './RelationsDrawer'
 import { relationsForDocument } from '../shared/services/relations'
 import { StudyStudio } from '../studio/StudyStudio'
+import { useNoteUi } from '../notes/ui'
 
 function PathName ({ name, onClick }: { name: string; onClick?: () => void }) {
   const [showName, setShowName] = useState(false)
@@ -66,6 +67,11 @@ export function Workspace () {
   const aiRef = useRef<ImperativePanelHandle>(null)
   const notesRef = useRef<ImperativePanelHandle>(null)
   const [collapsed, setCollapsed] = useState({ reader: false, ai: false, notes: false })
+
+  // A keyboard shortcut or the relations drawer can open a note while its pane is collapsed.
+  useEffect(() => useNoteUi.subscribe((next, prev) => {
+    if (next.focus && next.focus !== prev.focus && notesRef.current?.isCollapsed()) notesRef.current.expand()
+  }), [])
 
   const resetLayout = () => {
     readerRef.current?.resize(46)

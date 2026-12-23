@@ -53,7 +53,6 @@ export function NoteEditor ({ note, variant }: { note: Note; variant: 'pane' | '
   const areaRef = useRef<HTMLTextAreaElement>(null)
   const menuRef = useRef<HTMLDivElement>(null)
   const menuTriggerRef = useRef<HTMLButtonElement>(null)
-  const titleRef = useRef<HTMLInputElement>(null)
   const composingRef = useRef(false)
   const lastBodyRef = useRef(note.body)
   const [flash, setFlash] = useState('')
@@ -195,13 +194,6 @@ export function NoteEditor ({ note, variant }: { note: Note; variant: 'pane' | '
 
   useEffect(() => {
     if (!uiFocus || uiFocus.noteId !== note.id) return
-    if (uiFocus.target === 'title') {
-      requestAnimationFrame(() => {
-        titleRef.current?.focus()
-        titleRef.current?.select()
-      })
-      return
-    }
     const block = uiFocus.blockId ? (storedBlocks ?? []).find((item) => item.blockId === uiFocus.blockId) : undefined
     if (!sourceMode) {
       if (block?.text) {
@@ -305,7 +297,6 @@ export function NoteEditor ({ note, variant }: { note: Note; variant: 'pane' | '
           value={note.title}
           placeholder="笔记标题"
           aria-label="笔记标题"
-          ref={titleRef}
           onChange={(event) => updateNote(note.id, { title: event.target.value })}
         />
         <div className="note-head-meta">

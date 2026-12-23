@@ -21,6 +21,7 @@ import { capturePlacement, captureTargetNoteId, stripCiteMarkers } from '../note
 import { stripCiteLines } from '../lib/verify'
 import { CaptureDraftPanel } from '../notes/CaptureDraftPanel'
 import { useNoteUi } from '../notes/ui'
+import { openNewNote } from '../notes/openNote'
 import type { NoteSourceCandidate } from '../notes/contracts'
 // <<< integration:note-capture-editing
 
@@ -1052,16 +1053,16 @@ function Message ({ message }: { message: ChatMessage }) {
           <button
             type="button"
             className="link"
+            aria-haspopup="dialog"
             onClick={() => {
               const state = useStore.getState()
               const session = state.sessions.find((item) => item.id === message.sessionId)
-              const noteId = state.createNote(
-                session?.title ?? '会话笔记',
-                session?.courseId ?? null,
-                { sessionId: message.sessionId, fileId: message.fileId, page: message.page }
-              )
-              useNoteUi.getState().setTargetNote(noteId)
-              state.insertAnswerToNote(message.id)
+              openNewNote({
+                title: session?.title ?? '会话笔记',
+                courseId: session?.courseId ?? null,
+                origin: { sessionId: message.sessionId, fileId: message.fileId, page: message.page },
+                onCreated: id => state.insertAnswerToNote(message.id, id)
+              })
             }}
           >
             存为新笔记

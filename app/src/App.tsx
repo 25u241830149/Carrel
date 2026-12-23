@@ -11,6 +11,7 @@ import { Workspace } from './components/Workspace'
 import { SettingsModal } from './components/SettingsModal'
 import { Toasts } from './components/Toasts'
 import { ActionDialog } from './components/ActionDialog'
+import { NewNoteDialog } from './components/NewNoteDialog'
 import { EditMenu } from './components/EditMenu'
 import type { SaveDecision } from './types'
 // >>> integration:unified-content-index
@@ -173,6 +174,7 @@ export default function App () {
         {view === 'library' && <LibraryPage />}
         {view === 'notes' && <NotesPage />}
       </main>
+      <NewNoteDialog />
       {dragging && <div className="drop-hint">松开即可导入</div>}
       {settingsOpen && <SettingsModal />}
       {/* >>> integration:unified-content-index */}
