@@ -40,10 +40,11 @@ export function LibraryPage () {
   const restoreFile = useStore((s) => s.restoreFile)
   const revealFile = useStore((s) => s.revealFile)
   const setFileCourse = useStore((s) => s.setFileCourse)
+  const course = useStore((s) => s.libraryCourseFilter)
+  const setCourse = useStore((s) => s.setLibraryCourseFilter)
 
   const [query, setQuery] = useState('')
   const [type, setType] = useState<'all' | FileKind>('all')
-  const [course, setCourse] = useState('all')
   const [sort, setSort] = useState<'opened' | 'name'>('opened')
   const [selectedId, setSelectedId] = useState<string | null>(null)
 

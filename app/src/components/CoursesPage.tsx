@@ -1,16 +1,19 @@
 import { useState } from 'react'
 import { useStore } from '../store'
 import { formatTime } from '../lib/format'
+import {
+  TERM_SEASONS,
+  academicYearOptions,
+  currentAcademicTerm,
+  formatAcademicTerm,
+  groupCoursesByTerm,
+  type TermSeason
+} from '../lib/terms'
 import { recentActivity } from './CourseSelect'
 import { IconChevronRight, IconDisclosure } from './Icons'
 import { ActionDialog } from './ActionDialog'
+import { Select } from './Select'
 import '../pages-polish.css'
-
-function defaultTerm (): string {
-  const now = new Date()
-  const year = now.getFullYear()
-  return now.getMonth() + 1 >= 8 ? `${year} 秋` : `${year} 春`
-}
 
 export function CoursesPage () {
   const courses = useStore((s) => s.courses)
@@ -24,7 +27,7 @@ export function CoursesPage () {
 
   const active = courses.filter((course) => !course.archivedAt)
   const archived = courses.filter((course) => course.archivedAt)
-  const unfiled = files.filter((file) => !file.courseId)
+  const termGroups = groupCoursesByTerm(active)
 
   const stats = (id: string) => {
     const owned = files.filter((file) => file.courseId === id)
@@ -104,31 +107,20 @@ export function CoursesPage () {
         </section>
       ) : (
         <>
-          <section className="section">
-            <div className="section-head">
-              <h3>本学期</h3>
-            </div>
-            {active.length ? shelf(active) : <p className="muted">本学期还没有课程。</p>}
-          </section>
-
-          <section className="section">
-            <div className="section-head">
-              <h3>未归类</h3>
-            </div>
-            <button type="button" className="course-unfiled" onClick={() => openCourse(null)}>
-              <span className="course-unfiled-left">
-                <img src="icons/empty-library.png" className="course-unfiled-icon" alt="" aria-hidden="true" />
-                <span className="course-unfiled-main">
-                  <span className="course-unfiled-count">{unfiled.length} 份资料</span>
-                  <span className="course-unfiled-hint">还没归入任何课程</span>
-                </span>
-              </span>
-              <span className="muted course-unfiled-action">
-                <span>打开</span>
-                <IconChevronRight size={13} />
-              </span>
-            </button>
-          </section>
+          {termGroups.length ? (
+            termGroups.map((group) => (
+              <section key={group.key || 'unset'} className="section">
+                <div className="section-head">
+                  <h3>{group.label}</h3>
+                </div>
+                {shelf(group.items)}
+              </section>
+            ))
+          ) : (
+            <section className="section">
+              <p className="muted">还没有进行中的课程。</p>
+            </section>
+          )}
 
           {archived.length ? (
             <section className="section">
@@ -160,14 +152,17 @@ function NewCourseDialog ({ onClose, onCreate }: {
   onClose: () => void
   onCreate: (name: string, term: string) => void
 }) {
+  const initial = currentAcademicTerm()
+  const years = academicYearOptions()
   const [name, setName] = useState('')
-  const [term, setTerm] = useState(defaultTerm())
+  const [academicYear, setAcademicYear] = useState(initial.academicYear)
+  const [season, setSeason] = useState<TermSeason>(initial.season)
 
   return (
     <ActionDialog
       title="新建课程" action="创建" disabled={!name.trim()} onClose={onClose}
       onConfirm={() => {
-        onCreate(name, term)
+        onCreate(name, formatAcademicTerm(academicYear, season))
         onClose()
       }}
     >
@@ -175,10 +170,21 @@ function NewCourseDialog ({ onClose, onCreate }: {
         <span>名称</span>
         <input data-dialog-input value={name} onChange={(event) => setName(event.target.value)} placeholder="如 高等数学" />
       </label>
-      <label className="field">
+      <div className="field">
         <span>学期</span>
-        <input value={term} onChange={(event) => setTerm(event.target.value)} placeholder="如 2026 秋" />
-      </label>
+        <div className="term-picker-row">
+          <Select value={academicYear} onChange={(event) => setAcademicYear(event.target.value)} aria-label="学年">
+            {years.map((item) => (
+              <option key={item} value={item}>{item} 学年</option>
+            ))}
+          </Select>
+          <Select value={season} onChange={(event) => setSeason(event.target.value as TermSeason)} aria-label="春秋学期">
+            {TERM_SEASONS.map((item) => (
+              <option key={item.value} value={item.value}>{item.label}</option>
+            ))}
+          </Select>
+        </div>
+      </div>
     </ActionDialog>
   )
 }

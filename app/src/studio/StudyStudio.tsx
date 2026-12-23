@@ -11,14 +11,14 @@ import { activeRoute, authReady } from '../lib/providers'
 import { allocateBudget } from '../lib/contextEngine'
 import { currentDraft } from '../courses/questionDrafts'
 import { uid } from '../lib/format'
-import { capturePlacement, captureTargetNoteId } from '../notes/capture'
+import { capturePlacement } from '../notes/capture'
 import type { NoteSourceCandidate } from '../notes/contracts'
-import { useNoteUi } from '../notes/ui'
 import {
   buildGradingPrompt,
   buildHciDemoMindMap,
   buildHciDemoQuiz,
   buildMindMapPrompt,
+  buildQuizFollowUpSystemPrompt,
   buildQuizPrompt,
   gradeDemoSubjectiveAnswer,
   mapForDisplay,
@@ -30,9 +30,10 @@ import {
   serializeStudioSources,
   type StudioSourceInput
 } from './engine'
-import type { MindMapArtifact, MindMapNode, QuizQuestion, QuizSet, StudySourceRef } from './types'
+import type { MindMapArtifact, MindMapNode, QuizChatMessage, QuizQuestion, QuizSet, StudySourceRef } from './types'
 import { MindMapCanvas } from './MindMapCanvas'
 import { QuizRunner } from './QuizRunner'
+import { SaveToNoteDialog, type SaveToNotePayload } from './SaveToNoteDialog'
 import { IconClose, IconMinus, IconPlus, IconTrash } from '../components/Icons'
 import './studio.css'
 
@@ -94,6 +95,9 @@ export function StudyStudio ({
   const connections = useStore((s) => s.connections)
   const activeModel = useStore((s) => s.activeModel)
   const runStudioAI = useStore((s) => s.runStudioAI)
+  const runStudioChat = useStore((s) => s.runStudioChat)
+  const cancelStudioAI = useStore((s) => s.cancelStudioAI)
+  const createNote = useStore((s) => s.createNote)
   const saveQuiz = useStore((s) => s.saveQuiz)
   const updateQuizQuestion = useStore((s) => s.updateQuizQuestion)
   const deleteQuiz = useStore((s) => s.deleteQuiz)
@@ -140,6 +144,25 @@ export function StudyStudio ({
   const [gradingId, setGradingId] = useState<string | null>(null)
   const [activeQuizId, setActiveQuizId] = useState<string | null>(() => courseQuizzes[0]?.id ?? null)
   const [activeMapId, setActiveMapId] = useState<string | null>(() => courseMaps[0]?.id ?? null)
+  const [questionChats, setQuestionChats] = useState<Record<string, QuizChatMessage[]>>({})
+  const [chatStreaming, setChatStreaming] = useState<{ key: string; reqId: string; text: string } | null>(null)
+  const [chatErrors, setChatErrors] = useState<Record<string, string>>({})
+  const [saveDialog, setSaveDialog] = useState<{
+    mode: 'quiz' | 'mindmap'
+    question?: QuizQuestion
+    chat?: QuizChatMessage[]
+    initialMarkdown?: string
+    defaultTitle: string
+    source?: StudySourceRef
+    toast: string
+  } | null>(null)
+  const chatReqRef = useRef<string | null>(null)
+
+  useEffect(() => {
+    return () => {
+      if (chatReqRef.current) cancelStudioAI(chatReqRef.current)
+    }
+  }, [cancelStudioAI])
 
   const modal = variant === 'modal'
   const initialTab = useRef<HTMLButtonElement>(null)
@@ -350,16 +373,131 @@ export function StudyStudio ({
     void sendQuestion(questionText)
   }
 
-  const saveMarkdownWithSource = async (markdown: string, source?: StudySourceRef, toast = '已沉淀到笔记') => {
-    const state = useStore.getState()
-    const targetId = captureTargetNoteId(state.notes, state.workspace.activeNoteId, useNoteUi.getState().lastTargetNoteId)
-    if (!targetId) {
-      notify('请先新建一篇笔记', 'error')
-      return
+  const gatherFollowUpSourcesText = async (question: QuizQuestion): Promise<string> => {
+    const fileIdSet = new Set<string>(selectedFileIds)
+    const noteIdSet = new Set<string>(selectedNoteIds)
+    if (fileIdSet.size === 0 && activeQuiz) {
+      for (const id of activeQuiz.sourceFileIds) fileIdSet.add(id)
     }
+    if (noteIdSet.size === 0 && activeQuiz) {
+      for (const id of activeQuiz.sourceNoteIds) noteIdSet.add(id)
+    }
+    if (question.source?.kind === 'file') fileIdSet.add(question.source.id)
+    if (question.source?.kind === 'note') noteIdSet.add(question.source.id)
+
+    const blocks: string[] = []
+    const budget = Math.min(allocateBudget(route?.model.contextWindow).studioMaxChars, 10000)
+
+    if (question.source?.kind === 'file') {
+      const srcFile = files.find((f) => f.id === question.source!.id)
+      if (srcFile) {
+        let pages = textCache.get(srcFile.id)
+        if (!pages) {
+          const loaded = await window.cs.getText(srcFile.id).catch(() => null)
+          if (loaded) {
+            textCache.set(srcFile.id, loaded)
+            pages = loaded
+          }
+        }
+        if (pages && question.source.page) {
+          const idx = Math.max(0, Math.min(pages.length - 1, question.source.page - 1))
+          const excerpt = (pages[idx] ?? '').trim().slice(0, 2400)
+          if (excerpt) {
+            blocks.push(`=== 题目出处：${srcFile.name} · 第 ${question.source.page} 页 ===\n${excerpt}`)
+          }
+        }
+      }
+    }
+
+    const pickedFiles = courseFiles.filter((f) => fileIdSet.has(f.id))
+    const pickedNotes = notes.filter((n) => noteIdSet.has(n.id))
+    const resolvedFiles: StudioSourceInput['files'] = []
+    for (const file of pickedFiles) {
+      let pages = textCache.get(file.id)
+      if (!pages) {
+        const loaded = await window.cs.getText(file.id).catch(() => null)
+        if (loaded) {
+          textCache.set(file.id, loaded)
+          pages = loaded
+        }
+      }
+      if (pages?.length) resolvedFiles.push({ id: file.id, name: file.name, pages })
+    }
+    const extra = serializeStudioSources(
+      {
+        files: resolvedFiles,
+        notes: pickedNotes.map((n) => ({ id: n.id, title: n.title || '未命名笔记', body: n.body }))
+      },
+      Math.max(2000, budget - blocks.join('\n\n').length)
+    )
+    if (extra) blocks.push(extra)
+    return blocks.join('\n\n')
+  }
+
+  const handleSendQuizChat = async (question: QuizQuestion, text: string) => {
+    if (!activeQuiz || chatStreaming) return
+    const key = `${activeQuiz.id}:${question.id}`
+    const history = questionChats[key] ?? []
+    const nextMessages: QuizChatMessage[] = [...history, { role: 'user', content: text }]
+    setQuestionChats((prev) => ({ ...prev, [key]: nextMessages }))
+    setChatErrors((prev) => {
+      if (!prev[key]) return prev
+      const copy = { ...prev }
+      delete copy[key]
+      return copy
+    })
+    setChatStreaming({ key, reqId: '', text: '' })
+
+    try {
+      const sourcesText = await gatherFollowUpSourcesText(question)
+      const system = buildQuizFollowUpSystemPrompt(question, sourcesText)
+      const { reqId, promise } = runStudioChat(system, nextMessages, (delta) => {
+        setChatStreaming((curr) => (curr && curr.key === key ? { ...curr, text: curr.text + delta } : curr))
+      })
+      chatReqRef.current = reqId
+      setChatStreaming((curr) => (curr && curr.key === key ? { ...curr, reqId } : curr))
+      const reply = (await promise).trim()
+      if (reply) {
+        setQuestionChats((prev) => ({
+          ...prev,
+          [key]: [...nextMessages, { role: 'assistant', content: reply }]
+        }))
+      }
+    } catch (err) {
+      const message = (err as Error).message || '追问失败，请重试'
+      setChatErrors((prev) => ({ ...prev, [key]: message }))
+    } finally {
+      chatReqRef.current = null
+      setChatStreaming((curr) => (curr && curr.key === key ? null : curr))
+    }
+  }
+
+  const handleStopQuizChat = () => {
+    if (chatStreaming?.reqId) cancelStudioAI(chatStreaming.reqId)
+  }
+
+  const handleClearQuizChat = (questionId: string) => {
+    if (!activeQuiz) return
+    const key = `${activeQuiz.id}:${questionId}`
+    setQuestionChats((prev) => {
+      const copy = { ...prev }
+      delete copy[key]
+      return copy
+    })
+    setChatErrors((prev) => {
+      const copy = { ...prev }
+      delete copy[key]
+      return copy
+    })
+  }
+
+  const handleConfirmSaveToNote = async (payload: SaveToNotePayload, toastText: string) => {
+    const targetId = payload.targetNoteId ?? createNote(payload.newNoteTitle, courseId)
+    const state = useStore.getState()
     const candidates: NoteSourceCandidate[] = []
-    let content = markdown
-    if (source?.kind === 'file' && files.some((f) => f.id === source.id)) {
+    let content = payload.content
+    const source = payload.source
+    if (source?.kind === 'file' && state.files.some((f) => f.id === source.id)) {
       const res = await ensureResource({ kind: 'document', sourceId: source.id, title: source.title })
       candidates.push({
         resourceId: res.id,
@@ -368,7 +506,7 @@ export function StudyStudio ({
         selected: true
       })
       content += `\n\n[来源：${source.title}${source.page ? ` · 第 ${source.page} 页` : ''}](csref:NEW)`
-    } else if (source?.kind === 'note' && notes.some((n) => n.id === source.id) && source.id !== targetId) {
+    } else if (source?.kind === 'note' && state.notes.some((n) => n.id === source.id) && source.id !== targetId) {
       const res = await ensureResource({ kind: 'note', sourceId: source.id, title: source.title })
       candidates.push({
         resourceId: res.id,
@@ -386,23 +524,36 @@ export function StudyStudio ({
       sourceCandidates: candidates,
       operationId: uid()
     })
-    notify(toast)
+    setSaveDialog(null)
+    notify(toastText, 'info', {
+      label: '前往查看',
+      onClick: () => {
+        selectNote(targetId)
+        if (variant === 'modal') onClose?.()
+        else setView('notes')
+      }
+    })
   }
 
-  const handleSaveQuestionToNote = async (q: QuizQuestion) => {
-    const lines = [
-      `### 自测复盘：${q.prompt}`,
-      q.scenario ? `\n> **情景**：${q.scenario}` : '',
-      q.userAnswer ? `\n**我的作答**：${q.userAnswer}` : '',
-      q.grading ? `\n**评估（${q.grading.score} 分）**：${q.grading.feedback}` : '',
-      `\n**参考解析**：${q.referenceAnswer}`
-    ].filter(Boolean)
-    await saveMarkdownWithSource(lines.join('\n'), q.source, '已将题目与解析沉淀到笔记')
+  const handleSaveQuestionToNote = (q: QuizQuestion, chat: QuizChatMessage[]) => {
+    setSaveDialog({
+      mode: 'quiz',
+      question: q,
+      chat,
+      defaultTitle: activeQuiz?.title ? `${activeQuiz.title} · 复盘` : '自测复盘笔记',
+      source: q.source,
+      toast: '已沉淀到笔记'
+    })
   }
 
-  const handleSaveBranchToNote = async (node: MindMapNode) => {
-    const md = mindMapBranchToMarkdown(node)
-    await saveMarkdownWithSource(md, node.source, `已将「${node.label}」知识分支摘录到笔记`)
+  const handleSaveBranchToNote = (node: MindMapNode) => {
+    setSaveDialog({
+      mode: 'mindmap',
+      initialMarkdown: mindMapBranchToMarkdown(node),
+      defaultTitle: `${node.label} · 导图摘录`,
+      source: node.source,
+      toast: `已将「${node.label}」知识分支摘录到笔记`
+    })
   }
 
   const toggleId = (list: string[], id: string, setter: (next: string[]) => void) => {
@@ -432,6 +583,20 @@ export function StudyStudio ({
           <p className="action-subject">{pendingDelete.title}</p>
           <p>{pendingDelete.kind === '题库' ? '题目及答题记录' : '导图及所有分支'}将永久删除，无法恢复。原资料和笔记会保留。</p>
         </ActionDialog>
+      )}
+      {saveDialog && (
+        <SaveToNoteDialog
+          courseId={courseId}
+          notes={notes}
+          mode={saveDialog.mode}
+          question={saveDialog.question}
+          chat={saveDialog.chat}
+          initialMarkdown={saveDialog.initialMarkdown}
+          defaultTitle={saveDialog.defaultTitle}
+          source={saveDialog.source}
+          onClose={() => setSaveDialog(null)}
+          onConfirm={(payload) => void handleConfirmSaveToNote(payload, saveDialog.toast)}
+        />
       )}
       {modal ? (
         <div className="studio-modal-head">
@@ -603,11 +768,17 @@ export function StudyStudio ({
               <QuizRunner
                 quiz={activeQuiz}
                 gradingId={gradingId}
+                questionChats={questionChats}
+                chatStreaming={chatStreaming ? { key: chatStreaming.key, text: chatStreaming.text } : null}
+                chatErrors={chatErrors}
+                canUseAI={!isDemoModel}
                 onSelectChoice={(qId, optIdx) => updateQuizQuestion(activeQuiz.id, qId, { userChoice: optIdx })}
                 onSubmitSubjective={(qId, ans) => void handleSubmitSubjective(qId, ans)}
                 onOpenSource={(src) => void handleOpenSource(src)}
-                onAskQuestion={(q) => void handleAskInWorkspace(`请结合课件深入讲解这道题的核心考点与易错处：${q.prompt}`, q.source)}
-                onSaveToNote={(q) => void handleSaveQuestionToNote(q)}
+                onSendChat={(q, text) => void handleSendQuizChat(q, text)}
+                onStopChat={handleStopQuizChat}
+                onClearChat={handleClearQuizChat}
+                onSaveToNote={(q, chat) => handleSaveQuestionToNote(q, chat)}
               />
             ) : (
               <div className="studio-blank">

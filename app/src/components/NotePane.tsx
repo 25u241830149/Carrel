@@ -8,8 +8,9 @@ import { useNoteUi } from '../notes/ui'
 import { relationsForDocument } from '../shared/services/relations'
 // <<< integration:note-capture-editing
 
-export function NotePane ({ collapsed, onExpand, onCollapse }: {
+export function NotePane ({ collapsed, canCollapse = true, onExpand, onCollapse }: {
   collapsed: boolean
+  canCollapse?: boolean
   onExpand: () => void
   onCollapse: () => void
 }) {
@@ -73,7 +74,14 @@ export function NotePane ({ collapsed, onExpand, onCollapse }: {
             >
               <IconSearch size={14} />
             </button>
-            <button type="button" className="icon-btn" title="收起笔记区" aria-label="收起笔记区" onClick={onCollapse}>
+            <button
+              type="button"
+              className="icon-btn"
+              disabled={!canCollapse}
+              title={canCollapse ? '收起笔记区' : '至少保留一栏'}
+              aria-label="收起笔记区"
+              onClick={onCollapse}
+            >
               <IconChevronRight size={14} />
             </button>
           </>

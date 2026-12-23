@@ -3,16 +3,16 @@ import { createPortal } from 'react-dom'
 import { useStore } from '../store'
 import { IconClose, IconNotice } from './Icons'
 
-function Message ({ id, text, tone }: { id: string; text: string; tone: 'info' | 'error' }) {
+function Message ({ id, text, tone, action }: { id: string; text: string; tone: 'info' | 'error'; action?: { label: string; onClick: () => void } }) {
   const dismiss = useStore((s) => s.dismissToast)
   const [hover, setHover] = useState(false)
   const [focused, setFocused] = useState(false)
   const error = tone === 'error'
   useEffect(() => {
     if (hover || focused) return
-    const timer = window.setTimeout(() => dismiss(id), error ? 6000 : 2800)
+    const timer = window.setTimeout(() => dismiss(id), error ? 6000 : action ? 5200 : 2800)
     return () => window.clearTimeout(timer)
-  }, [id, error, hover, focused, dismiss])
+  }, [id, error, action, hover, focused, dismiss])
 
   return (
     <div
@@ -22,6 +22,18 @@ function Message ({ id, text, tone }: { id: string; text: string; tone: 'info' |
     >
       <IconNotice error={error} size={17} />
       <span role={error ? 'alert' : 'status'}>{text}</span>
+      {action ? (
+        <button
+          type="button"
+          className="link toast-action"
+          onClick={() => {
+            action.onClick()
+            dismiss(id)
+          }}
+        >
+          {action.label}
+        </button>
+      ) : null}
       <button type="button" className="icon-btn" aria-label="关闭提示" title="关闭提示" onMouseDown={(e) => e.preventDefault()} onClick={() => dismiss(id)}>
         <IconClose size={14} />
       </button>
