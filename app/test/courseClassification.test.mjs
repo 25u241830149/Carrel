@@ -20,8 +20,8 @@ test('course filters split files and notes into complementary groups including l
 test('duplicate names show the semester and archived courses remain selectable', () => {
   assert.deepEqual(courseOptions(courses), [
     { id: 'ux', label: '人机交互' },
-    { id: 'math', label: '高等数学 · 2026 秋' },
-    { id: 'math-old', label: '高等数学 · 2026 春 · 已归档' }
+    { id: 'math', label: '高等数学 · 2026-2027 秋' },
+    { id: 'math-old', label: '高等数学 · 2025-2026 春 · 已归档' }
   ])
 })
 

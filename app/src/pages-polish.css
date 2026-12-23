@@ -89,6 +89,15 @@
 
 /* ---------- courses: list page ---------- */
 
+.term-picker-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 400px) {
+  .term-picker-row { grid-template-columns: minmax(0, 1fr); }
+}
 .action-dialog .term-select { color: var(--ink); }
 .term-select option[data-hint] { gap: 0; }
 .term-select option[data-hint]::after { content: attr(data-hint); }
