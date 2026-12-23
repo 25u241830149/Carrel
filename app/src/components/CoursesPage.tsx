@@ -114,7 +114,7 @@ export function CoursesPage () {
             <span className="course-group-count">{items.length} 门</span>
           </button>
         </h3>
-        {open && (items.length ? shelf(items, key === 'archived') : <p className="muted">本学期还没有课程。</p>)}
+        {open && (items.length ? shelf(items, key === 'archived') : <p className="muted">这个学期还没有课程。</p>)}
       </section>
     )
   }

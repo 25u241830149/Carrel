@@ -24,6 +24,7 @@ test('each course belongs to one semester or the archive without reordering card
   const { semesters, archived } = groupCourses(courses, '2026 秋')
   assert.deepEqual(semesters.map(({ key }) => key),
     ['2026 秋', '2027 春', '2027 秋', '2026 春', '2025 春', 'other', 'unspecified'])
+  assert.deepEqual(semesters.slice(0, 5).map(g => g.label), ['2026 秋', '2027 春', '2027 秋', '2026 春', '2025 春'])
   assert.deepEqual(semesters.filter(g => g.defaultOpen).map(g => g.key), ['2026 秋', 'unspecified'])
   assert.deepEqual(semesters[0].courses.map(c => c.id), [1, 5])
   assert.deepEqual(archived.courses, [courses[8]])
@@ -41,7 +42,7 @@ test('semester rollover leaves past courses active, and keeps the new term visib
 })
 
 test('legacy spellings share a group and display, without rewriting the original course', () => {
-  for (const term of ['2026 秋', '2026秋季', '2026 年秋季学期', '２０２６年 秋', '2026秋学期']) {
+  for (const term of ['2026 秋', '2026秋季', '2026 年秋季学期', '２０２６年 秋', '2026秋学期', '2026 秋（本学期）']) {
     assert.equal(displayTerm(term), '2026 秋')
   }
   const courses = [{ term: '2026年春季' }, { term: '2026 春' }, { term: '2020 秋' },

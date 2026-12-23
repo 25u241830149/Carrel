@@ -6,10 +6,11 @@ export function CourseTermBadge ({ term }: { term?: string }) {
   return label ? <span className="course-book-term">{label}</span> : null
 }
 
-export function TermSelect ({ value, onChange, original }: {
+export function TermSelect ({ value, onChange, original, markCurrent = false }: {
   value: string
   onChange: (term: string) => void
   original?: string
+  markCurrent?: boolean
 }) {
   const today = new Date()
   const current = currentTerm(today)
@@ -21,7 +22,9 @@ export function TermSelect ({ value, onChange, original }: {
       <span>学期</span>
       <Select className="term-select" data-dialog-input value={value} onChange={event => onChange(event.target.value)} aria-label="学期">
         {options.map(term => (
-          <option key={term} value={term}>{term === current ? `${term}（本学期）` : term}</option>
+          <option key={term} value={term} data-hint={markCurrent && term === current ? '（本学期）' : undefined}>
+            {term}
+          </option>
         ))}
         <option value="">不指定学期</option>
       </Select>

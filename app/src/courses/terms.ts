@@ -23,7 +23,7 @@ const standardTerm = /^\d{4} [春秋]$/
 export function displayTerm (value?: string): string {
   const text = value?.trim() ?? ''
   if (!text || text === '不指定学期' || text === '未指定学期') return ''
-  const match = /^(\d{4})年?([春秋])季?(?:学期)?$/.exec(text.normalize('NFKC').replace(/\s/g, ''))
+  const match = /^(\d{4})年?([春秋])季?(?:学期)?(?:\(本学期\))?$/.exec(text.normalize('NFKC').replace(/\s/g, ''))
   return match ? `${match[1]} ${match[2]}` : text
 }
 
@@ -62,9 +62,8 @@ export function groupCourses (courses: Course[], current: string) {
   const future = terms.filter(key => termOrder(key) > now).sort((a, b) => termOrder(a) - termOrder(b))
   const past = terms.filter(key => termOrder(key) < now).sort((a, b) => termOrder(b) - termOrder(a))
   const semesters = [
-    group(current, `本学期 · ${current}`, true),
-    ...future.map(key => group(key, `${key} · 未来学期`)),
-    ...past.map(key => group(key, key))
+    group(current, current, true),
+    ...future.concat(past).map(key => group(key, key))
   ]
   if (buckets.has('other')) semesters.push(group('other', '其他学期'))
   if (buckets.has('unspecified')) semesters.push(group('unspecified', '未指定学期', true))

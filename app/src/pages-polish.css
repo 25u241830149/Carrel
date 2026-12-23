@@ -90,7 +90,12 @@
 /* ---------- courses: list page ---------- */
 
 .action-dialog .term-select { color: var(--ink); }
+.term-select option[data-hint] { gap: 0; }
+.term-select option[data-hint]::after { content: attr(data-hint); }
 .term-select::picker(select) {
+  position-area: bottom;
+  position-try-fallbacks: none;
+  max-height: min(42vh, 340px, calc(100% - 18px));
   scrollbar-width: thin;
   scrollbar-color: var(--line-strong) transparent;
 }

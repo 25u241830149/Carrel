@@ -25,7 +25,7 @@ export function NewCourseDialog ({ onClose, onCreated }: {
         <span>名称</span>
         <input data-dialog-input value={name} onChange={(event) => setName(event.target.value)} placeholder="如 高等数学" />
       </label>
-      <TermSelect value={term} onChange={setTerm} />
+      <TermSelect value={term} onChange={setTerm} markCurrent />
     </ActionDialog>
   )
 }
