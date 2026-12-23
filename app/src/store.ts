@@ -37,13 +37,14 @@ import type {
 } from './shared/contracts/content'
 import {
   createAnchorService, createLinkService, createNavigationService, createResourceRegistry,
-  createTransactionService, type SharedDataPort
+  createTransactionService, draftOf, type SharedDataPort
 } from './shared/services'
 // >>> integration:note-capture-editing
 import { noteSessions } from './notes/session'
 import { createNoteInsertService, type NoteDocumentCommit } from './notes/insertService'
 import { ensureNoteState } from './notes/migrate'
 import { migrateCourseState } from './courses/migrate'
+import { withExistingCourse } from './courses/classification'
 import { restoreTrashedFile, trashFile } from './courses/fileTrash'
 import { planTrashPurge, type TrashEntry, type TrashKind } from './courses/purgeTrash'
 import { closeDocumentTab, questionBlockReason, sessionForFile } from './courses/documentTabs'
@@ -53,6 +54,7 @@ import {
   buildAnswerCaptureMarkdown, buildCaptureMarkdown, capturePlacement, captureTargetNoteId, sourceLabel, stripCiteMarkers
 } from './notes/capture'
 import { useNoteUi } from './notes/ui'
+import { closeNoteTab, openNoteTab, restoreNoteTabs } from './notes/tabs'
 import type {
   InsertCaptureCommand, InsertCaptureResult, NoteBlock, NoteSourceCandidate, WritingPosition
 } from './notes/contracts'
@@ -70,11 +72,12 @@ interface Toast { id: string; text: string; tone: 'info' | 'error'; action?: Toa
 interface Store extends PersistedState {
   hydrated: boolean
   view: View
+  initialLibraryFilter: 'all' | 'unfiled'
   officeConverters: OfficeConverterStatus | null
   convertingFiles: Record<string, boolean>
   /** Course shown by the course detail view; null is 未归类. */
   courseId: string | null
-  libraryCourseFilter: string
+  unfiledOrigin: 'home' | 'workspace' | 'courses'
   saveStatus: SaveStatus
   flushState: () => Promise<boolean>
   selection: {
@@ -110,9 +113,7 @@ interface Store extends PersistedState {
   openSettings: (connectionId?: string) => void
   closeSettings: () => void
   importDialog: (courseId?: string | null) => Promise<void>
-  setView: (view: View) => void
-  openLibrary: (courseFilter?: string) => void
-  setLibraryCourseFilter: (courseFilter: string) => void
+  setView: (view: View, initialLibraryFilter?: 'all' | 'unfiled') => void
   notify: (text: string, tone?: 'info' | 'error', action?: ToastAction) => void
   dismissToast: (id: string) => void
 
@@ -134,6 +135,7 @@ interface Store extends PersistedState {
   deleteSession: (id: string) => void
 
   importPaths: (paths: string[], courseId?: string | null) => Promise<void>
+  refreshFileAvailability: (id: string) => Promise<void>
   openFile: (id: string) => Promise<void>
   openFromLibrary: (id: string) => Promise<void>
   closeTab: (id: string) => void
@@ -170,13 +172,13 @@ interface Store extends PersistedState {
   setReadingState: (resourceId: string, patch: ReadingStatePatch) => void
   // <<< integration:course-reading-annotation
 
-  createNote: (title?: string, courseId?: string | null, origin?: Note['origin']) => string
+  createNote: (title: string, courseId: string | null, origin?: Note['origin']) => string
   selectNote: (id: string) => void
   updateNote: (id: string, patch: Partial<Pick<Note, 'title' | 'body'>>) => void
   deleteNote: (id: string) => void
-  insertToNote: (noteId: string | null, markdown: string, refs?: Omit<NoteRef, 'id' | 'createdAt'>[]) => string
+  insertToNote: (noteId: string, markdown: string, refs?: Omit<NoteRef, 'id' | 'createdAt'>[]) => string
   insertSelectionToNote: () => void
-  insertAnswerToNote: (messageId: string) => void
+  insertAnswerToNote: (messageId: string, targetId: string) => void
   // >>> integration:note-capture-editing
   /** Single insert command for reader captures, AI drafts and in-note sources. */
   insertCapture: (command: InsertCaptureCommand) => Promise<InsertCaptureResult>
@@ -212,6 +214,7 @@ interface Store extends PersistedState {
   ) => { reqId: string; promise: Promise<string> }
   cancelStudioAI: (reqId: string) => void
   saveQuiz: (quiz: QuizSet) => void
+  setStudioCourse: (kind: 'quiz' | 'mindmap', id: string, courseId: string | null) => void
   updateQuizQuestion: (quizId: string, questionId: string, patch: Partial<QuizQuestion>) => void
   deleteQuiz: (quizId: string) => void
   saveMindMap: (map: MindMapArtifact) => void
@@ -273,12 +276,6 @@ let pendingNoteDocument: NoteDocumentCommit | null = null
 function stageNoteDocument (doc: NoteDocumentCommit | null): void {
   pendingNoteDocument = doc
 }
-
-/** Most recently used note tabs, capped at five; dropping a tab keeps the note. */
-function nextTabs (tabs: string[] | undefined, id: string): string[] {
-  const rest = (tabs ?? []).filter((item) => item !== id)
-  return [...rest, id].slice(-5)
-}
 // <<< integration:note-capture-editing
 
 function starterNote (): Note {
@@ -324,7 +321,7 @@ function snapshot (state: Store): PersistedState {
 
 // >>> integration:course-reading-annotation
 /** Document Resource.id for an existing file; never a raw fileId. */
-function documentResourceId (state: { resources: Store['resources'] }, fileId: string): string | undefined {
+export function documentResourceId (state: { resources: Store['resources'] }, fileId: string): string | undefined {
   return Object.values(state.resources).find(
     (resource) => resource.kind === 'document' && resource.sourceId === fileId
   )?.id
@@ -396,9 +393,13 @@ export const useStore = create<Store>((set, get) => {
           resources: next.resources,
           anchors: next.anchors,
           links: next.links,
-          notes: state.notes.map((note) =>
-            note.id === staged.noteId ? { ...note, body: staged.body, updatedAt: Date.now() } : note
-          ),
+          notes: staged.newNote
+            ? [{ ...staged.newNote, id: staged.noteId, body: staged.body, refs: [],
+                createdAt: staged.position.updatedAt, updatedAt: staged.position.updatedAt }, ...state.notes]
+            : state.notes.map(note => note.id === staged.noteId ? { ...note, body: staged.body, updatedAt: Date.now() } : note),
+          workspace: staged.newNote
+            ? { ...state.workspace, ...openNoteTab(state.workspace, staged.noteId) }
+            : state.workspace,
           noteBlocks: { ...state.noteBlocks, [staged.noteId]: staged.blocks },
           notePositions: { ...state.notePositions, [staged.noteId]: staged.position }
         }))
@@ -478,8 +479,8 @@ export const useStore = create<Store>((set, get) => {
     readBlocks: (noteId) => noteSessions.get(noteId)?.blocks ?? get().noteBlocks[noteId] ?? [],
     readPosition: (noteId) => noteSessions.positionOf(noteId) ?? get().notePositions[noteId],
     readResource: (resourceId) => get().resources[resourceId],
-    readNoteResourceId: (noteId) =>
-      Object.values(get().resources).find(
+    readNoteResourceId: (noteId, tx) =>
+      Object.values(draftOf(tx, sharedPort).resources).find(
         (resource) => resource.kind === 'note' && resource.sourceId === noteId
       )?.id,
     stageNoteDocument,
@@ -551,10 +552,11 @@ export const useStore = create<Store>((set, get) => {
     // <<< integration:course-reading-annotation
     hydrated: false,
     view: 'home',
+    initialLibraryFilter: 'all',
+    unfiledOrigin: 'home',
     officeConverters: null,
     convertingFiles: {},
     courseId: null,
-    libraryCourseFilter: 'all',
     saveStatus: 'saved',
     flushState: async () => get().hydrated && saver.flush(),
     selection: null,
@@ -615,6 +617,8 @@ export const useStore = create<Store>((set, get) => {
           courses: saved.courses,
           sessions: saved.sessions
         })
+        const quizzes = (state.quizzes ?? []).map(q => withExistingCourse(q, migrated.courses))
+        const mindMaps = (state.mindMaps ?? []).map(m => withExistingCourse(m, migrated.courses))
         set({
           files: migrated.files,
           fileTrash: state.fileTrash ?? [],
@@ -636,14 +640,15 @@ export const useStore = create<Store>((set, get) => {
           resources: state.resources ?? {},
           anchors: state.anchors ?? {},
           links: state.links ?? {},
-          quizzes: state.quizzes ?? [],
-          mindMaps: state.mindMaps ?? [],
+          quizzes,
+          mindMaps,
           workspace: migrated.workspace,
           connections: connections.map((item) => withAuth(item, auth[item.id])),
           activeModel
         })
         // Persist the migrated courses/sessions once, so ids stay stable on next launch.
-        if (!Array.isArray(saved.courses) || migrated.sessions.length !== (saved.sessions?.length ?? 0)) persist(true)
+        if (!Array.isArray(saved.courses) || migrated.sessions.length !== (saved.sessions?.length ?? 0) ||
+          quizzes.some((q, i) => q !== state.quizzes?.[i]) || mindMaps.some((m, i) => m !== state.mindMaps?.[i])) persist(true)
         if (state.files.length) {
           const missing = await window.cs.missing(state.files.map((f) => f.path))
           set((s) => ({ files: s.files.map((f) => ({ ...f, missing: Boolean(missing[f.path]) })) }))
@@ -716,16 +721,11 @@ export const useStore = create<Store>((set, get) => {
         now: () => Date.now(),
         nextId: () => uid()
       })
-      const knownNotes = new Set(get().notes.map((note) => note.id))
-      const tabs = (get().workspace.noteTabs ?? []).filter((id) => knownNotes.has(id)).slice(-5)
       set({
         hydrated: true,
         noteBlocks: migrated.blocks,
         notePositions: migrated.positions,
-        workspace: {
-          ...get().workspace,
-          noteTabs: tabs.length > 0 ? tabs : get().notes.slice(0, 5).map((note) => note.id)
-        }
+        workspace: { ...get().workspace, ...restoreNoteTabs(get().workspace, get().notes) }
       })
       if (pendingMigration) {
         pendingMigration = false
@@ -751,16 +751,17 @@ export const useStore = create<Store>((set, get) => {
       void get().refreshStaleModels()
     },
 
-    setView: (view) => set({ view }),
-    openLibrary: (courseFilter = 'all') => set({ libraryCourseFilter: courseFilter, view: 'library' }),
-    setLibraryCourseFilter: (courseFilter) => set({ libraryCourseFilter: courseFilter }),
+    setView: (view, initialLibraryFilter = 'all') => set({ view, initialLibraryFilter }),
     notify: (text, tone = 'info', action) => {
       const id = uid()
       set((s) => ({ toasts: [...s.toasts.filter((t) => t.text !== text || t.tone !== tone), { id, text, tone, action }] }))
     },
     dismissToast: (id) => set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) })),
 
-    openCourse: (id) => set({ courseId: id, view: 'course' }),
+    openCourse: (id) => set(s => ({
+      courseId: id, view: 'course',
+      unfiledOrigin: s.view === 'workspace' || s.view === 'home' ? s.view : 'courses'
+    })),
 
     createCourse: (name, term) => {
       const id = uid()
@@ -780,7 +781,7 @@ export const useStore = create<Store>((set, get) => {
       set((s) => ({
         courses: s.courses.map((course) =>
           course.id === id
-            ? { ...course, ...patch, name: (patch.name ?? course.name).trim() || course.name }
+            ? { ...course, ...patch, name: patch.name?.trim() || course.name }
             : course
         )
       }))
@@ -808,9 +809,11 @@ export const useStore = create<Store>((set, get) => {
       const used =
         state.files.some((file) => file.courseId === id) ||
         state.sessions.some((session) => session.courseId === id) ||
-        state.notes.some((note) => note.courseId === id)
+        state.notes.some((note) => note.courseId === id) ||
+        state.quizzes.some((quiz) => quiz.courseId === id) ||
+        state.mindMaps.some((map) => map.courseId === id)
       // A course with content is only removable after it has been archived;
-      // its files, sessions and notes are released to 未归类, never deleted.
+      // all associated content is released to 未归类, never deleted.
       if (used && !course.archivedAt) {
         state.notify('先归档课程，再删除', 'error')
         return
@@ -822,6 +825,8 @@ export const useStore = create<Store>((set, get) => {
         noteTrash: s.noteTrash.map((note) => (note.courseId === id ? { ...note, courseId: null } : note)),
         sessions: s.sessions.map((session) => (session.courseId === id ? { ...session, courseId: null } : session)),
         notes: s.notes.map((note) => (note.courseId === id ? { ...note, courseId: null } : note)),
+        quizzes: s.quizzes.map((quiz) => (quiz.courseId === id ? { ...quiz, courseId: null } : quiz)),
+        mindMaps: s.mindMaps.map((map) => (map.courseId === id ? { ...map, courseId: null } : map)),
         courseId: s.courseId === id ? null : s.courseId,
         view: s.view === 'course' && s.courseId === id ? 'courses' : s.view
       }))
@@ -1099,6 +1104,21 @@ export const useStore = create<Store>((set, get) => {
       }
     },
 
+    refreshFileAvailability: async (id) => {
+      const file = get().files.find((f) => f.id === id)
+      if (!file) return
+      try {
+        const paths = await window.cs.missing([file.path])
+        const missing = paths[file.path]
+        if (typeof missing !== 'boolean' || missing === Boolean(file.missing)) return
+        // A later open or removal may have replaced the record while we checked.
+        if (!get().files.includes(file)) return
+        set((s) => ({ files: s.files.map((f) => f === file ? { ...f, missing } : f) }))
+      } catch {
+        // Keep the last known status. Opening the file will verify it again.
+      }
+    },
+
     openFromLibrary: async (id) => {
       const file = get().files.find((f) => f.id === id)
       if (!file) return
@@ -1112,11 +1132,13 @@ export const useStore = create<Store>((set, get) => {
           textCache.delete(id)
           set((s) => ({
             files: s.files.map((f) =>
-              f.id === id ? { ...f, changed: true, hash: info.hash, pdfPreview: undefined, previewError: undefined } : f
+              f.id === id ? { ...f, missing: false, changed: true, hash: info.hash, pdfPreview: undefined, previewError: undefined } : f
             )
           }))
           // <<< integration:course-reading-annotation
           get().notify('文件已在外部修改，已有标注可能错位', 'error')
+        } else if (file.missing) {
+          set((s) => ({ files: s.files.map((f) => f.id === id ? { ...f, missing: false } : f) }))
         }
       } catch {
         set((s) => ({ files: s.files.map((f) => (f.id === id ? { ...f, missing: true } : f)) }))
@@ -1140,7 +1162,8 @@ export const useStore = create<Store>((set, get) => {
       const next = Math.min(Math.max(1, Math.round(page)), total)
       set((s) => {
         // >>> integration:course-reading-annotation
-        const resourceId = documentResourceId(s, fileId)
+        // A reference can target the synthetic page 1 of a non-paged document.
+        const resourceId = file?.kind === 'md' || file?.kind === 'image' ? undefined : documentResourceId(s, fileId)
         const states = s.readingStates ?? {}
         const readingStates = resourceId
           ? {
@@ -1148,7 +1171,7 @@ export const useStore = create<Store>((set, get) => {
               [resourceId]: patchReadingState(
                 states[resourceId] ?? createReadingState({ resourceId, zoom: s.workspace.zoom }),
                 // A previous page's scroll offset must not undo a navigation.
-                { location: { kind: 'page', page: next, scrollRatio: undefined } }
+                { location: { kind: 'page', page: next, scrollRatio: undefined, scrollLeftRatio: undefined, fitsViewport: undefined } }
               )
             }
           : states
@@ -1463,12 +1486,12 @@ export const useStore = create<Store>((set, get) => {
     // <<< integration:course-reading-annotation
 
     // >>> integration:note-capture-editing
-    createNote: (title = '未命名笔记', courseId = null, origin) => {
+    createNote: (title, courseId, origin) => {
       const now = Date.now()
       const note: Note = { id: uid(), title, body: '', refs: [], createdAt: now, updatedAt: now, courseId, origin }
       set((s) => ({
         notes: [note, ...s.notes],
-        workspace: { ...s.workspace, activeNoteId: note.id, noteTabs: nextTabs(s.workspace.noteTabs, note.id) },
+        workspace: { ...s.workspace, ...openNoteTab(s.workspace, note.id) },
         noteBlocks: { ...s.noteBlocks, [note.id]: [] },
         notePositions: {
           ...s.notePositions,
@@ -1486,8 +1509,9 @@ export const useStore = create<Store>((set, get) => {
     },
 
     selectNote: (id) => {
+      if (!get().notes.some(note => note.id === id)) return
       set((s) => ({
-        workspace: { ...s.workspace, activeNoteId: id, noteTabs: nextTabs(s.workspace.noteTabs, id) }
+        workspace: { ...s.workspace, ...openNoteTab(s.workspace, id) }
       }))
       persist()
     },
@@ -1505,19 +1529,11 @@ export const useStore = create<Store>((set, get) => {
       const note = get().notes.find((item) => item.id === id)
       if (!note) return
       const deletedAt = Date.now()
-      set((s) => {
-        const notes = s.notes.filter((n) => n.id !== id)
-        const activeNoteId = s.workspace.activeNoteId === id ? notes[0]?.id ?? null : s.workspace.activeNoteId
-        return {
-          notes,
-          noteTrash: [{ ...note, deletedAt }, ...s.noteTrash],
-          workspace: {
-            ...s.workspace,
-            activeNoteId,
-            noteTabs: (s.workspace.noteTabs ?? []).filter((item) => item !== id)
-          }
-        }
-      })
+      set((s) => ({
+        notes: s.notes.filter((n) => n.id !== id),
+        noteTrash: [{ ...note, deletedAt }, ...s.noteTrash],
+        workspace: { ...s.workspace, ...closeNoteTab(s.workspace, id) }
+      }))
       persist()
       useNoteUi.getState().showUndo({ noteId: id, title: note.title || '未命名笔记', at: deletedAt })
     },
@@ -1529,7 +1545,7 @@ export const useStore = create<Store>((set, get) => {
       set((s) => ({
         notes: [note, ...s.notes],
         noteTrash: s.noteTrash.filter((item) => item.id !== id),
-        workspace: { ...s.workspace, activeNoteId: id, noteTabs: nextTabs(s.workspace.noteTabs, id) }
+        workspace: { ...s.workspace, ...openNoteTab(s.workspace, id) }
       }))
       if (useNoteUi.getState().undoBanner?.noteId === id) useNoteUi.getState().showUndo(null)
       persist()
@@ -1544,30 +1560,36 @@ export const useStore = create<Store>((set, get) => {
     },
 
     insertCapture: async (command) => {
-      const state = get()
-      const note = state.notes.find((item) => item.id === command.targetNoteId)
-      if (!note) throw new Error('目标笔记不存在')
-      await ensureResource({ kind: 'note', sourceId: note.id, title: note.title })
       const operationId = command.operationId ?? uid()
-      const before = note.body
-      const result = await get().transactions.run(operationId, (tx) =>
-        noteInsert.insertCapture({ ...command, operationId }, tx)
-      )
-      const after = get().notes.find((item) => item.id === note.id)
+      const { targetNoteId: id, newNote } = command
+      const previous = noteInsert.appliedResult(operationId)
+      if (previous) return previous
+      const note = get().notes.find(item => item.id === id)
+      if (!newNote && !note) throw new Error('目标笔记不存在')
+      if (!newNote && note) await ensureResource({ kind: 'note', sourceId: id, title: note.title })
+      const before = note?.body ?? ''
+      const result = await get().transactions.run(operationId, async (tx) => {
+        if (newNote) {
+          if (newNote.courseId && !get().courses.some(c => c.id === newNote.courseId)) throw new Error('请选择有效的课程。')
+          await resourceRegistry.ensureResource({ kind: 'note', sourceId: id, title: newNote.title }, tx)
+        }
+        return noteInsert.insertCapture({ ...command, operationId }, tx)
+      })
+      const after = get().notes.find(item => item.id === id)
       if (after) {
         noteSessions.acceptExternalChange(
-          note.id,
+          id,
           before,
           after.body,
-          get().noteBlocks[note.id],
-          get().notePositions[note.id],
+          get().noteBlocks[id],
+          get().notePositions[id],
           operationId
         )
       }
-      useNoteUi.getState().setTargetNote(note.id)
-      const committedPosition = get().notePositions[note.id]
+      useNoteUi.getState().setTargetNote(id)
+      const committedPosition = get().notePositions[id]
       if (committedPosition?.selection) {
-        useNoteUi.getState().requestCaret(note.id, committedPosition.selection.from)
+        useNoteUi.getState().requestCaret(id, committedPosition.selection.from)
       }
       return result
     },
@@ -1623,14 +1645,14 @@ export const useStore = create<Store>((set, get) => {
 
     closeNoteTab: (id) => {
       set((s) => ({
-        workspace: { ...s.workspace, noteTabs: (s.workspace.noteTabs ?? []).filter((item) => item !== id) }
+        workspace: { ...s.workspace, ...closeNoteTab(s.workspace, id) }
       }))
+      if (useNoteUi.getState().lastTargetNoteId === id) useNoteUi.setState({ lastTargetNoteId: null })
       persist()
     },
 
     /** Legacy API: routes through the single insert command. */
-    insertToNote: (noteId, markdown, refs = []) => {
-      const id = noteId ?? get().createNote()
+    insertToNote: (id, markdown, refs = []) => {
       if (!get().notes.some((n) => n.id === id)) return id
       const placement = capturePlacement(get().notePositions[id], get().noteBlocks[id] ?? [])
       void (async () => {
@@ -1663,11 +1685,16 @@ export const useStore = create<Store>((set, get) => {
 
     /** Legacy API: reader selection capture through the single insert command. */
     insertSelectionToNote: () => {
-      const { selection, files } = get()
+      const { selection, files, view, workspace } = get()
       if (!selection) return
       const file = files.find((f) => f.id === selection.fileId)
       if (!file) return
-      const targetId = captureTargetNoteId(get().notes, get().workspace.activeNoteId, useNoteUi.getState().lastTargetNoteId)
+      if (view === 'workspace' && !workspace.activeNoteId) {
+        useNoteUi.getState().openCapture({ fileId: file.id, fileName: file.name, page: selection.page, text: selection.text })
+        set({ selection: null })
+        return
+      }
+      const targetId = captureTargetNoteId(get().notes, workspace.activeNoteId, useNoteUi.getState().lastTargetNoteId)
       if (!targetId) {
         get().notify('先新建一份笔记', 'error')
         return
@@ -1708,29 +1735,13 @@ export const useStore = create<Store>((set, get) => {
       })()
     },
 
-    /** Legacy API: direct answer insert, kept for callers that bypass the draft. */
-    insertAnswerToNote: (messageId) => {
+    /** Save to the confirmed note, independent of the last capture target or session course. */
+    insertAnswerToNote: (messageId, targetId) => {
       const message = get().messages.find((m) => m.id === messageId)
       if (!message) return
       const file = get().files.find((f) => f.id === message.fileId) ?? get().files.find((f) => f.id === get().workspace.activeTab)
-      const targetId = captureTargetNoteId(get().notes, get().workspace.activeNoteId, useNoteUi.getState().lastTargetNoteId)
-      if (!targetId) return
+      if (!get().notes.some(note => note.id === targetId)) return
       const session = get().sessions.find((item) => item.id === message.sessionId)
-      const targetNote = get().notes.find((item) => item.id === targetId)
-      if (session?.courseId && targetNote && !targetNote.courseId) {
-        set((s) => ({
-          notes: s.notes.map((note) =>
-            note.id === targetId
-              ? {
-                  ...note,
-                  courseId: session.courseId,
-                  origin: note.origin ?? { sessionId: session.id, fileId: message.fileId, page: message.page }
-                }
-              : note
-          )
-        }))
-        persist()
-      }
       const rawBody = stripCiteLines(message.content).trim()
       const plainBody = stripCiteMarkers(message.content)
       const citations = (message.citations ?? []).filter((citation) => citation.verified)
@@ -2754,9 +2765,17 @@ export const useStore = create<Store>((set, get) => {
       window.cs.cancelAI(reqId)
     },
 
+    setStudioCourse: (kind, id, courseId) => {
+      if (courseId !== null && !get().courses.some(course => course.id === courseId)) return
+      set(s => kind === 'quiz'
+        ? { quizzes: s.quizzes.map(q => q.id === id ? { ...q, courseId } : q) }
+        : { mindMaps: s.mindMaps.map(m => m.id === id ? { ...m, courseId } : m) })
+      persist()
+    },
+
     saveQuiz: (quiz) => {
       set((s) => ({
-        quizzes: [quiz, ...s.quizzes.filter((q) => q.id !== quiz.id)]
+        quizzes: [withExistingCourse(quiz, s.courses), ...s.quizzes.filter((q) => q.id !== quiz.id)]
       }))
       persist()
     },
@@ -2783,7 +2802,7 @@ export const useStore = create<Store>((set, get) => {
 
     saveMindMap: (map) => {
       set((s) => ({
-        mindMaps: [map, ...s.mindMaps.filter((m) => m.id !== map.id)]
+        mindMaps: [withExistingCourse(map, s.courses), ...s.mindMaps.filter((m) => m.id !== map.id)]
       }))
       persist()
     },

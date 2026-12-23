@@ -8,6 +8,7 @@ import { relationsForDocument, relationsForNote } from '../shared/services/relat
 import { formatTime, truncate } from '../lib/format'
 import { IconClose, IconPlus } from './Icons'
 import { useNoteUi } from '../notes/ui'
+import { openNewNote } from '../notes/openNote'
 import '../relations.css'
 
 type DrawerTab = 'file' | 'note'
@@ -25,7 +26,6 @@ export function RelationsDrawer ({ open, onClose }: { open: boolean; onClose: ()
   const selectSession = useStore((s) => s.selectSession)
   const newSession = useStore((s) => s.newSession)
   const selectNote = useStore((s) => s.selectNote)
-  const createNote = useStore((s) => s.createNote)
   const setReaderPanel = useStore((s) => s.setReaderPanel)
   const navigation = useStore((s) => s.navigation)
   const openFile = useStore((s) => s.openFile)
@@ -34,7 +34,7 @@ export function RelationsDrawer ({ open, onClose }: { open: boolean; onClose: ()
   const notify = useStore((s) => s.notify)
 
   const activeFile = files.find((f) => f.id === workspace.activeTab) ?? null
-  const activeNote = notes.find((n) => n.id === workspace.activeNoteId) ?? notes[0] ?? null
+  const activeNote = notes.find((n) => n.id === workspace.activeNoteId)
   const [tab, setTab] = useState<DrawerTab>(() => (activeFile ? 'file' : 'note'))
 
   useEffect(() => {
@@ -160,10 +160,14 @@ export function RelationsDrawer ({ open, onClose }: { open: boolean; onClose: ()
                     <button
                       type="button"
                       className="link rel-mini-act"
-                      onClick={() => {
-                        createNote(`${activeFile.name.replace(/\.[^.]+$/, '')} · 笔记`, activeFile.courseId, { fileId: activeFile.id, page: workspace.pages[activeFile.id] ?? 1 })
-                        onClose()
-                      }}
+                      aria-haspopup="dialog"
+                      aria-label="为当前资料新建笔记"
+                      onClick={() => openNewNote({
+                        title: `${activeFile.name.replace(/\.[^.]+$/, '')} · 笔记`,
+                        courseId: activeFile.courseId,
+                        origin: { fileId: activeFile.id, page: workspace.pages[activeFile.id] ?? 1 },
+                        onCreated: onClose
+                      })}
                     >
                       <IconPlus size={12} /> 新建
                     </button>

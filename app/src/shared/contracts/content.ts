@@ -23,7 +23,7 @@ export interface ResourceRef {
 }
 
 export interface ResourceRegistry {
-  ensureResource(ref: ResourceRef): Promise<Resource>
+  ensureResource(ref: ResourceRef & { title?: string }, tx?: StateTransaction): Promise<Resource>
   getResource(resourceId: string): Resource | undefined
 }
 

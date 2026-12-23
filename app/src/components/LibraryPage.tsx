@@ -5,6 +5,8 @@ import { formatBytes, formatTime } from '../lib/format'
 import { DocIcon, TypeBadge } from './TypeBadge'
 import { FilePreview } from './FilePreview'
 import { Select } from './Select'
+import { CourseFilter } from './CourseFilter'
+import { matchesCourse } from '../courses/classification'
 import { RecoveryMenu } from './RecoveryMenu'
 import { FileTrashButton } from './TrashDialog'
 import { CourseSelect, courseNameOf } from './CourseSelect'
@@ -40,11 +42,10 @@ export function LibraryPage () {
   const restoreFile = useStore((s) => s.restoreFile)
   const revealFile = useStore((s) => s.revealFile)
   const setFileCourse = useStore((s) => s.setFileCourse)
-  const course = useStore((s) => s.libraryCourseFilter)
-  const setCourse = useStore((s) => s.setLibraryCourseFilter)
 
   const [query, setQuery] = useState('')
   const [type, setType] = useState<'all' | FileKind>('all')
+  const [course, setCourse] = useState<string>(() => useStore.getState().initialLibraryFilter)
   const [sort, setSort] = useState<'opened' | 'name'>('opened')
   const [selectedId, setSelectedId] = useState<string | null>(null)
 
@@ -53,7 +54,7 @@ export function LibraryPage () {
     return files
       .filter((file) =>
         (type === 'all' || file.kind === type) &&
-        (course === 'all' || (course === 'unfiled' ? !file.courseId : file.courseId === course)) &&
+        matchesCourse(course, file.courseId) &&
         (!keyword || file.name.toLowerCase().includes(keyword))
       )
       .sort((a, b) => (sort === 'name' ? a.name.localeCompare(b.name, 'zh-CN') : b.lastOpenedAt - a.lastOpenedAt))
@@ -122,13 +123,7 @@ export function LibraryPage () {
             </label>
             <label className="lib-select">
               <span className="lib-select-label">课程</span>
-              <Select value={course} onChange={(event) => setCourse(event.target.value)} aria-label="按课程筛选">
-                <option value="all">全部</option>
-                <option value="unfiled">未归类</option>
-                {courses.map((item) => (
-                  <option key={item.id} value={item.id}>{item.name}</option>
-                ))}
-              </Select>
+              <CourseFilter kind="资料" value={course} onChange={setCourse} />
             </label>
             <label className="lib-select">
               <span className="lib-select-label">排序</span>

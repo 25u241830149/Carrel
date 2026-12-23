@@ -1,9 +1,13 @@
 import { useState } from 'react'
+import { displayTerm } from '../courses/terms'
+import { useCourseListUi } from '../courses/listUi'
 import { useStore } from '../store'
+import { openNewNote } from '../notes/openNote'
 import type { Session } from '../types'
 import { formatTime } from '../lib/format'
 import { Popover } from './Popover'
 import { ActionDialog } from './ActionDialog'
+import { TermSelect } from './TermSelect'
 import { CourseSelect } from './CourseSelect'
 import { FileTrashButton } from './TrashDialog'
 import { DocIcon, TypeBadge } from './TypeBadge'
@@ -23,6 +27,8 @@ const TABS: { id: Tab; label: string }[] = [
 
 export function CoursePage () {
   const courseId = useStore((s) => s.courseId)
+  const origin = useStore(s => s.unfiledOrigin)
+  const back = courseId ? 'courses' : origin
   const courses = useStore((s) => s.courses)
   const files = useStore((s) => s.files)
   const sessions = useStore((s) => s.sessions)
@@ -35,6 +41,7 @@ export function CoursePage () {
   const quizzes = useStore((s) => s.quizzes)
   const mindMaps = useStore((s) => s.mindMaps)
   const openFile = useStore((s) => s.openFile)
+  const openCourse = useStore(s => s.openCourse)
   const newSession = useStore((s) => s.newSession)
   const selectSession = useStore((s) => s.selectSession)
   const renameSession = useStore((s) => s.renameSession)
@@ -43,10 +50,8 @@ export function CoursePage () {
   const restoreSession = useStore((s) => s.restoreSession)
   const deleteSession = useStore((s) => s.deleteSession)
   const importDialog = useStore((s) => s.importDialog)
-  const setFileCourse = useStore((s) => s.setFileCourse)
   const setSessionCourse = useStore((s) => s.setSessionCourse)
   const setNoteCourse = useStore((s) => s.setNoteCourse)
-  const createNote = useStore((s) => s.createNote)
   const selectNote = useStore((s) => s.selectNote)
   const setView = useStore((s) => s.setView)
   const renameCourse = useStore((s) => s.renameCourse)
@@ -54,18 +59,21 @@ export function CoursePage () {
   const restoreCourse = useStore((s) => s.restoreCourse)
   const deleteCourse = useStore((s) => s.deleteCourse)
 
-  const [tab, setTab] = useState<Tab>('files')
+  const [tab, setTab] = useState<Tab>(courseId ? 'files' : 'sessions')
   const [renamingCourse, setRenamingCourse] = useState(false)
   const [draftName, setDraftName] = useState('')
+  const [draftTerm, setDraftTerm] = useState<string | null>(null)
   const [editingSession, setEditingSession] = useState<string | null>(null)
   const [showArchived, setShowArchived] = useState(false)
   const [pending, setPending] = useState<{ kind: 'course' | 'session'; id: string; title: string } | null>(null)
 
   const course = courses.find((item) => item.id === courseId) ?? null
+  const term = displayTerm(course?.term)
   const courseFiles = files
     .filter((file) => (file.courseId ?? null) === courseId)
     .sort((a, b) => b.lastOpenedAt - a.lastOpenedAt)
   const courseSessions = sessions.filter((session) => (session.courseId ?? null) === courseId)
+  const studioCount = quizzes.filter(q => q.courseId === courseId).length + mindMaps.filter(m => m.courseId === courseId).length
   const activeSessions = courseSessions
     .filter((session) => !session.archivedAt)
     .sort((a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)) || b.updatedAt - a.updatedAt)
@@ -107,12 +115,36 @@ export function CoursePage () {
     if (value.trim() && value.trim() !== session.title) renameSession(session.id, value)
   }
 
+  const sessionCourse = (session: Session) => (
+    <CourseSelect
+      value={session.courseId}
+      onChange={(id) => setSessionCourse(session.id, id)}
+      className="session-course"
+      label="移到课程"
+    />
+  )
+
   const confirmDeleteCourse = () => {
     if (course) setPending({ kind: 'course', id: course.id, title: course.name })
   }
 
   return (
     <div className={`page course-page${tab === 'studio' ? ' course-studio' : ''}`}>
+      {course && draftTerm !== null && (
+        <ActionDialog
+          title="修改学期" action="保存" disabled={draftTerm === term}
+          onClose={() => setDraftTerm(null)}
+          onConfirm={() => {
+            const updated = { term: draftTerm || undefined }
+            renameCourse(course.id, updated)
+            useCourseListUi.getState().reveal({ ...course, ...updated })
+            setDraftTerm(null)
+          }}
+        >
+          <p className="action-subject">{course.name}</p>
+          <TermSelect value={draftTerm} original={term} onChange={setDraftTerm} />
+        </ActionDialog>
+      )}
       {pending && (
         <ActionDialog
           danger
@@ -127,15 +159,15 @@ export function CoursePage () {
         >
           <p className="action-subject">{pending.title}</p>
           {pending.kind === 'course' ? (
-            <p>课程删除后无法恢复。关联的资料、会话和笔记会保留并移至「未归类」。</p>
+            <p>课程删除后无法恢复。关联的资料、会话、笔记、题库和导图会保留并移至「未归类」。</p>
           ) : (
             <p>会话及其全部消息和提问草稿将被删除，无法从回收站恢复。</p>
           )}
         </ActionDialog>
       )}
       <div className="course-back">
-        <button type="button" className="link icon-label" onClick={() => setView('courses')}>
-          <IconArrowLeft size={14} />课程
+        <button type="button" className="link icon-label" onClick={() => setView(back)}>
+          <IconArrowLeft size={14} />{back === 'workspace' ? '学习空间' : back === 'home' ? '首页' : '课程'}
         </button>
       </div>
 
@@ -164,8 +196,9 @@ export function CoursePage () {
             <h1>{course?.name ?? '未归类'}</h1>
           )}
           <p className="page-sub">
-            {course?.term ? `${course.term} · ` : ''}
-            {courseFiles.length} 份资料 · {courseSessions.length} 场会话 · {courseNotes.length} 篇笔记
+            {course
+              ? `${term || '未指定学期'} · ${courseFiles.length} 份资料 · ${courseSessions.length} 场会话 · ${courseNotes.length} 篇笔记`
+              : '在这里管理尚未归入课程的会话、题库和导图。'}
           </p>
         </div>
         {course ? (
@@ -203,7 +236,10 @@ export function CoursePage () {
               >
                 <span className="menu-name">重命名</span>
               </button>
-              {course.archivedAt || (!courseFiles.length && !courseSessions.length && !courseNotes.length) ? (
+              <button type="button" className="menu-item" aria-haspopup="dialog" onClick={() => setDraftTerm(term)}>
+                <span className="menu-name">修改学期</span>
+              </button>
+              {course.archivedAt || (!courseFiles.length && !courseSessions.length && !courseNotes.length && !studioCount) ? (
                 <button
                   type="button"
                   className="menu-item is-danger"
@@ -218,8 +254,8 @@ export function CoursePage () {
         ) : null}
       </header>
 
-      <div className="page-tabs" role="tablist" aria-label="课程内容">
-        {TABS.map((item) => (
+      <div className="page-tabs" role="tablist" aria-label={course ? '课程内容' : '未归类内容'}>
+        {TABS.filter(item => course || item.id === 'sessions' || item.id === 'studio').map((item) => (
           <button
             key={item.id}
             type="button"
@@ -236,8 +272,7 @@ export function CoursePage () {
                   ? courseSessions.length
                   : item.id === 'notes'
                     ? courseNotes.length
-                    : quizzes.filter((q) => (q.courseId ?? null) === courseId).length +
-                      mindMaps.filter((m) => (m.courseId ?? null) === courseId).length}
+                    : studioCount}
             </span>
           </button>
         ))}
@@ -245,7 +280,7 @@ export function CoursePage () {
 
       {tab === 'studio' ? (
         <section className="section">
-          <StudyStudio courseId={courseId} variant="page" />
+          <StudyStudio courseId={courseId} onCourseChange={openCourse} variant="page" />
         </section>
       ) : null}
 
@@ -266,13 +301,12 @@ export function CoursePage () {
               </button>
             </div>
           ) : (
-            <table className={`table course-table${courseId ? '' : ' is-unfiled'}`}>
+            <table className="table course-table">
               <thead>
                 <tr>
                   <th scope="col">名称</th>
                   <th scope="col">关联</th>
                   <th scope="col" className="num">页数</th>
-                  {courseId ? null : <th scope="col">课程</th>}
                   <th scope="col">最近打开</th>
                   <th scope="col" aria-label="操作" />
                 </tr>
@@ -298,14 +332,6 @@ export function CoursePage () {
                       </div>
                     </td>
                     <td className="num muted">{file.pageCount > 0 ? file.pageCount : '—'}</td>
-                    {courseId ? null : (
-                      <td>
-                        <CourseSelect
-                          value={file.courseId}
-                          onChange={(id) => setFileCourse(file.id, id)}
-                        />
-                      </td>
-                    )}
                     <td className="muted">{formatTime(file.lastOpenedAt)}</td>
                     <td className="row-actions">
                       <FileTrashButton file={file} />
@@ -374,12 +400,7 @@ export function CoursePage () {
                           </span>
                         </button>
                       )}
-                      <CourseSelect
-                        value={session.courseId}
-                        onChange={(id) => setSessionCourse(session.id, id)}
-                        className="session-course"
-                        label="移到课程"
-                      />
+                      {sessionCourse(session)}
                       <div className="session-actions">
                         <button
                           type="button"
@@ -416,6 +437,7 @@ export function CoursePage () {
                               {scopeLabel(session)} · {messages.filter((message) => message.sessionId === session.id).length} 条
                             </span>
                           </button>
+                          {sessionCourse(session)}
                           <div className="session-actions">
                             <button type="button" title="恢复" aria-label="恢复" onClick={() => restoreSession(session.id)}>
                               <IconRotateCcw size={14} />
@@ -448,10 +470,8 @@ export function CoursePage () {
             <button
               type="button"
               className="btn btn-small btn-primary"
-              onClick={() => {
-                createNote('未命名笔记', courseId)
-                setView('notes')
-              }}
+              aria-haspopup="dialog"
+              onClick={() => openNewNote({ courseId })}
             >
               新建笔记
             </button>

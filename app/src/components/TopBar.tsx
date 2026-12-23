@@ -13,6 +13,9 @@ const ITEMS = [
 
 export function TopBar () {
   const view = useStore((s) => s.view)
+  const courseId = useStore(s => s.courseId)
+  const origin = useStore(s => s.unfiledOrigin)
+  const current = view === 'course' ? (courseId ? 'courses' : origin) : view
   const files = useStore((s) => s.files)
   const activeTab = useStore((s) => s.workspace.activeTab)
   const setView = useStore((s) => s.setView)
@@ -31,7 +34,7 @@ export function TopBar () {
           <button
             key={item.id}
             type="button"
-            aria-current={(view === 'course' ? 'courses' : view) === item.id ? 'page' : undefined}
+            aria-current={current === item.id ? 'page' : undefined}
             onClick={() => setView(item.id)}
           >
             {item.label}

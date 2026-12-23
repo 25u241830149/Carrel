@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { textCache, useStore } from '../store'
 import { resumeReading } from '../reader/readingState'
+import { sameScrollPosition, type ScrollPosition } from '../reader/readingProgress'
 import type { Rect } from '../types'
 import { PdfViewer, type PdfPointPayload, type PdfRegionPayload, type PdfSelectPayload, type PdfViewState } from './PdfViewer'
 import { DocViewer } from './DocViewer'
@@ -129,7 +130,6 @@ export function ReaderPane ({ collapsed, canCollapse = true, onExpand, onCollaps
   const file = files.find((item) => item.id === workspace.activeTab)
   const ready = opened && opened.fileId === file?.id
   const resourceId = ready ? opened.resourceId : null
-  const scrollRatio = useStore((s) => resourceId ? s.readingStates?.[resourceId]?.location.scrollRatio : undefined)
   const pdfMode = isPdfMode(file)
   const pagedMode = isPagedFile(file)
   const converting = Boolean(file && convertingFiles[file.id])
@@ -319,25 +319,16 @@ export function ReaderPane ({ collapsed, canCollapse = true, onExpand, onCollaps
     if (state.ready) setViewReadyTick((tick) => tick + 1)
   }, [])
 
-  // Batch scrolling within a page, but flush the last measurement on tab change.
-  const pendingScroll = useRef<{ timer: ReturnType<typeof setTimeout>; save: () => void } | null>(null)
-  const handleScrollRatio = useCallback((ratio: number, measuredPage: number) => {
+  // PdfViewer measures once per frame. Keep the latest offset available to
+  // the home card and exit handler; the state saver debounces disk writes.
+  const handleScrollRatio = useCallback((position: ScrollPosition, measuredPage: number) => {
     if (!resourceId || !file) return
-    clearTimeout(pendingScroll.current?.timer)
-    const save = () => {
-      pendingScroll.current = null
-      const state = useStore.getState()
-      if (state.workspace.pages[file.id] !== measuredPage) return
-      if (state.readingStates?.[resourceId]?.location.scrollRatio === ratio) return
-      setReadingState(resourceId, { location: { scrollRatio: ratio } })
-    }
-    pendingScroll.current = { save, timer: setTimeout(save, 250) }
+    const state = useStore.getState()
+    if (state.workspace.pages[file.id] !== measuredPage) return
+    const last = state.readingStates?.[resourceId]?.location
+    if (sameScrollPosition(last, position)) return
+    setReadingState(resourceId, { location: position })
   }, [file, resourceId, setReadingState])
-
-  useEffect(() => () => {
-    clearTimeout(pendingScroll.current?.timer)
-    pendingScroll.current?.save()
-  }, [resourceId, collapsed, workspace.readerPanel])
 
   const fallbackDraft = (payload: PdfSelectPayload): SelectionDraft | null => {
     if (!file || !resourceId) return null
@@ -778,7 +769,7 @@ export function ReaderPane ({ collapsed, canCollapse = true, onExpand, onCollaps
                   void navigation.navigateToLink(linkId).catch((error: Error) => notify(error.message || '无法打开关联来源', 'error'))
                 }}
               />
-            ) : pdfMode && !ready ? null : pdfMode ? (
+            ) : (pdfMode || file.kind === 'md' || file.kind === 'image') && !ready ? null : pdfMode ? (
               <PdfViewer
                 key={file.id}
                 file={file}
@@ -789,7 +780,7 @@ export function ReaderPane ({ collapsed, canCollapse = true, onExpand, onCollaps
                 panMode={panMode}
                 focusQuote={focusQuote && focusQuote.fileId === file.id ? focusQuote : null}
                 searchTerm={searchOpen ? query.trim() : ''}
-                initialScrollRatio={scrollRatio}
+                initialPosition={resourceId ? useStore.getState().readingStates?.[resourceId]?.location : undefined}
                 overlay={overlay}
                 onSelect={handleSelect}
                 onAnnotationClick={handleAnnotationClick}
@@ -801,6 +792,7 @@ export function ReaderPane ({ collapsed, canCollapse = true, onExpand, onCollaps
             ) : (
               <DocViewer
                 file={file}
+                resourceId={resourceId}
                 zoom={zoom}
                 searchTerm={searchOpen ? query.trim() : ''}
                 matchIndex={matchAt}

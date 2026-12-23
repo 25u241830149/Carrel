@@ -5,6 +5,7 @@ import { textCache, useStore } from '../../store'
 import type { FileRec } from '../../types'
 import { markdownHeadingId, renderMarkdownDocument } from '../../lib/markdownDoc'
 import { useMarkdownImages } from './useMarkdownImages'
+import { useFlowPosition } from './useFlowPosition'
 import {
   captureContainerSelection,
   clearDomFindHighlights,
@@ -16,6 +17,7 @@ import {
 
 interface Props {
   file: FileRec
+  resourceId: string | null
   zoom: number
   searchTerm: string
   matchIndex: number
@@ -27,6 +29,7 @@ interface Props {
 
 export function MarkdownViewer ({
   file,
+  resourceId,
   zoom,
   searchTerm,
   matchIndex,
@@ -39,6 +42,7 @@ export function MarkdownViewer ({
   const [loading, setLoading] = useState<boolean>(() => !textCache.has(file.id))
   const [error, setError] = useState<string | null>(null)
   const contentRef = useRef<HTMLDivElement | null>(null)
+  const stageRef = useRef<HTMLDivElement>(null)
   const focus = useStore((s) => s.focusQuote?.fileId === file.id ? s.focusQuote : null)
   const rangesRef = useRef<Range[]>([])
 
@@ -77,6 +81,8 @@ export function MarkdownViewer ({
   const markup = useMemo(() => ({ __html: rendered.html }), [rendered.html])
 
   useMarkdownImages(contentRef, file.path, showSource || loading ? null : rendered.html)
+
+  useFlowPosition(resourceId, stageRef, contentRef, loading || error ? null : showSource ? 'source' : rendered.html)
 
   // Non-destructive find-in-page highlighting via CSS Custom Highlight API.
   useEffect(() => {
@@ -171,7 +177,7 @@ export function MarkdownViewer ({
         </aside>
       ) : null}
 
-      <div className="md-stage" onMouseUp={handleMouseUp}>
+      <div ref={stageRef} className="md-stage" onMouseUp={handleMouseUp}>
         {showSource ? (
           <div ref={contentRef} className="md-page md-source" style={{ maxWidth, fontSize: `${Math.max(12, fontSize - 1)}px` }}>
             <pre>{raw || ''}</pre>

@@ -13,6 +13,7 @@ import {
   IconGlobe, IconImage, IconPlus, IconRefresh, IconScope, IconSource, IconStack, IconStop
 } from './Icons'
 import { courseNameOf } from './CourseSelect'
+import { MoveToCourseDialog } from './MoveToCourseDialog'
 import { notesLinkedToMessage } from '../shared/services/relations'
 // >>> integration:note-capture-editing
 import { formatTime, uid } from '../lib/format'
@@ -20,6 +21,7 @@ import { capturePlacement, captureTargetNoteId, stripCiteMarkers } from '../note
 import { stripCiteLines } from '../lib/verify'
 import { CaptureDraftPanel } from '../notes/CaptureDraftPanel'
 import { useNoteUi } from '../notes/ui'
+import { openNewNote } from '../notes/openNote'
 import type { NoteSourceCandidate } from '../notes/contracts'
 // <<< integration:note-capture-editing
 
@@ -90,6 +92,8 @@ export function AiPane ({ collapsed, canCollapse = true, onExpand, onCollapse }:
   const stopAnswer = useStore((s) => s.stopAnswer)
   const newSession = useStore((s) => s.newSession)
   const selectSession = useStore((s) => s.selectSession)
+  const setSessionCourse = useStore(s => s.setSessionCourse)
+  const openCourse = useStore(s => s.openCourse)
   const setSessionScope = useStore((s) => s.setSessionScope)
   const setSessionNoteScope = useStore((s) => s.setSessionNoteScope)
   const setSessionIncludeAnnotations = useStore((s) => s.setSessionIncludeAnnotations)
@@ -112,6 +116,7 @@ export function AiPane ({ collapsed, canCollapse = true, onExpand, onCollapse }:
   const setInput = useStore((s) => s.setQuestionDraft)
   const input = draft?.text ?? ''
   const [sessionQuery, setSessionQuery] = useState('')
+  const [movingSession, setMovingSession] = useState<string | null>(null)
   const [summaryExpanded, setSummaryExpanded] = useState(false)
   const [plusSub, setPlusSub] = useState<'scope' | 'sources' | null>(null)
   const subCloseTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -138,6 +143,7 @@ export function AiPane ({ collapsed, canCollapse = true, onExpand, onCollapse }:
   const options = modelOptions(connections.filter((connection) => authReady(connection)))
   const scope = workspace.contextScope
   const activeSession = sessions.find((session) => session.id === workspace.activeSessionId)
+  const moveTarget = sessions.find(session => session.id === movingSession)
   const blocked = activeFile ? questionBlockReason(workspace.activeSessionId, activeSession, activeFile.id) : null
   const courseSessions = activeFile
     ? sessions
@@ -237,6 +243,10 @@ export function AiPane ({ collapsed, canCollapse = true, onExpand, onCollapse }:
 
   return (
     <section className="pane ai-pane">
+      {moveTarget && (
+        <MoveToCourseDialog kind="会话" title={moveTarget.title} courseId={moveTarget.courseId}
+          onMove={id => setSessionCourse(moveTarget.id, id)} onClose={() => setMovingSession(null)} />
+      )}
       <div className="pane-head">
         <span className="pane-title">AI 学习助手</span>
         <span className="tool-spacer" />
@@ -268,6 +278,16 @@ export function AiPane ({ collapsed, canCollapse = true, onExpand, onCollapse }:
           <button type="button" className="menu-item" onClick={() => newSession()}>
             <span className="menu-name">新建会话</span>
             <IconPlus className="menu-meta" size={14} />
+          </button>
+          {activeSession && (
+            <button type="button" className="menu-item" aria-haspopup="dialog" onClick={() => setMovingSession(activeSession.id)}>
+              <span className="menu-name">修改会话归属</span>
+              <span className="menu-meta">{courseNameOf(activeSession.courseId, courses)}</span>
+            </button>
+          )}
+          <button type="button" className="menu-item" onClick={() => openCourse(null)}>
+            <span className="menu-name">未归类会话</span>
+            <IconChevronRight className="menu-meta" size={14} />
           </button>
           <div className="menu-sep" />
           <input
@@ -1041,16 +1061,16 @@ function Message ({ message }: { message: ChatMessage }) {
           <button
             type="button"
             className="link"
+            aria-haspopup="dialog"
             onClick={() => {
               const state = useStore.getState()
               const session = state.sessions.find((item) => item.id === message.sessionId)
-              const noteId = state.createNote(
-                session?.title ?? '会话笔记',
-                session?.courseId ?? null,
-                { sessionId: message.sessionId, fileId: message.fileId, page: message.page }
-              )
-              useNoteUi.getState().setTargetNote(noteId)
-              state.insertAnswerToNote(message.id)
+              openNewNote({
+                title: session?.title ?? '会话笔记',
+                courseId: session?.courseId ?? null,
+                origin: { sessionId: message.sessionId, fileId: message.fileId, page: message.page },
+                onCreated: id => state.insertAnswerToNote(message.id, id)
+              })
             }}
           >
             存为新笔记

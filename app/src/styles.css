@@ -300,7 +300,7 @@ button.icon-danger:is(:hover, :focus-visible):not(:disabled) {
 .page-head > .btn,
 .page-head .recovery-actions > .btn,
 .page-head .course-actions .btn,
-.continue-actions .btn-primary { height: var(--control-height); }
+.continue-actions .btn { height: var(--control-height); }
 .btn-block { width: 100%; margin-top: 10px; }
 .add-note { display: inline-flex; align-items: center; margin-top: 12px; font-size: var(--type-control); }
 
@@ -572,6 +572,7 @@ button.icon-danger:is(:hover, :focus-visible):not(:disabled) {
   border-radius: var(--radius-card);
   background: transparent;
 }
+.empty-block > .empty-spot-icon { margin-inline: auto; }
 .empty-block h2 { font-size: var(--type-panel); line-height: var(--leading-heading); font-weight: 600; }
 .empty-block p { margin: 8px auto 16px; max-width: 44ch; color: var(--muted); }
 
@@ -612,6 +613,7 @@ button.icon-danger:is(:hover, :focus-visible):not(:disabled) {
 .notes-empty p { margin-bottom: 10px; }
 
 .notes-detail { min-width: 0; min-height: 0; display: flex; background: var(--bg-paper); }
+.notes-detail > .notes-empty { margin: auto; }
 .notes-detail .note-editor { flex: 1; }
 .notes-detail .note-text { min-height: 420px; }
 
@@ -868,6 +870,9 @@ button.ws-crumb:hover { color: var(--brand-primary); }
 .pdf-page:last-child { margin-bottom: 0; }
 .pdf-page.is-region-tool { cursor: crosshair; }
 .pdf-canvas { display: block; }
+/* While PDF.js redraws at a new scale, the previous layer sizes must not
+   enlarge the scroll range used to restore the reading position. */
+.pdf-page > .pdf-canvas, .pdf-page > .textLayer { max-width: 100%; max-height: 100%; }
 .pdf-loading { padding: 80px 0; text-align: center; color: var(--muted); font-size: var(--type-support); }
 .pdf-page-failed {
   position: absolute;
@@ -947,8 +952,8 @@ button.ws-crumb:hover { color: var(--brand-primary); }
 .doc-empty .row { display: flex; gap: 8px; margin-top: 6px; }
 .doc-error { color: var(--danger-text); }
 
-.image-stage { flex: 1; overflow: auto; background: var(--bg-pdf-stage); padding: 28px; display: flex; justify-content: center; align-items: flex-start; }
-.image-stage img { max-width: 100%; height: auto; background: var(--bg-paper); box-shadow: var(--shadow-panel); }
+.image-stage { flex: 1; overflow: auto; background: var(--bg-pdf-stage); padding: 28px; }
+.image-stage img { display: block; margin: 0 auto; max-width: none; height: auto; background: var(--bg-paper); box-shadow: var(--shadow-panel); }
 
 ::highlight(carrel-find) {
   background-color: rgba(217, 196, 143, 0.55);
@@ -2034,6 +2039,14 @@ select option::checkmark {
 select option:is(:hover, :focus-visible) { background: var(--bg-hover); }
 select option:checked { background: var(--brand-soft); color: var(--brand-strong); font-weight: 600; }
 select option:focus-visible { outline: 1px solid var(--brand-primary); outline-offset: -1px; }
+.course-filter option[value="unfiled"] + option { margin-top: 8px; position: relative; }
+.course-menu .menu-name { white-space: normal; overflow-wrap: anywhere; }
+.course-filter option[value="unfiled"] + option::before {
+  content: "";
+  position: absolute;
+  inset: -5px 6px auto;
+  border-top: 1px solid var(--divider);
+}
 @media (forced-colors: active) {
   select option:checked { background: Highlight; color: HighlightText; }
 }
@@ -2245,6 +2258,9 @@ select option:focus-visible { outline: 1px solid var(--brand-primary); outline-o
   white-space: nowrap;
 }
 .continue-meta { color: var(--muted); font-size: var(--type-support); }
+.continue-missing { display: grid; gap: var(--space-2); font-size: var(--type-support); }
+.continue-missing .flag { margin-right: var(--space-2); }
+.continue-path { color: var(--muted); overflow-wrap: anywhere; user-select: text; }
 .continue-card .progress { height: 2px; margin-top: 8px; background: #ece8df; }
 .continue-actions { display: flex; align-items: center; gap: var(--space-3); margin-top: var(--space-2); }
 .continue-progress { color: var(--faint); font-size: var(--type-meta); font-variant-numeric: tabular-nums; }
@@ -2255,7 +2271,9 @@ select option:focus-visible { outline: 1px solid var(--brand-primary); outline-o
   background: transparent;
   padding: 44px 0 40px;
   display: grid;
-  justify-items: start;
+  justify-items: center;
+  text-align: center;
+  text-wrap: balance;
   gap: 8px;
   max-width: 560px;
 }
@@ -2412,22 +2430,6 @@ select option:focus-visible { outline: 1px solid var(--brand-primary); outline-o
 .course-name-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .course-dot { width: 8px; height: 8px; border-radius: 50%; flex: 0 0 8px; }
 
-.course-unfiled {
-  width: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 13px 14px;
-  border: 1px solid var(--border-default);
-  border-radius: var(--radius-card);
-  background: var(--bg-surface);
-  color: var(--ink-2);
-  font-size: var(--type-body);
-  text-align: left;
-}
-.course-unfiled:hover { background: var(--bg-hover); border-color: var(--line-strong); }
-
 .course-back { display: flex; margin-bottom: var(--space-3); }
 .course-actions { margin-left: auto; display: flex; align-items: center; gap: 8px; }
 .page-head .course-actions .btn { margin-left: 0; }
@@ -2528,7 +2530,7 @@ select option:focus-visible { outline: 1px solid var(--brand-primary); outline-o
 .action-dialog .action-extra { margin-inline-end: auto; }
 .action-dialog .field { margin: 0; }
 .action-dialog .field + .field { margin-top: 12px; }
-.action-dialog .field input { color: var(--ink); }
+.action-dialog .field :is(input, select) { color: var(--ink); }
 .action-dialog .field + p { margin-top: 8px; }
 .modal-actions { display: flex; align-items: center; gap: 8px; }
 

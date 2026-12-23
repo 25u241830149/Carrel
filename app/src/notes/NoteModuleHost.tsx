@@ -7,21 +7,21 @@ import { WorkspaceTabs } from '../components/WorkspaceTabs'
 import { useStore } from '../store'
 import { truncate } from '../lib/format'
 import { CaptureMenu } from './CaptureMenu'
-import { newNoteAndFocusTitle, openNoteAt } from './openNote'
+import { openNewNote, openNoteAt } from './openNote'
 import { useNoteUi } from './ui'
 import './notes.css'
 import { useModalA11y } from '../lib/useModalA11y'
 
 const plain = (body: string) => body.replace(/[#>*`\n\-[\]()]/g, ' ').replace(/\s+/g, ' ').trim()
 
-export function NoteModuleHost () {
+export function NoteModuleHost ({ onNewNote = openNewNote }: { onNewNote?: () => void }) {
   const captureSource = useNoteUi((s) => s.captureSource)
   const closeCapture = useNoteUi((s) => s.closeCapture)
   const switcherOpen = useNoteUi((s) => s.switcherOpen)
 
   return (
     <>
-      <NoteShortcuts />
+      <NoteShortcuts onNewNote={onNewNote} />
       {switcherOpen ? <NoteSwitcher /> : null}
       <NoteCaptureFeedback />
       <NoteUndoBanner />
@@ -37,11 +37,11 @@ export function NoteModuleHost () {
   )
 }
 
-function NoteShortcuts () {
+function NoteShortcuts ({ onNewNote }: { onNewNote: () => void }) {
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       const mod = event.metaKey || event.ctrlKey
-      if (!mod || event.altKey || (event.target instanceof Element && event.target.closest('dialog:modal'))) return
+      if (!mod || event.altKey || event.isComposing || document.querySelector('dialog:modal, [aria-modal="true"]')) return
       const key = event.key.toLowerCase()
       if (key === 'j' && !event.shiftKey) {
         event.preventDefault()
@@ -50,12 +50,12 @@ function NoteShortcuts () {
       } else if (key === 'n' && !event.shiftKey) {
         event.preventDefault()
         event.stopPropagation()
-        newNoteAndFocusTitle()
+        onNewNote()
       }
     }
     window.addEventListener('keydown', onKey, true)
     return () => window.removeEventListener('keydown', onKey, true)
-  }, [])
+  }, [onNewNote])
   return null
 }
 
@@ -85,7 +85,8 @@ export function NoteTabs ({ trailing }: { trailing?: ReactNode }) {
         onClose={closeNoteTab}
       />
       <div className="note-tabs-actions">
-        <button type="button" className="note-tab-add" aria-label="新建笔记" title="新建笔记（Ctrl+N）" onClick={() => newNoteAndFocusTitle()}>
+        <button type="button" className="note-tab-add" aria-label="新建笔记" aria-haspopup="dialog"
+          title="新建笔记（Ctrl+N）" onClick={() => openNewNote()}>
           <IconPlus size={14} />
         </button>
         {trailing}

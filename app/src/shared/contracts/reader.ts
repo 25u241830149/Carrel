@@ -46,6 +46,9 @@ export interface ReadingState {
     page?: number
     blockId?: string
     scrollRatio?: number
+    scrollLeftRatio?: number
+    /** A single page, image or flow document can fit at the current zoom. */
+    fitsViewport?: boolean
   }
   zoom: number
   layout: 'single' | 'continuous'

@@ -8,6 +8,7 @@ import { uid } from '../lib/format'
 import { capturePlacement, captureTargetNoteId, sourceLabel } from './capture'
 import { placementLabel } from './placement'
 import { useCaptureInsert } from './useCaptureInsert'
+import { openNewNote } from './openNote'
 import { useNoteUi, type CaptureSourceInput } from './ui'
 import './notes.css'
 
@@ -24,7 +25,6 @@ export function CaptureMenu ({ source, x, y, onClose }: CaptureMenuProps) {
   const positions = useStore((s) => s.notePositions)
   const blockMap = useStore((s) => s.noteBlocks)
   const files = useStore((s) => s.files)
-  const createNote = useStore((s) => s.createNote)
   const lastTarget = useNoteUi((s) => s.lastTargetNoteId)
   const insertSource = useCaptureInsert()
 
@@ -86,7 +86,13 @@ export function CaptureMenu ({ source, x, y, onClose }: CaptureMenuProps) {
           type="button"
           className="btn btn-ghost btn-small"
           disabled={busy}
-          onClick={() => setTargetId(createNote())}
+          aria-haspopup="dialog"
+          aria-label="新建目标笔记"
+          onClick={() => openNewNote({
+            courseId: file?.courseId ?? null,
+            focusEditor: false,
+            onCreated: id => setTargetId(id)
+          })}
         >
           新建
         </button>

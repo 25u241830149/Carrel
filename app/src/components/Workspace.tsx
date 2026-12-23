@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type SyntheticEvent } from 'react'
+import { useEffect, useEffectEvent, useMemo, useRef, useState, type SyntheticEvent } from 'react'
 import { Panel, PanelGroup, PanelResizeHandle, type ImperativePanelGroupHandle, type ImperativePanelHandle } from 'react-resizable-panels'
 import { useStore } from '../store'
 import {
@@ -16,6 +16,7 @@ import { NotePane } from './NotePane'
 import { RelationsDrawer } from './RelationsDrawer'
 import { relationsForDocument } from '../shared/services/relations'
 import { StudyStudio } from '../studio/StudyStudio'
+import { useNoteUi } from '../notes/ui'
 
 function PathName ({ name, onClick }: { name: string; onClick?: () => void }) {
   const [showName, setShowName] = useState(false)
@@ -53,7 +54,6 @@ export function Workspace () {
   const anchors = useStore((s) => s.anchors)
   const links = useStore((s) => s.links)
   const openCourse = useStore((s) => s.openCourse)
-  const openLibrary = useStore((s) => s.openLibrary)
   const setView = useStore((s) => s.setView)
   const saveStatus = useStore((s) => s.saveStatus)
   const importDialog = useStore((s) => s.importDialog)
@@ -62,7 +62,9 @@ export function Workspace () {
   const course = courses.find((item) => item.id === file?.courseId)
   const page = file ? workspace.pages[file.id] ?? 1 : 0
   const [relationsOpen, setRelationsOpen] = useState(false)
-  const [studioOpen, setStudioOpen] = useState(false)
+  // Undefined closes the modal, null browses unfiled work.
+  const [studioCourse, setStudioCourse] = useState<string | null>()
+  const studioOpen = studioCourse !== undefined
 
   const relationCount = useMemo(() => {
     if (!file) return 0
@@ -109,6 +111,12 @@ export function Workspace () {
   const expandedCount = Number(!collapsed.reader) + Number(!collapsed.ai) + Number(!collapsed.notes)
   const canCollapse = expandedCount > 1
 
+  // Keyboard shortcuts, relation links and studio saves should only reveal the notes pane.
+  const revealNotes = useEffectEvent(() => expandPane('notes'))
+  useEffect(() => useNoteUi.subscribe((next, prev) => {
+    if (next.focus && next.focus !== prev.focus) revealNotes()
+  }), [])
+
   const resetLayout = () => {
     rememberedSizesRef.current = { ...PANE_DEFAULT_SIZES }
     groupRef.current?.setLayout([
@@ -122,14 +130,13 @@ export function Workspace () {
     <div className="workspace">
       <div className="ws-head">
         <div className="ws-path">
-          <button type="button" className="ws-crumb" onClick={() => setView('courses')}>课程</button>
+          <button type="button" className="ws-crumb" onClick={() => setView(course ? 'courses' : 'library')}>
+            {course ? '课程' : '资料'}
+          </button>
           {file ? (
             <>
               <span className="ws-sep">/</span>
-              <PathName
-                name={course?.name ?? '未归类'}
-                onClick={() => (file.courseId ? openCourse(file.courseId) : openLibrary('unfiled'))}
-              />
+              <PathName name={course?.name ?? '未归类'} onClick={() => course ? openCourse(course.id) : setView('library', 'unfiled')} />
               <span className="ws-sep">/</span>
               <PathName name={file.name} />
               <span className="ws-page">
@@ -151,7 +158,7 @@ export function Workspace () {
             className={`btn btn-ghost btn-small ws-rel-btn${studioOpen ? ' is-active' : ''}`}
             aria-haspopup="dialog"
             aria-expanded={studioOpen}
-            onClick={() => setStudioOpen(true)}
+            onClick={() => setStudioCourse(course?.id ?? null)}
           >
             学习工坊
           </button>
@@ -229,12 +236,13 @@ export function Workspace () {
       </PanelGroup>
       <RelationsDrawer open={relationsOpen} onClose={() => setRelationsOpen(false)} />
       {studioOpen ? (
-        <div className="studio-modal-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) setStudioOpen(false) }}>
+        <div className="studio-modal-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) setStudioCourse(undefined) }}>
           <StudyStudio
-            courseId={file?.courseId ?? null}
-            initialFileId={file?.id ?? null}
+            courseId={studioCourse}
+            onCourseChange={setStudioCourse}
+            initialFileId={studioCourse === file?.courseId ? file?.id : null}
             variant="modal"
-            onClose={() => setStudioOpen(false)}
+            onClose={() => setStudioCourse(undefined)}
           />
         </div>
       ) : null}

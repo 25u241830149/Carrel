@@ -30,6 +30,8 @@ export function SelectionMenu (props: SelectionMenuProps) {
     // The viewer can suppress mousedown. Keep all selection submenus inside
     // the same boundary so their pointerdown can complete as a click.
     const onPointerDown = (event: PointerEvent) => {
+      // A new target note is edited in a top-layer dialog outside this menu.
+      if (event.target instanceof Element && event.target.closest('dialog:modal')) return
       if (event.target instanceof Node && !root.current?.contains(event.target)) onClose()
     }
     const onKey = (event: KeyboardEvent) => {

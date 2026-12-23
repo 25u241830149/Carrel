@@ -2,7 +2,7 @@
 // - Choice questions (instant check + explanation)
 // - Concept explanation questions (subjective answer + AI/demo rubric grading)
 // - Concrete scenario questions (scenario box + subjective answer + AI/demo grading)
-// Includes source backlink jump, AI follow-up, and one-click save to course note.
+// Includes source backlinks, inline AI follow-up and note previews.
 
 import { useMemo, useState } from 'react'
 import DOMPurify from 'dompurify'
@@ -22,6 +22,10 @@ function renderChatHtml (content: string): string {
 
 export function QuizRunner ({
   quiz,
+  drafts,
+  onDraft,
+  chatInputs,
+  onChatInput,
   gradingId,
   questionChats,
   chatStreaming,
@@ -36,6 +40,10 @@ export function QuizRunner ({
   onSaveToNote
 }: {
   quiz: QuizSet
+  drafts: Record<string, string>
+  onDraft: (questionId: string, value: string) => void
+  chatInputs: Record<string, string>
+  onChatInput: (key: string, value: string) => void
   gradingId: string | null
   questionChats: Record<string, QuizChatMessage[]>
   chatStreaming: { key: string; text: string } | null
@@ -50,9 +58,7 @@ export function QuizRunner ({
   onSaveToNote: (question: QuizQuestion, chat: QuizChatMessage[]) => void
 }) {
   const [filter, setFilter] = useState<'all' | 'todo' | 'review'>('all')
-  const [drafts, setDrafts] = useState<Record<string, string>>({})
   const [openChats, setOpenChats] = useState<Record<string, boolean>>({})
-  const [chatInputs, setChatInputs] = useState<Record<string, string>>({})
 
   const stats = useMemo(() => {
     const total = quiz.questions.length
@@ -123,12 +129,10 @@ export function QuizRunner ({
             const chatOpen = Boolean(openChats[q.id])
             const isChatStreaming = chatStreaming?.key === chatKey
             const chatError = chatErrors[chatKey]
-            const chatInput = chatInputs[q.id] ?? ''
+            const chatInput = chatInputs[chatKey] ?? ''
+            const canSend = canUseAI && !chatStreaming && Boolean(chatInput.trim())
             const sendChat = () => {
-              const text = chatInput.trim()
-              if (!text || isChatStreaming) return
-              setChatInputs((prev) => ({ ...prev, [q.id]: '' }))
-              onSendChat(q, text)
+              if (canSend) onSendChat(q, chatInput.trim())
             }
 
             return (
@@ -182,7 +186,7 @@ export function QuizRunner ({
                       rows={q.type === 'scenario' ? 4 : 3}
                       value={draft}
                       placeholder={q.type === 'scenario' ? '结合情景约束与课程原理，写出你的分析与设计方案…' : '用自己的话阐释这个概念及其核心机制…'}
-                      onChange={(e) => setDrafts((prev) => ({ ...prev, [q.id]: e.target.value }))}
+                      onChange={(e) => onDraft(q.id, e.target.value)}
                     />
                     <div className="quiz-sub-actions">
                       <button
@@ -302,7 +306,8 @@ export function QuizRunner ({
                             value={chatInput}
                             disabled={!canUseAI}
                             placeholder="追问这道题的考点、易错点或相关概念…"
-                            onChange={(e) => setChatInputs((prev) => ({ ...prev, [q.id]: e.target.value }))}
+                            aria-label="题下追问"
+                            onChange={(e) => onChatInput(chatKey, e.target.value)}
                             onKeyDown={(e) => {
                               if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
                                 e.preventDefault()
@@ -318,10 +323,10 @@ export function QuizRunner ({
                             <button
                               type="button"
                               className="btn btn-primary btn-small"
-                              disabled={!canUseAI || !chatInput.trim()}
+                              disabled={!canSend}
                               onClick={sendChat}
                             >
-                              发送
+                              {chatStreaming ? '等待回复' : '发送'}
                             </button>
                           )}
                         </div>

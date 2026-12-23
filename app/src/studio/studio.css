@@ -94,7 +94,21 @@
   gap: 8px;
 }
 
-.studio-side-sec:first-of-type { min-height: 86px; }
+.studio-side-sec:first-of-type { min-height: 104px; }
+
+.studio-course {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.studio-course .select {
+  flex: 1;
+  min-width: 0;
+  height: var(--button-height);
+  padding-inline: 10px;
+  font-weight: 500;
+}
 
 .studio-sec-label {
   font-size: var(--type-support);
@@ -738,9 +752,20 @@
 }
 
 .save-note-dialog {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+}
+
+.action-dialog:has(.save-note-dialog) { width: min(540px, 96vw); }
+.action-dialog .save-note-dialog .field + .field { margin-top: 0; }
+.save-note-dialog .field { min-width: 0; }
+.save-note-dialog .field :is(input, select) { min-width: 0; width: 100%; }
+
+@media (min-width: 560px) {
+  .save-note-dialog { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .save-note-dialog > * { grid-column: 1 / -1; }
+  .save-note-dialog > .field:has(input[data-dialog-input], .note-course-select) { grid-column: auto; }
 }
 
 .save-note-checks {
@@ -760,7 +785,7 @@
 
 .save-note-preview {
   width: 100%;
-  min-height: 148px;
+  min-height: min(148px, 25vh);
   max-height: 36vh;
   padding: 9px 11px;
   border: 1px solid var(--line-strong);
@@ -781,6 +806,7 @@
 .save-note-source {
   display: inline-flex;
   align-items: center;
+  overflow-wrap: anywhere;
   gap: 6px;
   font-size: var(--type-meta);
   color: var(--muted);

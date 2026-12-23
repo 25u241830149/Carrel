@@ -24,6 +24,7 @@ import {
   type TextTarget
 } from '../lib/textLayer'
 import type { FileRec, Rect } from '../types'
+import { scrollPosition, type ScrollPosition } from '../reader/readingProgress'
 // >>> integration:course-reading-annotation
 import type { Point, ShapeGeometry } from '../shared/contracts/content'
 import { normalizeRect, pointFromClient } from '../reader/geometry'
@@ -75,12 +76,12 @@ interface Props {
   /** Hand tool: a left drag pans the page instead of selecting text. */
   panMode?: boolean
   overlay?: (view: { page: number; rotation: Rotation; width: number; height: number }) => ReactNode
-  initialScrollRatio?: number
+  initialPosition?: ScrollPosition
   onSelect: (payload: PdfSelectPayload) => void
   onAnnotationClick: (payload: PdfPointPayload) => void
   onRegion: (payload: PdfRegionPayload) => void
   onViewState: (state: PdfViewState) => void
-  onScrollRatio: (ratio: number, page: number) => void
+  onScrollRatio: (position: ScrollPosition, page: number) => void
   /** The page the reader is looking at; the store keeps it as the reading position. */
   onVisiblePage: (page: number) => void
 }
@@ -160,7 +161,7 @@ export function PdfViewer ({
   tool,
   panMode = false,
   overlay,
-  initialScrollRatio,
+  initialPosition,
   onSelect,
   onAnnotationClick,
   onRegion,
@@ -255,7 +256,7 @@ export function PdfViewer ({
   /** Derive the visible page from the scroll offset and remember the anchor. */
   const measure = useCallback((expectedPage?: number) => {
     const host = hostRef.current
-    if (!host || !infosRef.current.length) return false
+    if (!host?.clientHeight || !host.clientWidth || !infosRef.current.length) return false
     const hostBox = host.getBoundingClientRect()
     const max = host.scrollHeight - host.clientHeight
 
@@ -291,7 +292,10 @@ export function PdfViewer ({
       callbacks.current.onVisiblePage(found)
       reportPage(found)
     }
-    callbacks.current.onScrollRatio(max > 0 ? Math.min(1, Math.max(0, host.scrollTop / max)) : 0, found)
+    const position = infosRef.current.length === 1
+      ? scrollPosition(host)
+      : { scrollRatio: max > 0 ? Math.min(1, Math.max(0, host.scrollTop / max)) : 0 }
+    callbacks.current.onScrollRatio(position, found)
     return true
   }, [reportPage])
 
@@ -364,10 +368,14 @@ export function PdfViewer ({
     const host = hostRef.current
     if (!host) return
     setHostWidth(host.clientWidth)
-    const observer = new ResizeObserver(() => setHostWidth(host.clientWidth))
+    const observer = new ResizeObserver(() => {
+      setHostWidth(host.clientWidth)
+      // Changing only the height may make a single page fit without a scroll event.
+      if (placedRef.current && infosRef.current.length === 1 && host.clientWidth === layoutRef.current.hostWidth) measure()
+    })
     observer.observe(host)
     return () => observer.disconnect()
-  }, [])
+  }, [measure])
 
   // Report the current page box whenever it changes size or becomes ready.
   useEffect(() => {
@@ -383,8 +391,14 @@ export function PdfViewer ({
   useEffect(() => {
     const host = hostRef.current
     if (placedRef.current || !host || !hostWidth || !infos.length) return
-    if (initialScrollRatio !== undefined) {
-      host.scrollTop = initialScrollRatio * Math.max(0, host.scrollHeight - host.clientHeight)
+    // Inserting the stack can add a vertical scrollbar. Wait for the observer
+    // to size the page to its final width before mapping the saved offsets.
+    if (hostWidth !== host.clientWidth) return
+    if (infos.length === 1 && initialPosition?.scrollLeftRatio !== undefined) {
+      host.scrollLeft = initialPosition.scrollLeftRatio * (host.scrollWidth - host.clientWidth)
+    }
+    if (initialPosition?.scrollRatio !== undefined) {
+      host.scrollTop = initialPosition.scrollRatio * Math.max(0, host.scrollHeight - host.clientHeight)
       if (measure(page)) {
         placedRef.current = true
         return
@@ -393,7 +407,7 @@ export function PdfViewer ({
     if (page === 1) host.scrollTop = 0
     placedRef.current = page === 1 || scrollToPage(page)
     if (placedRef.current) measure(page)
-  }, [infos.length, hostWidth, page, initialScrollRatio, scrollToPage, measure])
+  }, [infos.length, hostWidth, page, initialPosition, scrollToPage, measure])
 
   // A page coming from outside the viewer (page input, annotation, citation).
   useEffect(() => {
@@ -459,7 +473,7 @@ export function PdfViewer ({
   }, [])
 
   const handleScroll = () => {
-    if (frameRef.current) return
+    if (!placedRef.current || frameRef.current) return
     frameRef.current = requestAnimationFrame(() => {
       frameRef.current = 0
       measure()

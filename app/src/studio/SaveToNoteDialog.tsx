@@ -1,7 +1,11 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { ActionDialog } from '../components/ActionDialog'
+import { NewNoteFields } from '../components/NewNoteDialog'
+import { useCourseOptions } from '../components/CourseFilter'
 import { Select } from '../components/Select'
 import { IconSource } from '../components/Icons'
+import { uid } from '../lib/format'
+import { useStore } from '../store'
 import type { Note } from '../types'
 import {
   buildQuestionNoteMarkdown,
@@ -14,7 +18,8 @@ const NEW_NOTE_VALUE = '__new__'
 
 export interface SaveToNotePayload {
   targetNoteId: string | null
-  newNoteTitle: string
+  newNote?: { title: string; courseId: string | null }
+  operationId: string
   content: string
   source?: StudySourceRef
 }
@@ -40,8 +45,11 @@ export function SaveToNoteDialog ({
   defaultTitle: string
   source?: StudySourceRef
   onClose: () => void
-  onConfirm: (payload: SaveToNotePayload) => Promise<void> | void
+  onConfirm: (payload: SaveToNotePayload) => Promise<void>
 }) {
+  const courseOptions = useCourseOptions()
+  const sourceAvailable = useStore(state => !source ||
+    (source.kind === 'file' ? state.files : state.notes).some(item => item.id === source.id))
   const { sameCourseNotes, otherNotes } = useMemo(() => {
     const sorted = [...notes].sort((a, b) => b.updatedAt - a.updatedAt)
     return {
@@ -57,6 +65,11 @@ export function SaveToNoteDialog ({
 
   const [target, setTarget] = useState(defaultTarget)
   const [newTitle, setNewTitle] = useState(defaultTitle)
+  const [newCourse, setNewCourse] = useState(courseId)
+  const [operationId] = useState(() => uid())
+  const pending = useRef(false)
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState('')
   const [includePrompt, setIncludePrompt] = useState(true)
   const [includeAnswer, setIncludeAnswer] = useState(Boolean(question && hasQuestionUserAnswer(question)))
   const [includeExplanation, setIncludeExplanation] = useState(true)
@@ -75,33 +88,47 @@ export function SaveToNoteDialog ({
     return initialMarkdown
   }, [mode, question, includePrompt, includeAnswer, includeExplanation, includeChat, chat, initialMarkdown])
 
-  const [content, setContent] = useState(assembled)
-
-  useEffect(() => {
-    setContent(assembled)
-  }, [assembled])
-
+  // Keep edits when toggling the included sections and then switching back.
+  const [edits, setEdits] = useState<Record<string, string>>({})
+  const sectionKey = [includePrompt, includeAnswer, includeExplanation, includeChat].map(Number).join('')
+  const content = edits[sectionKey] ?? assembled
   const creating = target === NEW_NOTE_VALUE
-  const canConfirm = content.trim().length > 0 && (!creating || newTitle.trim().length > 0)
+  const validTarget = creating
+    ? newTitle.trim() && (!newCourse || courseOptions.some(c => c.id === newCourse))
+    : notes.some(n => n.id === target)
+  const canConfirm = content.trim() && validTarget && !saving
   const canIncludeAnswer = Boolean(question && hasQuestionUserAnswer(question))
   const canIncludeChat = chat.length > 0
+
+  const confirm = async () => {
+    if (pending.current || !canConfirm) return
+    pending.current = true
+    setSaving(true)
+    setError('')
+    try {
+      await onConfirm({
+        targetNoteId: creating ? null : target,
+        newNote: creating ? { title: newTitle.trim(), courseId: newCourse } : undefined,
+        operationId,
+        content: content.trim(),
+        source: sourceAvailable ? source : undefined
+      })
+    } catch (err) {
+      pending.current = false
+      setSaving(false)
+      setError((err as Error).message || '写入失败，请重试。')
+    }
+  }
 
   return (
     <ActionDialog
       title="沉淀到笔记"
-      action={creating ? '新建并写入' : '写入笔记'}
+      action={saving ? '正在写入…' : creating ? '新建并写入' : '写入笔记'}
       disabled={!canConfirm}
-      onClose={onClose}
-      onConfirm={() => {
-        void onConfirm({
-          targetNoteId: creating ? null : target,
-          newNoteTitle: newTitle.trim() || defaultTitle,
-          content: content.trim(),
-          source
-        })
-      }}
+      onClose={() => { if (!pending.current) onClose() }}
+      onConfirm={() => void confirm()}
     >
-      <div className="save-note-dialog">
+      <div className="save-note-dialog" inert={saving}>
         <label className="field">
           <span>目标笔记</span>
           <Select value={target} onChange={(e) => setTarget(e.target.value)} aria-label="目标笔记">
@@ -116,7 +143,9 @@ export function SaveToNoteDialog ({
             {otherNotes.length > 0 ? (
               <optgroup label="其他课程">
                 {otherNotes.map((note) => (
-                  <option key={note.id} value={note.id}>{note.title || '未命名笔记'}</option>
+                  <option key={note.id} value={note.id}>
+                    {note.title || '未命名笔记'} · {courseOptions.find(c => c.id === note.courseId)?.label ?? '未归类'}
+                  </option>
                 ))}
               </optgroup>
             ) : null}
@@ -124,15 +153,7 @@ export function SaveToNoteDialog ({
         </label>
 
         {creating ? (
-          <label className="field">
-            <span>笔记标题</span>
-            <input
-              data-dialog-input
-              value={newTitle}
-              onChange={(e) => setNewTitle(e.target.value)}
-              placeholder={defaultTitle}
-            />
-          </label>
+          <NewNoteFields title={newTitle} courseId={newCourse} onTitle={setNewTitle} onCourse={setNewCourse} />
         ) : null}
 
         {mode === 'quiz' ? (
@@ -164,16 +185,22 @@ export function SaveToNoteDialog ({
           <span>内容预览</span>
           <textarea
             className="save-note-preview"
-            rows={8}
+            rows={6}
             value={content}
-            onChange={(e) => setContent(e.target.value)}
+            onChange={(e) => {
+              const value = e.target.value
+              setEdits(prev => ({ ...prev, [sectionKey]: value }))
+            }}
           />
         </label>
 
-        {source ? (
+        {error && <p className="quiz-chat-error" role="alert">{error}</p>}
+        {source && !(source.kind === 'note' && source.id === target) ? (
           <div className="save-note-source">
             <IconSource size={12} />
-            <span>附带来源：{source.title}{source.page ? ` · 第 ${source.page} 页` : ''}</span>
+            <span>{sourceAvailable
+              ? `附带来源：${source.title}${source.page ? ` · 第 ${source.page} 页` : ''}`
+              : `来源「${source.title}」已移除，将仅写入内容。`}</span>
           </div>
         ) : null}
       </div>

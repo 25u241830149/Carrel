@@ -50,8 +50,7 @@
 }
 
 .app .table,
-.app .library-detail,
-.app .course-unfiled {
+.app .library-detail {
   background-color: var(--bg-surface);
   border-color: var(--border-surface);
   box-shadow: var(--shadow-sm);
@@ -59,11 +58,6 @@
 
 .app .table th {
   border-bottom-color: var(--border-surface);
-}
-
-.app .course-unfiled:hover {
-  background-color: var(--bg-hover);
-  border-color: var(--border-hover);
 }
 
 /* Home continue reading card + recessed thumbnail stage */
@@ -220,8 +214,7 @@
 .app .reader-search .muted,
 .app .anno-count,
 .app .anno-page,
-.app .cite,
-.app .course-unfiled-count {
+.app .cite {
   font-variant-numeric: tabular-nums;
 }
 
@@ -279,15 +272,10 @@
 .wysiwyg-csref-del,
 .app .row-actions button,
 .app .session-actions button,
-.app .note-tools button,
-.app .course-unfiled-action {
+.app .note-tools button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-}
-
-.app .course-unfiled-action {
-  gap: 3px;
 }
 
 .app .chips .chip-icon-btn {
@@ -464,10 +452,49 @@
 
 /* ---------- 8. Home & Courses hardcover book cards ---------- */
 
+.app .home-courses { container-type: inline-size; }
+.app .home-course-actions,
+.app .course-scroll-controls {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+}
+.app .home-course-actions .link { min-height: calc(var(--compact-height) + 2px); }
+.app .course-scroll-controls {
+  gap: 0;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-button);
+  background: var(--bg-surface);
+}
+.app .course-scroll-controls .icon-btn {
+  width: var(--icon-button-size);
+  height: var(--compact-height);
+  color: var(--brand-primary);
+}
+.app .course-scroll-controls .icon-btn:disabled { opacity: 0.35; }
+
+/* Match the old 196px minimum and 12px gaps, keeping only whole cards in view. */
 .app .course-book-grid {
+  --columns: 1;
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(196px, 1fr));
-  gap: 12px;
+  grid-auto-flow: column;
+  grid-auto-columns: calc((100% + var(--space-3)) / var(--columns) - var(--space-3));
+  gap: var(--space-3);
+  overflow-x: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  scroll-snap-type: x mandatory;
+  /* Leave room for the raised card, focus ring and shadow. */
+  padding: 8px 8px 12px;
+  margin: -8px -8px -12px;
+  scroll-padding-inline: 8px;
+}
+@container (min-width: 404px) { .app .course-book-grid { --columns: 2; } }
+@container (min-width: 612px) { .app .course-book-grid { --columns: 3; } }
+@container (min-width: 820px) { .app .course-book-grid { --columns: 4; } }
+@container (min-width: 1028px) { .app .course-book-grid { --columns: 5; } }
+@media (prefers-reduced-motion: no-preference) {
+  .app .course-book-grid { scroll-behavior: smooth; }
 }
 
 .app .course-book-card,
@@ -490,6 +517,7 @@
 
 .app .course-book-card {
   position: relative;
+  scroll-snap-align: start;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
@@ -561,33 +589,6 @@
   color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
-
-.app .course-book-card.is-add {
-  align-items: center;
-  justify-content: center;
-  padding: 14px;
-  border-style: dashed;
-  border-color: var(--line-strong);
-  background: rgba(252, 251, 248, 0.55);
-  box-shadow: none;
-  color: var(--muted);
-  gap: 6px;
-}
-.app .course-book-card.is-add::before { display: none; }
-.app .course-book-card.is-add:hover {
-  background: var(--bg-surface);
-  border-color: var(--brand-primary);
-  color: var(--brand-primary);
-}
-.app .course-book-add-icon {
-  width: 30px;
-  height: 30px;
-  border-radius: 50%;
-  background: var(--surface-2);
-  display: grid;
-  place-items: center;
-}
-.app .course-book-add-label { font-size: var(--type-control); font-weight: 500; }
 
 /* Home note cards as individual floating study slips */
 .app .home .note-previews {
@@ -709,19 +710,6 @@
 }
 .app .course-shelf-card:hover .course-shelf-enter {
   transform: translateX(2px);
-}
-
-.app .course-unfiled-left {
-  display: inline-flex;
-  align-items: center;
-  gap: 12px;
-  min-width: 0;
-}
-.app .course-unfiled-icon {
-  width: 32px;
-  height: 32px;
-  object-fit: contain;
-  flex: 0 0 32px;
 }
 
 /* ---------- 9. Workspace: warm linen study desk + independent floating paper sheets ---------- */
