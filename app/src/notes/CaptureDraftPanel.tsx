@@ -4,6 +4,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useStore } from '../store'
+import { Select } from '../components/Select'
 import { buildAnswerCaptureMarkdown, capturePlacement, sourceGroups, stripCiteMarkers } from './capture'
 import { streamAnswerSummary, summaryFormats, summaryMarkdown, type SummaryFormat } from './answerSummary'
 import type { CaptureDraft } from './contracts'
@@ -100,8 +101,8 @@ function DraftEditor ({ draft }: { draft: CaptureDraft }) {
   const target = notes.find((note) => note.id === draft.targetNoteId)
   const placementAtPosition = capturePlacement(positions[draft.targetNoteId], blocks[draft.targetNoteId] ?? [])
 
-  const confirm = async () => {
-    if (busy || generating) return
+  const insertDraft = async () => {
+    if (busy || generating || !target) return
     if (!content || !markdown) {
       setError('草稿为空，先写一点内容')
       return
@@ -200,9 +201,9 @@ function DraftEditor ({ draft }: { draft: CaptureDraft }) {
 
           <div className="note-draft-row">
             <label htmlFor="draft-target">目标笔记</label>
-            <select
+            <Select
               id="draft-target"
-              disabled={busy}
+              disabled={busy || !notes.length}
               value={draft.targetNoteId}
               onChange={(event) => {
                 const targetNoteId = event.target.value
@@ -212,17 +213,18 @@ function DraftEditor ({ draft }: { draft: CaptureDraft }) {
                 })
               }}
             >
+              {!notes.length && <option value="">暂无笔记</option>}
               {notes.map((note) => (
                 <option key={note.id} value={note.id}>
                   {note.title || '未命名笔记'}
                 </option>
               ))}
-            </select>
+            </Select>
 
             <label htmlFor="draft-placement">落点</label>
-            <select
+            <Select
               id="draft-placement"
-              disabled={busy}
+              disabled={busy || !target}
               value={draft.placement.kind === 'append' ? 'append' : 'position'}
               onChange={(event) => updateDraft({
                 placement: event.target.value === 'append' ? { kind: 'append' } : placementAtPosition
@@ -230,9 +232,10 @@ function DraftEditor ({ draft }: { draft: CaptureDraft }) {
             >
               <option value="position" disabled={placementAtPosition.kind === 'append'}>当前写作位置之后</option>
               <option value="append">文末</option>
-            </select>
+            </Select>
           </div>
 
+          {!target && <p className="hint" role="status">请先新建或选择一篇笔记。</p>}
           <SourceChoices candidates={draft.sourceCandidates} titles={resourceTitles}
             onChange={sourceCandidates => updateDraft({ sourceCandidates })} disabled={busy} />
 
@@ -240,13 +243,12 @@ function DraftEditor ({ draft }: { draft: CaptureDraft }) {
         </div>
 
         <div className="note-draft-foot">
-          <button type="button" className="btn btn-primary btn-small" disabled={busy || generating || !markdown || !target} onClick={() => void confirm()}>
-            {busy ? '插入中…' : '确认插入'}
-          </button>
-          <button type="button" className="btn btn-ghost btn-small" disabled={busy} onClick={closeDraft}>
+          <button type="button" className="btn" disabled={busy} onClick={closeDraft}>
             取消
           </button>
-          <span className="tool-spacer" />
+          <button type="button" className="btn btn-primary" aria-busy={busy} disabled={busy || generating || !markdown || !target} onClick={() => void insertDraft()}>
+            {busy ? '插入中…' : '确认插入'}
+          </button>
         </div>
       </section>
     </div>

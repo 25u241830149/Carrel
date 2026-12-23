@@ -1,4 +1,5 @@
-import { useStore } from '../store'
+import { useCourseOptions } from './CourseFilter'
+import { IconCheck, IconDisclosure } from './Icons'
 import type { FileRec } from '../types'
 import { Popover } from './Popover'
 
@@ -9,39 +10,44 @@ export function CourseSelect ({ value, onChange, className = '', label = '课程
   className?: string
   label?: string
 }) {
-  const courses = useStore((s) => s.courses)
-  const course = courses.find((item) => item.id === value)
-  const name = course?.name ?? '未归类'
+  const options = useCourseOptions()
+  const name = options.find(item => item.id === value)?.label ?? '未归类'
 
   return (
     <Popover
+      triggerLabel={`${label}：${name}`}
       align="left"
-      width={200}
+      width={244}
+      className="course-menu"
       dismissOnClick
-      trigger={() => (
-        <span className={`course-tag${className ? ` ${className}` : ''}`} title={`${label}：${name}`}>
+      trigger={(open) => (
+        <span className={`course-tag${className ? ` ${className}` : ''}`}>
           <span className="course-tag-name">{name}</span>
-          <span className="course-tag-caret" aria-hidden="true">▾</span>
+          <IconDisclosure size={12} expanded={open} className="course-tag-caret" />
         </span>
       )}
     >
       <button
         type="button"
+        role="menuitemradio"
+        aria-checked={!value}
         className={`menu-item${!value ? ' is-active' : ''}`}
         onClick={() => onChange(null)}
       >
         <span className="menu-name">未归类</span>
-        {!value ? <span className="menu-check">✓</span> : null}
+        {!value ? <IconCheck className="menu-check" size={14} /> : null}
       </button>
-      {courses.map((item) => (
+      {options.map((item) => (
         <button
           key={item.id}
           type="button"
+          role="menuitemradio"
+          aria-checked={value === item.id}
           className={`menu-item${value === item.id ? ' is-active' : ''}`}
           onClick={() => onChange(item.id)}
         >
-          <span className="menu-name">{item.name}</span>
-          {value === item.id ? <span className="menu-check">✓</span> : null}
+          <span className="menu-name">{item.label}</span>
+          {value === item.id ? <IconCheck className="menu-check" size={14} /> : null}
         </button>
       ))}
     </Popover>

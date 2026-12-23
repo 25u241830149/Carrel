@@ -6,6 +6,21 @@ import { restoreTrashedFile, trashFile } from '../src/courses/fileTrash.ts'
 import { planResourceSync } from '../src/index/resources.ts'
 import { closeDocumentTab, questionBlockReason, sessionForFile } from '../src/courses/documentTabs.ts'
 import { clearSentDraft, currentDraft, editDraft } from '../src/courses/questionDrafts.ts'
+import { homeCourseCards } from '../src/courses/homeCourses.ts'
+
+test('home shows every active course in shelf order and counts only its current content', () => {
+  const active = Array.from({ length: 7 }, (_, i) => ({ id: 'c' + i }))
+  const archived = { id: 'old', archivedAt: 1 }
+  const courses = [active[0], archived, ...active.slice(1)]
+  const cards = homeCourseCards(courses,
+    [{ courseId: 'c6' }, { courseId: 'old' }, { courseId: null }],
+    [{ courseId: 'c0', archivedAt: 3 }, { courseId: 'c6' }, { courseId: 'c6' }],
+    [{ courseId: 'c0' }, { courseId: 'unknown' }, {}])
+  assert.deepEqual(cards.map(card => card.course), active)
+  assert.deepEqual(cards[0], { course: active[0], files: 0, sessions: 0, notes: 1 })
+  assert.deepEqual(cards[6], { course: active[6], files: 1, sessions: 2, notes: 0 })
+  assert.deepEqual(homeCourseCards([archived], [], [], []), [])
+})
 
 test('only a deliberately new session or a matching active session can send a question', () => {
   const session = { id: 's', scopeFileIds: ['b'] }

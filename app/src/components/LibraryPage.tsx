@@ -4,6 +4,9 @@ import type { FileKind, FileRec, Note } from '../types'
 import { formatBytes, formatTime } from '../lib/format'
 import { DocIcon, TypeBadge } from './TypeBadge'
 import { FilePreview } from './FilePreview'
+import { Select } from './Select'
+import { CourseFilter } from './CourseFilter'
+import { matchesCourse } from '../courses/classification'
 import { RecoveryMenu } from './RecoveryMenu'
 import { FileTrashButton } from './TrashDialog'
 import { CourseSelect, courseNameOf } from './CourseSelect'
@@ -42,7 +45,7 @@ export function LibraryPage () {
 
   const [query, setQuery] = useState('')
   const [type, setType] = useState<'all' | FileKind>('all')
-  const [course, setCourse] = useState('all')
+  const [course, setCourse] = useState<string>(() => useStore.getState().initialLibraryFilter)
   const [sort, setSort] = useState<'opened' | 'name'>('opened')
   const [selectedId, setSelectedId] = useState<string | null>(null)
 
@@ -51,7 +54,7 @@ export function LibraryPage () {
     return files
       .filter((file) =>
         (type === 'all' || file.kind === type) &&
-        (course === 'all' || (course === 'unfiled' ? !file.courseId : file.courseId === course)) &&
+        matchesCourse(course, file.courseId) &&
         (!keyword || file.name.toLowerCase().includes(keyword))
       )
       .sort((a, b) => (sort === 'name' ? a.name.localeCompare(b.name, 'zh-CN') : b.lastOpenedAt - a.lastOpenedAt))
@@ -120,20 +123,14 @@ export function LibraryPage () {
             </label>
             <label className="lib-select">
               <span className="lib-select-label">课程</span>
-              <select value={course} onChange={(event) => setCourse(event.target.value)} aria-label="按课程筛选">
-                <option value="all">全部</option>
-                <option value="unfiled">未归类</option>
-                {courses.map((item) => (
-                  <option key={item.id} value={item.id}>{item.name}</option>
-                ))}
-              </select>
+              <CourseFilter kind="资料" value={course} onChange={setCourse} />
             </label>
             <label className="lib-select">
               <span className="lib-select-label">排序</span>
-              <select value={sort} onChange={(event) => setSort(event.target.value as 'opened' | 'name')} aria-label="排序方式">
+              <Select value={sort} onChange={(event) => setSort(event.target.value as 'opened' | 'name')} aria-label="排序方式">
                 <option value="opened">最近打开</option>
                 <option value="name">名称</option>
-              </select>
+              </Select>
             </label>
           </div>
 
@@ -147,7 +144,13 @@ export function LibraryPage () {
 
           {filtered.length === 0 ? (
             <div className="empty-block">
-              <h2>没有匹配的资料</h2>
+              <h2 role="status">没有匹配的资料</h2>
+              <p>试试其他关键词，或清除筛选查看全部资料。</p>
+              <button type="button" className="btn" onClick={() => {
+                setQuery('')
+                setCourse('all')
+                setType('all')
+              }}>清除筛选</button>
             </div>
           ) : (
             <div className="library-layout">
@@ -172,7 +175,7 @@ export function LibraryPage () {
                         <td>
                           <button type="button" className="name-cell" onClick={() => void openFromLibrary(file.id)}>
                             <DocIcon kind={file.kind} size={22} />
-                            <span className="name">{file.name}</span>
+                            <span className="name" title={file.name}>{file.name}</span>
                             <TypeBadge kind={file.kind} ext={file.ext} />
                             {file.missing ? <span className="flag is-error">文件缺失</span> : null}
                             {file.changed ? <span className="flag">已修改</span> : null}
@@ -194,10 +197,10 @@ export function LibraryPage () {
                             aria-pressed={file.favorite}
                             onClick={() => toggleFavorite(file.id)}
                           >
-                            <IconStar size={15} filled={file.favorite} />
+                            <IconStar filled={file.favorite} />
                           </button>
                           <button type="button" title="在文件夹中显示" aria-label="在文件夹中显示" onClick={() => revealFile(file.id)}>
-                            <IconFolderPin size={15} />
+                            <IconFolderPin />
                           </button>
                           <FileTrashButton file={file} />
                         </td>

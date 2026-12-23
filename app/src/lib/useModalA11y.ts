@@ -36,7 +36,7 @@ export function useModalA11y (open: boolean, onClose: () => void): void {
     scrollLockCount += 1
 
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return
+      if (event.key !== 'Escape' || event.defaultPrevented || document.querySelector('select:open, dialog:modal')) return
       event.preventDefault()
       onCloseRef.current()
     }

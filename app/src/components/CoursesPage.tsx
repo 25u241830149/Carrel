@@ -1,15 +1,13 @@
-import { useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { currentTerm, groupCourses, type CourseGroup } from '../courses/terms'
+import { useCourseListUi } from '../courses/listUi'
 import { useStore } from '../store'
 import { formatTime } from '../lib/format'
 import { recentActivity } from './CourseSelect'
-import { IconChevronRight, IconClose } from './Icons'
+import { IconChevronRight } from './Icons'
+import { NewCourseDialog } from './NewCourseDialog'
+import { CourseTermBadge } from './TermSelect'
 import '../pages-polish.css'
-
-function defaultTerm (): string {
-  const now = new Date()
-  const year = now.getFullYear()
-  return now.getMonth() + 1 >= 8 ? `${year} 秋` : `${year} 春`
-}
 
 export function CoursesPage () {
   const courses = useStore((s) => s.courses)
@@ -17,13 +15,34 @@ export function CoursesPage () {
   const sessions = useStore((s) => s.sessions)
   const notes = useStore((s) => s.notes)
   const openCourse = useStore((s) => s.openCourse)
-  const createCourse = useStore((s) => s.createCourse)
   const [creating, setCreating] = useState(false)
-  const [showArchived, setShowArchived] = useState(false)
+  const [term, setTerm] = useState(currentTerm)
+  const { expanded, setExpanded, pendingId, reveal, clearPending } = useCourseListUi()
+  const pendingCard = useRef<HTMLButtonElement>(null)
+  const { semesters, archived } = groupCourses(courses, term)
 
-  const active = courses.filter((course) => !course.archivedAt)
-  const archived = courses.filter((course) => course.archivedAt)
-  const unfiled = files.filter((file) => !file.courseId)
+  useEffect(() => {
+    const refresh = () => setTerm(currentTerm())
+    const timer = window.setInterval(refresh, 60_000)
+    window.addEventListener('focus', refresh)
+    return () => {
+      window.clearInterval(timer)
+      window.removeEventListener('focus', refresh)
+    }
+  }, [])
+
+  useLayoutEffect(() => {
+    if (!pendingId || creating) return
+    const card = pendingCard.current
+    card?.focus({ preventScroll: true })
+    card?.scrollIntoView({ block: 'nearest' })
+    clearPending()
+  }, [pendingId, creating, clearPending])
+
+  const showNewCourse = (id: string) => {
+    const course = useStore.getState().courses.find(item => item.id === id)
+    if (course) reveal(course)
+  }
 
   const stats = (id: string) => {
     const owned = files.filter((file) => file.courseId === id)
@@ -44,6 +63,7 @@ export function CoursesPage () {
         return (
           <button
             key={course.id}
+            ref={pendingId === course.id ? pendingCard : undefined}
             type="button"
             className={`course-shelf-card${isArchived ? ' is-archived' : ''}`}
             style={{ ['--spine-color' as string]: course.color }}
@@ -51,7 +71,7 @@ export function CoursesPage () {
           >
             <div className="course-shelf-top">
               <img src="icons/feature-courses.png" className="course-shelf-icon" alt="" aria-hidden="true" />
-              {course.term ? <span className="course-book-term">{course.term}</span> : null}
+              <CourseTermBadge term={course.term} />
             </div>
             <h4 className="course-shelf-name">{course.name}</h4>
             <div className="course-shelf-stats">
@@ -81,6 +101,24 @@ export function CoursesPage () {
     </div>
   )
 
+  const section = (group: CourseGroup) => {
+    const { key, label, courses: items } = group
+    const open = expanded[key] ?? group.defaultOpen
+    return (
+      <section className="section course-group" key={key}>
+        <h3>
+          <button type="button" className="course-group-toggle" aria-expanded={open}
+            onClick={() => setExpanded(key, !open)}>
+            <IconChevronRight size={16} />
+            <span>{label}</span>
+            <span className="course-group-count">{items.length} 门</span>
+          </button>
+        </h3>
+        {open && (items.length ? shelf(items, key === 'archived') : <p className="muted">这个学期还没有课程。</p>)}
+      </section>
+    )
+  }
+
   return (
     <div className="page courses-page">
       <header className="page-head">
@@ -103,102 +141,13 @@ export function CoursesPage () {
         </section>
       ) : (
         <>
-          <section className="section">
-            <div className="section-head">
-              <h3>本学期</h3>
-            </div>
-            {active.length ? shelf(active) : <p className="muted">本学期还没有课程。</p>}
-          </section>
+          {semesters.map(section)}
 
-          <section className="section">
-            <div className="section-head">
-              <h3>未归类</h3>
-            </div>
-            <button type="button" className="course-unfiled" onClick={() => openCourse(null)}>
-              <span className="course-unfiled-left">
-                <img src="icons/empty-library.png" className="course-unfiled-icon" alt="" aria-hidden="true" />
-                <span className="course-unfiled-main">
-                  <span className="course-unfiled-count">{unfiled.length} 份资料</span>
-                  <span className="course-unfiled-hint">还没归入任何课程</span>
-                </span>
-              </span>
-              <span className="muted course-unfiled-action">
-                <span>打开</span>
-                <IconChevronRight size={13} />
-              </span>
-            </button>
-          </section>
-
-          {archived.length ? (
-            <section className="section">
-              <div className="section-head">
-                <button type="button" className="link" onClick={() => setShowArchived((value) => !value)}>
-                  已归档（{archived.length}）{showArchived ? ' ⌃' : ' ⌄'}
-                </button>
-              </div>
-              {showArchived ? shelf(archived, true) : null}
-            </section>
-          ) : null}
+          {archived.courses.length > 0 && section(archived)}
         </>
       )}
 
-      {creating ? (
-        <NewCourseDialog
-          onClose={() => setCreating(false)}
-          onCreate={(name, term) => {
-            const id = createCourse(name, term)
-            openCourse(id)
-          }}
-        />
-      ) : null}
-    </div>
-  )
-}
-
-function NewCourseDialog ({ onClose, onCreate }: {
-  onClose: () => void
-  onCreate: (name: string, term: string) => void
-}) {
-  const [name, setName] = useState('')
-  const [term, setTerm] = useState(defaultTerm())
-
-  return (
-    <div className="modal-backdrop" onMouseDown={(event) => {
-      if (event.target === event.currentTarget) onClose()
-    }}>
-      <form
-        className="modal modal-sm"
-        onSubmit={(event) => {
-          event.preventDefault()
-          if (!name.trim()) return
-          onCreate(name, term)
-          onClose()
-        }}
-      >
-        <div className="modal-head">
-          <h2>新建课程</h2>
-          <button type="button" className="icon-btn" onClick={onClose} aria-label="关闭">
-            <IconClose size={14} />
-          </button>
-        </div>
-        <div className="modal-body">
-          <label className="field">
-            <span>名称</span>
-            <input autoFocus value={name} onChange={(event) => setName(event.target.value)} placeholder="如 高等数学" />
-          </label>
-          <label className="field">
-            <span>学期</span>
-            <input value={term} onChange={(event) => setTerm(event.target.value)} placeholder="如 2026 秋" />
-          </label>
-        </div>
-        <div className="modal-foot">
-          <span />
-          <div className="modal-actions">
-            <button type="button" className="btn" onClick={onClose}>取消</button>
-            <button type="submit" className="btn btn-primary" disabled={!name.trim()}>创建</button>
-          </div>
-        </div>
-      </form>
+      {creating && <NewCourseDialog onClose={() => setCreating(false)} onCreated={showNewCourse} />}
     </div>
   )
 }

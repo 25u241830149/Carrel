@@ -8,12 +8,6 @@
   /* ~2.2% monochrome paper fiber micro-grain (inline SVG, zero network requests) */
   --paper-grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160' viewBox='0 0 160 160'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23g)' opacity='0.024'/%3E%3C/svg%3E");
 
-  /* soft surface elevation & top highlight */
-  --desk-hairline: rgba(60, 62, 54, 0.085);
-  --desk-hairline-strong: rgba(60, 62, 54, 0.14);
-  --desk-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.78);
-  --desk-card-shadow: 0 1px 2px rgba(38, 42, 36, 0.04), 0 6px 20px rgba(38, 42, 36, 0.045), var(--desk-highlight);
-  --desk-sheet-shadow: 0 1px 2px rgba(38, 42, 36, 0.05), 0 10px 28px rgba(38, 42, 36, 0.075), inset 0 1px 0 rgba(255, 255, 255, 0.85);
   --desk-spine-gradient: linear-gradient(180deg, #e1cfa9 0%, var(--accent-gold) 55%, #ccb385 100%);
 }
 
@@ -33,11 +27,11 @@
 /* ---------- 2. Quiet desk hierarchy (surfaces over borders) ---------- */
 
 .app .topbar {
-  border-bottom-color: var(--desk-hairline);
+  border-bottom-color: var(--border-surface);
 }
 
 .app .ws-head {
-  border-bottom-color: var(--desk-hairline);
+  border-bottom-color: var(--border-surface);
 }
 
 .app .pane {
@@ -48,38 +42,22 @@
   background-color: var(--bg-paper);
 }
 
-.app .pdf-page,
-.app .md-page {
-  background-color: var(--bg-paper);
-  box-shadow: var(--desk-sheet-shadow);
-}
-
 .app .notes-detail {
   background-color: var(--bg-paper);
-  border: 1px solid rgba(60, 62, 54, 0.06);
-  border-radius: 12px;
-  box-shadow: var(--desk-sheet-shadow);
+  border: 1px solid var(--border-surface);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-panel);
 }
 
 .app .table,
-.app .library-detail,
-.app .course-unfiled {
+.app .library-detail {
   background-color: var(--bg-surface);
-  border-color: var(--desk-hairline);
-  box-shadow: var(--desk-card-shadow);
+  border-color: var(--border-surface);
+  box-shadow: var(--shadow-sm);
 }
 
 .app .table th {
-  border-bottom-color: var(--desk-hairline);
-}
-
-.app .table td {
-  border-bottom-color: rgba(60, 62, 54, 0.06);
-}
-
-.app .course-unfiled:hover {
-  background-color: #f4f1ea;
-  border-color: var(--desk-hairline-strong);
+  border-bottom-color: var(--border-surface);
 }
 
 /* Home continue reading card + recessed thumbnail stage */
@@ -87,9 +65,8 @@
   position: relative;
   overflow: hidden;
   background-color: var(--bg-surface);
-  border-color: var(--desk-hairline);
-  box-shadow: var(--desk-card-shadow);
-  padding-left: 26px;
+  border-color: var(--border-surface);
+  box-shadow: var(--shadow-sm);
 }
 
 .app .home .continue-thumb-stage {
@@ -97,8 +74,8 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  padding: 10px 11px;
-  border-radius: 10px;
+  padding: var(--space-3);
+  border-radius: var(--radius-button);
   background-color: var(--bg-pdf-stage);
   background-image: var(--paper-grain);
   background-size: 160px 160px;
@@ -143,15 +120,22 @@
   border-color: rgba(217, 196, 156, 0.72);
   border-left: 2.5px solid var(--accent-gold);
   background: var(--evidence-soft);
-  color: #65502c;
+  color: var(--evidence-text);
 }
 
 .app .note-preview .ref-link:hover,
 .app .ref-chip:hover,
 .app .cite.is-verified:hover {
-  background: #efe4cd;
-  border-color: #c8ae7d;
+  background: var(--evidence-hover);
+  border-color: var(--evidence-hover-border);
   border-left-color: #c3a46d;
+}
+
+.app :is(.note-preview .ref-link, .ref-chip):is(.is-missing, .is-deleted, .is-orphaned) {
+  background: var(--danger-soft);
+  border-color: var(--danger-border);
+  border-left-color: var(--danger);
+  color: var(--danger-text);
 }
 
 /* ---------- 4. Low-saturation mineral palette for type badges ---------- */
@@ -161,9 +145,6 @@
   height: 20px;
   padding: 0 6px;
   border: 1px solid transparent;
-  font-size: 10.5px;
-  font-weight: 600;
-  letter-spacing: 0.03em;
   line-height: 1;
   font-variant-numeric: tabular-nums;
 }
@@ -185,7 +166,7 @@
 /* 赭褐 Ochre Umber */
 .app .type-badge.type-pptx {
   background: #f3ece2;
-  color: #8f6b47;
+  color: #825f3d;
   border-color: rgba(143, 107, 71, 0.17);
 }
 
@@ -198,15 +179,15 @@
 
 /* 松石 Pine Mineral */
 .app .type-badge.type-image {
-  background: #e9eee8;
-  color: #4f6858;
+  background: var(--brand-soft);
+  color: var(--brand-primary);
   border-color: rgba(79, 104, 88, 0.16);
 }
 
 /* 暖石 Neutral Chalk */
 .app .type-badge.type-other {
   background: #efede7;
-  color: #626961;
+  color: var(--muted);
   border-color: rgba(98, 105, 97, 0.14);
 }
 
@@ -233,8 +214,7 @@
 .app .reader-search .muted,
 .app .anno-count,
 .app .anno-page,
-.app .cite,
-.app .course-unfiled-count {
+.app .cite {
   font-variant-numeric: tabular-nums;
 }
 
@@ -244,38 +224,16 @@
 .app .empty-hero h2,
 .app .detail-title,
 .app .note-preview-title,
-.app .doc-empty h2,
+.app .doc-empty h2 {
+  text-wrap: balance;
+}
+
 .app .note-preview h1,
 .app .note-preview h2,
 .app .md-page h1,
 .app .md-page h2 {
   text-wrap: balance;
   line-height: 1.3;
-}
-
-/* Lift ultra-small metadata labels to a crisp >= 11.5px-12px baseline */
-.app .item-meta,
-.app .note-row-meta,
-.app .detail-note-meta,
-.app .session-meta,
-.app .session-group-head,
-.app .page-tab-count,
-.app .note-meta,
-.app .note-foot,
-.app .detail-meta dt,
-.app .anno-page,
-.app .flag,
-.app .cite,
-.app .md-toc-title {
-  font-size: 11.5px;
-}
-
-.app .note-preview-meta,
-.app .file-meta,
-.app .detail-progress-label,
-.app .page-sub,
-.app .reader-foot {
-  font-size: 12px;
 }
 
 /* Comfortable reading measure on standalone notes page */
@@ -293,6 +251,12 @@
   flex-shrink: 0;
 }
 
+.icon-label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
 .app .topbar-search-btn {
   gap: 5px;
 }
@@ -301,17 +265,17 @@
 .app .tool,
 .app .tab-close,
 .app .tab-add,
+.app .note-tab-add,
+.app .studio-saved-del,
+.app .ctx-chip button,
+.wysiwyg-image-del,
+.wysiwyg-csref-del,
 .app .row-actions button,
 .app .session-actions button,
-.app .note-tools button,
-.app .course-unfiled-action {
+.app .note-tools button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-}
-
-.app .course-unfiled-action {
-  gap: 3px;
 }
 
 .app .chips .chip-icon-btn {
@@ -382,11 +346,6 @@
   object-fit: contain;
 }
 
-.app .file-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
 .app .file-row .file-name {
   flex: 1 1 0;
   min-width: 0;
@@ -416,10 +375,10 @@
   align-items: center;
   text-align: center;
   padding: 18px 16px 16px;
-  border: 1px solid var(--desk-hairline);
-  border-radius: 14px;
-  background: linear-gradient(180deg, #fcfbf8 0%, #f6f3ec 100%);
-  box-shadow: var(--desk-card-shadow);
+  border: 1px solid var(--border-surface);
+  border-radius: var(--radius-card);
+  background: linear-gradient(180deg, var(--bg-surface) 0%, #f6f3ec 100%);
+  box-shadow: var(--shadow-sm);
 }
 .app .ai-welcome-icon {
   width: 54px;
@@ -430,13 +389,14 @@
 .app .ai-welcome h4 {
   margin: 0;
   font-family: var(--font-editorial);
-  font-size: 16px;
+  font-size: var(--type-card);
+  line-height: var(--leading-heading);
   font-weight: 600;
   color: var(--text-primary);
 }
 .app .ai-welcome p {
   margin: 5px 0 0;
-  font-size: 12.5px;
+  font-size: var(--type-support);
   line-height: 1.6;
   color: var(--muted);
   max-width: 28ch;
@@ -456,9 +416,9 @@
   padding: 4px 9px;
   border-radius: 999px;
   background: var(--bg-paper);
-  border: 1px solid var(--desk-hairline);
+  border: 1px solid var(--border-surface);
   color: var(--ink-2);
-  font-size: 11.5px;
+  font-size: var(--type-meta);
 }
 .app .ai-welcome-pillars img {
   width: 16px;
@@ -492,27 +452,84 @@
 
 /* ---------- 8. Home & Courses hardcover book cards ---------- */
 
+.app .home-courses { container-type: inline-size; }
+.app .home-course-actions,
+.app .course-scroll-controls {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+}
+.app .home-course-actions .link { min-height: calc(var(--compact-height) + 2px); }
+.app .course-scroll-controls {
+  gap: 0;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-button);
+  background: var(--bg-surface);
+}
+.app .course-scroll-controls .icon-btn {
+  width: var(--icon-button-size);
+  height: var(--compact-height);
+  color: var(--brand-primary);
+}
+.app .course-scroll-controls .icon-btn:disabled { opacity: 0.35; }
+
+/* Match the old 196px minimum and 12px gaps, keeping only whole cards in view. */
 .app .course-book-grid {
+  --columns: 1;
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(196px, 1fr));
-  gap: 12px;
+  grid-auto-flow: column;
+  grid-auto-columns: calc((100% + var(--space-3)) / var(--columns) - var(--space-3));
+  gap: var(--space-3);
+  overflow-x: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  scroll-snap-type: x mandatory;
+  /* Leave room for the raised card, focus ring and shadow. */
+  padding: 8px 8px 12px;
+  margin: -8px -8px -12px;
+  scroll-padding-inline: 8px;
+}
+@container (min-width: 404px) { .app .course-book-grid { --columns: 2; } }
+@container (min-width: 612px) { .app .course-book-grid { --columns: 3; } }
+@container (min-width: 820px) { .app .course-book-grid { --columns: 4; } }
+@container (min-width: 1028px) { .app .course-book-grid { --columns: 5; } }
+@media (prefers-reduced-motion: no-preference) {
+  .app .course-book-grid { scroll-behavior: smooth; }
+}
+
+.app .course-book-card,
+.app .course-shelf-card,
+.app .home .note-previews .note-preview {
+  transition-property: transform, box-shadow, border-color;
+  transition-duration: var(--dur-enter-sm);
+  transition-timing-function: var(--ease-enter);
+}
+
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .app .course-book-card:hover,
+  .app .course-shelf-card:hover {
+    transform: translateY(-2px);
+  }
+  .app .home .note-previews .note-preview:hover {
+    transform: translateY(-1px);
+  }
 }
 
 .app .course-book-card {
   position: relative;
+  scroll-snap-align: start;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 6px;
-  min-height: 106px;
-  padding: 13px 14px 13px 18px;
-  border: 1px solid var(--desk-hairline);
-  border-radius: 12px;
+  gap: var(--space-2);
+  min-height: 108px;
+  padding: var(--space-3) var(--space-4) var(--space-3) var(--space-5);
+  border: 1px solid var(--border-surface);
+  border-radius: var(--radius-card);
   background: var(--bg-paper);
-  box-shadow: var(--desk-card-shadow);
+  box-shadow: var(--shadow-sm);
   text-align: left;
   overflow: hidden;
-  transition: transform var(--motion-fast), box-shadow var(--motion-fast), border-color var(--motion-fast);
 }
 .app .course-book-card::before {
   content: "";
@@ -524,10 +541,11 @@
   background: var(--spine-color, var(--accent-gold));
   opacity: 0.88;
 }
-.app .course-book-card:hover {
-  transform: translateY(-2px);
-  border-color: var(--desk-hairline-strong);
-  box-shadow: 0 2px 4px rgba(38, 42, 36, 0.05), 0 10px 24px rgba(38, 42, 36, 0.08), var(--desk-highlight);
+.app .course-book-card:hover,
+.app .course-shelf-card:hover,
+.app .home .note-previews .note-preview:hover {
+  border-color: var(--border-hover);
+  box-shadow: var(--shadow-panel);
 }
 .app .course-book-top {
   width: 100%;
@@ -542,71 +560,48 @@
   object-fit: contain;
 }
 .app .course-book-term {
+  max-width: 75%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   padding: 2px 7px;
   border-radius: 999px;
   background: var(--surface-2);
   color: var(--muted);
-  font-size: 11px;
+  font-size: var(--type-meta);
   font-variant-numeric: tabular-nums;
 }
 .app .course-book-name {
   font-family: var(--font-editorial);
-  font-size: 15.5px;
+  font-size: var(--type-card);
   font-weight: 600;
   color: var(--text-primary);
-  line-height: 1.3;
+  line-height: var(--leading-heading);
   max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 .app .course-book-meta {
+  overflow-wrap: anywhere;
   margin-top: auto;
-  font-size: 11.5px;
+  font-size: var(--type-meta);
   color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
 
-.app .course-book-card.is-add {
-  align-items: center;
-  justify-content: center;
-  padding: 14px;
-  border-style: dashed;
-  border-color: var(--line-strong);
-  background: rgba(252, 251, 248, 0.55);
-  box-shadow: none;
-  color: var(--muted);
-  gap: 6px;
-}
-.app .course-book-card.is-add::before { display: none; }
-.app .course-book-card.is-add:hover {
-  background: var(--bg-surface);
-  border-color: var(--brand-primary);
-  color: var(--brand-primary);
-}
-.app .course-book-add-icon {
-  width: 30px;
-  height: 30px;
-  border-radius: 50%;
-  background: var(--surface-2);
-  display: grid;
-  place-items: center;
-}
-.app .course-book-add-label { font-size: 12px; font-weight: 500; }
-
 /* Home note cards as individual floating study slips */
 .app .home .note-previews {
-  gap: 10px;
+  gap: var(--space-3);
 }
 .app .home .note-previews .note-preview {
   position: relative;
-  padding: 12px 14px 12px 16px;
-  border: 1px solid var(--desk-hairline);
-  border-radius: 11px;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--border-surface);
+  border-radius: var(--radius-card);
   background: var(--bg-paper);
-  box-shadow: var(--desk-card-shadow);
+  box-shadow: var(--shadow-sm);
   overflow: hidden;
-  transition: transform var(--motion-fast), box-shadow var(--motion-fast), border-color var(--motion-fast);
 }
 .app .home .note-previews .note-preview.has-refs::before {
   content: "";
@@ -617,11 +612,6 @@
   width: 3px;
   border-radius: 0 3px 3px 0;
   background: var(--desk-spine-gradient);
-}
-.app .home .note-previews .note-preview:hover {
-  transform: translateY(-1px);
-  border-color: var(--desk-hairline-strong);
-  box-shadow: 0 2px 4px rgba(38, 42, 36, 0.05), 0 8px 20px rgba(38, 42, 36, 0.075);
 }
 
 /* CoursesPage full hardcover shelf grid */
@@ -635,15 +625,14 @@
   position: relative;
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  padding: 18px 18px 15px 22px;
-  border: 1px solid var(--desk-hairline);
-  border-radius: 14px;
+  gap: var(--space-3);
+  padding: var(--space-5) var(--space-5) var(--space-4) var(--space-6);
+  border: 1px solid var(--border-surface);
+  border-radius: var(--radius-card);
   background: var(--bg-paper);
-  box-shadow: var(--desk-card-shadow);
+  box-shadow: var(--shadow-sm);
   text-align: left;
   overflow: hidden;
-  transition: transform var(--motion-fast), box-shadow var(--motion-fast), border-color var(--motion-fast);
 }
 .app .course-shelf-card::before {
   content: "";
@@ -654,14 +643,8 @@
   width: 6px;
   background: var(--spine-color, var(--accent-gold));
 }
-.app .course-shelf-card:hover {
-  transform: translateY(-2px);
-  border-color: var(--desk-hairline-strong);
-  box-shadow: 0 2px 4px rgba(38, 42, 36, 0.05), 0 12px 28px rgba(38, 42, 36, 0.085), var(--desk-highlight);
-}
 .app .course-shelf-card.is-archived {
-  opacity: 0.78;
-  background: var(--bg-surface);
+  background: var(--surface-2);
 }
 .app .course-shelf-top {
   display: flex;
@@ -675,19 +658,21 @@
   object-fit: contain;
 }
 .app .course-shelf-name {
+  overflow-wrap: anywhere;
   margin: 0;
   font-family: var(--font-editorial);
-  font-size: 18px;
+  font-size: var(--type-card);
   font-weight: 600;
   color: var(--text-primary);
-  line-height: 1.3;
+  line-height: var(--leading-heading);
 }
 .app .course-shelf-stats {
+  margin-top: auto;
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
-  padding: 9px 10px;
-  border-radius: 10px;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-button);
   background: var(--bg-app);
   background-image: var(--paper-grain);
   background-size: 160px 160px;
@@ -699,13 +684,13 @@
   gap: 1px;
 }
 .app .course-shelf-stats strong {
-  font-size: 15px;
+  font-size: var(--type-panel);
   font-weight: 600;
   color: var(--text-primary);
   font-variant-numeric: tabular-nums;
 }
 .app .course-shelf-stats span {
-  font-size: 11px;
+  font-size: var(--type-meta);
   color: var(--muted);
 }
 .app .course-shelf-foot {
@@ -713,7 +698,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  font-size: 12px;
+  font-size: var(--type-meta);
 }
 .app .course-shelf-enter {
   display: inline-flex;
@@ -721,25 +706,10 @@
   gap: 3px;
   color: var(--brand-primary);
   font-weight: 500;
-  opacity: 0.85;
-  transition: transform var(--motion-fast), opacity var(--motion-fast);
+  transition: transform var(--motion-fast);
 }
 .app .course-shelf-card:hover .course-shelf-enter {
-  opacity: 1;
   transform: translateX(2px);
-}
-
-.app .course-unfiled-left {
-  display: inline-flex;
-  align-items: center;
-  gap: 12px;
-  min-width: 0;
-}
-.app .course-unfiled-icon {
-  width: 32px;
-  height: 32px;
-  object-fit: contain;
-  flex: 0 0 32px;
 }
 
 /* ---------- 9. Workspace: warm linen study desk + independent floating paper sheets ---------- */
@@ -757,17 +727,14 @@
 
 .app .workspace .panes {
   background: transparent;
-  padding: 10px 12px 12px;
+  padding: var(--space-3);
 }
 
 .app .workspace .pane {
-  border-radius: 14px;
+  border-radius: var(--radius-card);
   overflow: hidden;
-  border: 1px solid rgba(60, 62, 54, 0.09);
-  box-shadow:
-    0 1px 2px rgba(38, 42, 36, 0.06),
-    0 10px 26px rgba(38, 42, 36, 0.08),
-    inset 0 1px 0 rgba(255, 255, 255, 0.88);
+  border: 1px solid var(--border-surface);
+  box-shadow: var(--shadow-panel);
 }
 
 /* Reading & Note panes are crisp primary paper sheets; AI pane sits gently softer between them */
@@ -777,11 +744,11 @@
 }
 
 .app .workspace .ai-pane {
-  background-color: #faf8f3;
+  background-color: var(--bg-inset);
 }
 
 .app .workspace .ai-pane .composer {
-  background-color: #faf8f3;
+  background-color: var(--bg-inset);
 }
 
 .app .workspace .pane-head,
@@ -819,10 +786,10 @@
 
 /* Collapsed pane rail becomes a floating rounded desk ruler */
 .app .workspace .pane-rail {
-  border-radius: 12px;
-  border: 1px solid rgba(60, 62, 54, 0.09);
-  background-color: #faf8f3;
-  box-shadow: var(--desk-card-shadow);
+  border-radius: var(--radius-card);
+  border: 1px solid var(--border-surface);
+  background-color: var(--bg-inset);
+  box-shadow: var(--shadow-sm);
 }
 .app .workspace .pane-rail:hover {
   background-color: var(--bg-paper);
@@ -830,9 +797,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .app .course-book-card:hover,
-  .app .course-shelf-card:hover,
-  .app .home .note-previews .note-preview:hover,
   .app .file-row:hover .file-row-arrow,
   .app .course-shelf-card:hover .course-shelf-enter {
     transform: none;

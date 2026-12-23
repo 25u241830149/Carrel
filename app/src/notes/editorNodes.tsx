@@ -6,6 +6,7 @@
 
 import { useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { AnnotationSource, AnnotationSources } from './AnnotationSource'
+import { IconClose, IconSource, IconTrash } from '../components/Icons'
 import { Node, mergeAttributes, nodeInputRule } from '@tiptap/core'
 import { NodeViewWrapper, ReactNodeViewRenderer, type NodeViewProps } from '@tiptap/react'
 import Image from '@tiptap/extension-image'
@@ -45,7 +46,7 @@ function CsRefView ({ node, extension, deleteNode, selected }: NodeViewProps) {
             opts.onOpenRef(linkId)
           }}
         >
-          <span className="wysiwyg-csref-arrow" aria-hidden="true">↗</span>
+          <IconSource className="wysiwyg-csref-arrow" size={12} />
           <span className="wysiwyg-csref-text">{displayLabel}</span>
         </button>
         <button
@@ -60,7 +61,7 @@ function CsRefView ({ node, extension, deleteNode, selected }: NodeViewProps) {
             deleteNode()
           }}
         >
-          ×
+          <IconClose size={12} />
         </button>
       </span>
       {annotation && <AnnotationSource item={annotation} />}
@@ -379,7 +380,7 @@ function NoteImageView ({ node, deleteNode, selected, extension }: NodeViewProps
           aria-label="删除图片"
           onClick={() => deleteNode()}
         >
-          ×
+          <IconTrash size={14} />
         </button>
       </figure>
     </NodeViewWrapper>

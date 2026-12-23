@@ -3,12 +3,15 @@ import assert from 'node:assert/strict'
 import {
   buildHciDemoMindMap,
   buildHciDemoQuiz,
+  buildQuestionNoteMarkdown,
+  buildQuizFollowUpSystemPrompt,
   extractJsonBlock,
   gradeDemoSubjectiveAnswer,
   mapForDisplay,
   mindMapBranchToMarkdown,
   parseMindMapResponse,
   parseQuizResponse,
+  pickDefaultTargetNoteId,
   quizForDisplay
 } from '../src/studio/engine.ts'
 
@@ -169,4 +172,47 @@ test('choice questions with unusable answers are skipped instead of inventing a 
   const parsed = parseQuizResponse(JSON.stringify([...invalid, choice]), sampleSources, nextId)
   assert.equal(parsed.questions.length, 1)
   assert.equal(parsed.questions[0].answerIndex, 1)
+})
+
+test('buildQuizFollowUpSystemPrompt embeds question, answer verdict and source context', () => {
+  const demo = buildHciDemoQuiz('c1', nextId)
+  const q = { ...demo.questions[0], userChoice: 2 }
+  const prompt = buildQuizFollowUpSystemPrompt(q, '课件第 4 页：识别而非回忆。')
+  assert.match(prompt, /当前题目/)
+  assert.match(prompt, /学生所选/)
+  assert.match(prompt, /正确答案/)
+  assert.match(prompt, /相关课程资料/)
+  assert.match(prompt, /识别而非回忆/)
+})
+
+test('buildQuestionNoteMarkdown respects section toggles and chat history', () => {
+  const demo = buildHciDemoQuiz('c1', nextId)
+  const q = { ...demo.questions[0], userChoice: 2 }
+  const chat = [
+    { role: 'user', content: '为什么不选 C？' },
+    { role: 'assistant', content: '因为题干强调减少跨页记忆负担。' }
+  ]
+  const md = buildQuestionNoteMarkdown(q, {
+    includePrompt: true,
+    includeAnswer: true,
+    includeExplanation: false,
+    includeChat: true,
+    chat
+  })
+  assert.match(md, /自测复盘/)
+  assert.match(md, /我的作答/)
+  assert.doesNotMatch(md, /参考解析/)
+  assert.match(md, /为什么不选 C/)
+  assert.match(md, /减少跨页记忆负担/)
+})
+
+test('pickDefaultTargetNoteId prefers same-course review notes before falling back', () => {
+  const notes = [
+    { id: 'other', title: '错题本', courseId: 'c2', updatedAt: 999 },
+    { id: 'plain', title: '课堂速记', courseId: 'c1', updatedAt: 500 },
+    { id: 'review', title: 'HCI 错题复盘', courseId: 'c1', updatedAt: 100 }
+  ]
+  assert.equal(pickDefaultTargetNoteId(notes, 'c1'), 'review')
+  assert.equal(pickDefaultTargetNoteId([{ id: 'plain', title: '课堂速记', courseId: 'c1', updatedAt: 500 }], 'c1'), 'plain')
+  assert.equal(pickDefaultTargetNoteId(notes, 'c3'), null)
 })

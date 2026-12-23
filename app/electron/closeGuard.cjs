@@ -6,6 +6,7 @@ function installCloseGuard (win, ipcMain, dialog) {
   let pending = null
   let timer
   let prompting = false
+  let decisionId = null
   let allowed = false
 
   function close () {
@@ -13,6 +14,7 @@ function installCloseGuard (win, ipcMain, dialog) {
     win.close()
   }
 
+  // A stalled or missing renderer cannot be relied on to display a dialog.
   async function failed (timeout) {
     clearTimeout(timer)
     pending = null
@@ -53,19 +55,46 @@ function installCloseGuard (win, ipcMain, dialog) {
     if (pending === null || id !== pending || event.sender !== win.webContents) return
     clearTimeout(timer)
     pending = null
-    if (saved === true) close()
-    else void failed(false)
+    if (saved === true) return close()
+    decisionId = id
+    try {
+      win.webContents.send('app:save-failed', id)
+    } catch {
+      decisionId = null
+      void failed(false)
+    }
+  }
+
+  function onDecision (event, id, choice) {
+    if (decisionId === null || id !== decisionId || event.sender !== win.webContents) return
+    if (!['retry', 'cancel', 'discard'].includes(choice)) return
+    decisionId = null
+    if (choice === 'retry') requestSave()
+    if (choice === 'discard') close()
+  }
+
+  function onDialogLost () {
+    if (decisionId === null) return
+    decisionId = null
+    // A stalled renderer may recover after the system prompt takes over.
+    try { win.webContents.send('app:save-failed', null) } catch { /* renderer exited */ }
+    void failed(true)
   }
 
   ipcMain.on('app:flushed', onFlushed)
+  ipcMain.on('app:save-decision', onDecision)
+  win.on('unresponsive', onDialogLost)
+  win.webContents.on('render-process-gone', onDialogLost)
+  win.webContents.on('did-start-loading', onDialogLost)
   win.on('close', (event) => {
     if (allowed) return
     event.preventDefault()
-    if (pending === null && !prompting) requestSave()
+    if (pending === null && decisionId === null && !prompting) requestSave()
   })
   win.once('closed', () => {
     clearTimeout(timer)
     ipcMain.removeListener('app:flushed', onFlushed)
+    ipcMain.removeListener('app:save-decision', onDecision)
   })
 }
 

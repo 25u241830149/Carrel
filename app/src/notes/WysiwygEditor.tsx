@@ -14,6 +14,7 @@ import {
 } from 'react'
 import { useEditor, EditorContent, type Editor } from '@tiptap/react'
 import { EditorState } from '@tiptap/pm/state'
+import { ActionDialog } from '../components/ActionDialog'
 import StarterKit from '@tiptap/starter-kit'
 import Placeholder from '@tiptap/extension-placeholder'
 import TaskList from '@tiptap/extension-task-list'
@@ -144,6 +145,7 @@ export const WysiwygEditor = forwardRef<WysiwygHandle, WysiwygEditorProps>(funct
   const [wiki, setWiki] = useState<SlashState | null>(null)
   const [wikiIndex, setWikiIndex] = useState(0)
   const [bubble, setBubble] = useState<BubbleState | null>(null)
+  const [linkDraft, setLinkDraft] = useState<{ url: string; error?: string } | null>(null)
   const [inTable, setInTable] = useState(false)
   const [, setMetaTick] = useState(0)
   const onLinkNoteLatest = useRef(onLinkNote)
@@ -529,6 +531,7 @@ export const WysiwygEditor = forwardRef<WysiwygHandle, WysiwygEditorProps>(funct
         plugins: editor.state.plugins
       }))
       if (switchedNote) {
+        setLinkDraft(null)
         setSlash(null)
         setWiki(null)
         setBubble(null)
@@ -623,16 +626,23 @@ export const WysiwygEditor = forwardRef<WysiwygHandle, WysiwygEditorProps>(funct
     }
   }), [editor, readSelection, matchesTarget])
 
-  const promptLink = () => {
-    if (!editor) return
-    const prev = String(editor.getAttributes('link').href || '')
-    const url = window.prompt('输入链接地址（https://...）', prev)
-    if (url === null) return
-    if (!url.trim()) {
-      editor.chain().focus().unsetLink().run()
+  const closeLink = () => {
+    setLinkDraft(null)
+    editor?.commands.focus()
+  }
+
+  const applyLink = () => {
+    if (!editor || !linkDraft) return
+    const href = linkDraft.url.trim()
+    if (!href) {
+      setLinkDraft({ url: '', error: '请输入链接地址，或取消编辑。' })
       return
     }
-    editor.chain().focus().setLink({ href: url.trim() }).run()
+    if (!editor.chain().setLink({ href }).run()) {
+      setLinkDraft({ url: href, error: '无法添加此链接，请检查地址和协议。' })
+      return
+    }
+    closeLink()
   }
 
   return (
@@ -653,7 +663,30 @@ export const WysiwygEditor = forwardRef<WysiwygHandle, WysiwygEditorProps>(funct
 
       <EditorContent editor={editor} />
 
-      {bubble && editor ? (
+      {linkDraft && editor && (
+        <ActionDialog
+          title={editor.isActive('link') ? '编辑链接' : '添加链接'}
+          action="应用"
+          onConfirm={applyLink}
+          onClose={closeLink}
+          extraAction={editor.isActive('link') && (
+            <button type="button" className="btn btn-ghost action-extra" onClick={() => {
+              editor.commands.unsetLink()
+              closeLink()
+            }}>移除链接</button>
+          )}
+        >
+          <label className="field">
+            <span>链接地址</span>
+            <input
+              data-dialog-input value={linkDraft.url} placeholder="https://…" spellCheck={false}
+              aria-invalid={!!linkDraft.error} onChange={(event) => setLinkDraft({ url: event.target.value })}
+            />
+          </label>
+          {linkDraft.error && <p role="alert" className="msg-error">{linkDraft.error}</p>}
+        </ActionDialog>
+      )}
+      {bubble && editor && !linkDraft ? (
         <div
           ref={bubbleRef}
           className="wysiwyg-bubble"
@@ -706,7 +739,8 @@ export const WysiwygEditor = forwardRef<WysiwygHandle, WysiwygEditorProps>(funct
             type="button"
             className={editor.isActive('link') ? 'is-active' : ''}
             title="链接"
-            onClick={promptLink}
+            aria-haspopup="dialog"
+            onClick={() => setLinkDraft({ url: String(editor.getAttributes('link').href ?? '') })}
           >
             链接
           </button>

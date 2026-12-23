@@ -1,15 +1,17 @@
-import { useMemo, useEffect } from 'react'
+import { useMemo } from 'react'
 import { useStore } from '../store'
 import { NoteEditor } from './NoteEditor'
 import { IconChevronRight, IconSearch } from './Icons'
 // >>> integration:note-capture-editing
 import { NoteModuleHost, NoteTabs } from '../notes/NoteModuleHost'
 import { useNoteUi } from '../notes/ui'
+import { openNewNote } from '../notes/openNote'
 import { relationsForDocument } from '../shared/services/relations'
 // <<< integration:note-capture-editing
 
-export function NotePane ({ collapsed, onExpand, onCollapse }: {
+export function NotePane ({ collapsed, canCollapse = true, onExpand, onCollapse }: {
   collapsed: boolean
+  canCollapse?: boolean
   onExpand: () => void
   onCollapse: () => void
 }) {
@@ -25,20 +27,14 @@ export function NotePane ({ collapsed, onExpand, onCollapse }: {
   const activeTab = useStore((s) => s.workspace.activeTab)
   const activeNoteId = useStore((s) => s.workspace.activeNoteId)
   const selectNote = useStore((s) => s.selectNote)
-  const createNote = useStore((s) => s.createNote)
-  useEffect(() => {
-    if (collapsed) return useNoteUi.subscribe((state, previous) => {
-      if (state.focus && state.focus !== previous.focus) onExpand()
-    })
-  }, [collapsed, onExpand])
 
-  const note = notes.find((item) => item.id === activeNoteId) ?? notes[0]
+  const note = notes.find((item) => item.id === activeNoteId)
   const activeFile = activeTab ? files.find((item) => item.id === activeTab) : null
   const fileCourse = activeFile?.courseId ? courses.find((item) => item.id === activeFile.courseId) : null
   const noteCourse = note?.courseId ? courses.find((item) => item.id === note.courseId) : null
   const courseMismatch = Boolean(fileCourse && noteCourse && fileCourse.id !== noteCourse.id)
   const linkedFileNote = useMemo(() => {
-    if (!activeFile) return null
+    if (!activeFile || !note) return null
     const rel = relationsForDocument(activeFile.id, { files, sessions, messages, notes, annotations, resources, anchors, links })
     const hit = rel.notes.find((entry) => entry.note.id !== note?.id)
     return hit?.note ?? null
@@ -78,8 +74,15 @@ export function NotePane ({ collapsed, onExpand, onCollapse }: {
             >
               <IconSearch size={14} />
             </button>
-            <button type="button" className="icon-btn" title="收起笔记区" aria-label="收起笔记区" onClick={onCollapse}>
-              <IconChevronRight size={15} />
+            <button
+              type="button"
+              className="icon-btn"
+              disabled={!canCollapse}
+              title={canCollapse ? '收起笔记区' : '至少保留一栏'}
+              aria-label="收起笔记区"
+              onClick={onCollapse}
+            >
+              <IconChevronRight size={14} />
             </button>
           </>
         }
@@ -103,11 +106,12 @@ export function NotePane ({ collapsed, onExpand, onCollapse }: {
           <button
             type="button"
             className="link"
+            aria-haspopup={matchingCourseNote ? undefined : 'dialog'}
             onClick={() => {
               if (matchingCourseNote) {
                 selectNote(matchingCourseNote.id)
               } else {
-                createNote(`${fileCourse.name} · 笔记`, fileCourse.id)
+                openNewNote({ title: `${fileCourse.name} · 笔记`, courseId: fileCourse.id })
               }
             }}
           >
@@ -121,10 +125,18 @@ export function NotePane ({ collapsed, onExpand, onCollapse }: {
       ) : (
         <div className="doc-empty">
           <img src="icons/empty-notes.png" className="empty-spot-icon is-compact" alt="" />
-          <p>还没有笔记。</p>
-          <button type="button" className="btn btn-small" onClick={() => createNote()}>
-            新建笔记
-          </button>
+          <p>{notes.length ? '当前没有打开的笔记' : '还没有笔记。'}</p>
+          <div className="row">
+            {notes.length > 0 && (
+              <button type="button" className="btn btn-primary btn-small" aria-haspopup="dialog"
+                onClick={() => useNoteUi.getState().openSwitcher()}>
+                打开笔记
+              </button>
+            )}
+            <button type="button" className="btn btn-small" aria-haspopup="dialog" onClick={() => openNewNote()}>
+              新建笔记
+            </button>
+          </div>
         </div>
       )}
     </section>

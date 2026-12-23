@@ -12,6 +12,7 @@ export type Resume = {
   courseTab?: string
   noteMode?: string
   studio: boolean
+  studioCourse?: string
   searchRow?: number
   studioTab?: string
   quizId?: string
@@ -25,6 +26,7 @@ const snapshot = (s:State) => {
     courseTab: document.querySelector<HTMLElement>('[data-course-tab]')?.dataset.courseTab,
     noteMode: document.querySelector<HTMLElement>('.note-editor')?.dataset.noteMode,
     studio: !!document.querySelector('.studio-modal-backdrop'),
+    studioCourse: stage?.dataset.studioCourse,
     searchRow: useIndexUi.getState().searchOpen ? Number(document.querySelector<HTMLElement>('.search-row.is-active')?.dataset.index ?? 0) : undefined,
     studioTab: stage?.dataset.tab, quizId:stage?.dataset.quiz, mapId:stage?.dataset.map
   }

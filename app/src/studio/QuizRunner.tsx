@@ -2,13 +2,16 @@
 // - Choice questions (instant check + explanation)
 // - Concept explanation questions (subjective answer + AI/demo rubric grading)
 // - Concrete scenario questions (scenario box + subjective answer + AI/demo grading)
-// Includes source backlink jump, AI follow-up, and one-click save to course note.
+// Includes source backlinks, inline AI follow-up and note previews.
 
 import { useRef, useState } from 'react'
 import { useStore } from '../store'
 import { answerText, answered, choose, confidenceLabels, historyOf, retry, reviewReason, submitExam } from './review'
-import type { Confidence } from './types'
-import type { QuizQuestion, QuizQuestionType, QuizSet, StudySourceRef } from './types'
+import DOMPurify from 'dompurify'
+import { ActionDialog } from '../components/ActionDialog'
+import { IconSource } from '../components/Icons'
+import { md } from '../lib/markdown'
+import type { Confidence, QuizChatMessage, QuizQuestion, QuizQuestionType, QuizSet, StudySourceRef } from './types'
 
 const TYPE_LABEL: Record<QuizQuestionType, string> = {
   choice: '选择题',
@@ -16,29 +19,53 @@ const TYPE_LABEL: Record<QuizQuestionType, string> = {
   scenario: '情景主观题'
 }
 
+function renderChatHtml (content: string): string {
+  return DOMPurify.sanitize(md.render(content))
+}
+
 export function QuizRunner ({
   quiz,
+  chatInputs,
+  onChatInput,
   gradingId,
   generating,
   onSimilar,
+  onAskQuestion,
+  questionChats,
+  chatStreaming,
+  chatErrors,
+  canUseAI,
   onSubmitSubjective,
   onOpenSource,
-  onAskQuestion,
+  onSendChat,
+  onStopChat,
+  onClearChat,
   onSaveToNote
 }: {
   quiz: QuizSet
+  chatInputs: Record<string, string>
+  onChatInput: (key: string, value: string) => void
   gradingId: string | null
   generating: boolean
   onSimilar: (q: QuizQuestion) => void
   onSubmitSubjective: (q: QuizQuestion, local: boolean) => void
+  onAskQuestion: (q: QuizQuestion) => void
+  questionChats: Record<string, QuizChatMessage[]>
+  chatStreaming: { key: string; text: string } | null
+  chatErrors: Record<string, string>
+  canUseAI: boolean
   onOpenSource: (source: StudySourceRef) => void
-  onAskQuestion: (question: QuizQuestion) => void
-  onSaveToNote: (question: QuizQuestion) => void
+  onSendChat: (question: QuizQuestion, text: string) => void
+  onStopChat: () => void
+  onClearChat: (questionId: string) => void
+  onSaveToNote: (question: QuizQuestion, chat: QuizChatMessage[]) => void
 }) {
   const saveQuiz = useStore(s => s.saveQuiz)
   const update = useStore(s => s.updateQuizQuestion)
   const list = useRef<HTMLDivElement>(null)
+  const [openChats, setOpenChats] = useState<Record<string, boolean>>({})
   const [confirm, setConfirm] = useState(false)
+  const [discardDraft, setDiscardDraft] = useState(false)
   const [lastSubmitted, setLastSubmitted] = useState<string | null>(null)
   const exam = quiz.exam === 'active'
   const submitted = quiz.exam === 'submitted'
@@ -66,8 +93,7 @@ export function QuizRunner ({
     list.current?.scrollTo(0, 0)
   }
   const leaveExam = () => {
-    if (quiz.questions.some(q => q.examDraft) &&
-        !window.confirm('放弃本次考试草稿并返回练习？如需保留考试进度，可以直接关闭学习工坊。')) return
+    setDiscardDraft(false)
     setConfirm(false)
     saveQuiz({ ...quiz, exam: undefined, filter: 'all', updatedAt: Date.now(),
       questions: quiz.questions.map(q => ({ ...q, examDraft: undefined })) })
@@ -80,6 +106,12 @@ export function QuizRunner ({
 
   return (
     <div className="quiz-wrap">
+      {discardDraft && (
+        <ActionDialog danger title="放弃本次考试草稿？" action="放弃并返回练习"
+          cancelLabel="继续答题" onClose={() => setDiscardDraft(false)} onConfirm={leaveExam}>
+          <p>上次作答记录会保留。若想稍后继续考试，请取消后直接关闭学习工坊。</p>
+        </ActionDialog>
+      )}
       <div className="quiz-head">
         <div className="quiz-head-left">
           <h4>{quiz.title}</h4>
@@ -110,14 +142,18 @@ export function QuizRunner ({
             : '选择后立即反馈，重做保留历史。'}</span>
         <div className="quiz-mode-actions">
           {exam ? <>
-            <button type="button" className="link" onClick={() => confirm ? setConfirm(false) : leaveExam()}>
+            <button type="button" className="link" onClick={() => {
+              if (confirm) setConfirm(false)
+              else if (quiz.questions.some(q => q.examDraft)) setDiscardDraft(true)
+              else leaveExam()
+            }}>
               {confirm ? '继续答题' : '退出考试'}
             </button>
             <button type="button" className="btn btn-primary btn-small" disabled={!count}
               onClick={() => !confirm && count < total ? setConfirm(true) : finish()}>{confirm ? '确认交卷' : '交卷'}</button>
           </> : <>
             {submitted && <button type="button" className="link" onClick={() => mode()}>返回练习</button>}
-            <button type="button" className="btn btn-small" disabled={!!gradingId} onClick={() => mode('active')}>
+            <button type="button" className="btn btn-small" disabled={!!gradingId || !!chatStreaming} onClick={() => mode('active')}>
               考试模式
             </button>
           </>}
@@ -137,6 +173,16 @@ export function QuizRunner ({
             const attempts = historyOf(q)
             const isGrading = gradingId === q.id
             const choiceAnswered = !exam && q.type === 'choice' && q.userChoice !== undefined
+            const chatKey = `${quiz.id}:${q.id}`
+            const chatHistory = questionChats[chatKey] ?? []
+            const chatOpen = Boolean(openChats[q.id])
+            const isChatStreaming = chatStreaming?.key === chatKey
+            const chatError = chatErrors[chatKey]
+            const chatInput = chatInputs[chatKey] ?? ''
+            const canSend = canUseAI && !chatStreaming && Boolean(chatInput.trim())
+            const sendChat = () => {
+              if (canSend) onSendChat(q, chatInput.trim())
+            }
 
             return (
               <article key={q.id} id={'quiz-' + q.id} className="quiz-card">
@@ -258,22 +304,111 @@ export function QuizRunner ({
                           className="studio-source-chip"
                           onClick={() => onOpenSource(q.source!)}
                         >
-                          ↗ {q.source.title}
-                          {q.source.page ? ` · 第 ${q.source.page} 页` : ''}
+                          <IconSource size={12} />
+                          <span>{q.source.title}{q.source.page ? ` · 第 ${q.source.page} 页` : ''}</span>
                         </button>
                       ) : !quiz.isDemo ? <span className="hint">来源未核实</span> : null}
                       <span className="tool-spacer" />
-                      <button type="button" className="link" onClick={() => redo(q)}>重做</button>
+                      <button type="button" className="link" disabled={isChatStreaming} onClick={() => redo(q)}>重做</button>
                       <button type="button" className="link" disabled={generating}
                         title="将原题、参考解析和关联原文摘录发送给当前模型，另存为专项练习"
                         onClick={() => onSimilar(q)}>生成类似题</button>
-                      <button type="button" className="link" data-nav-jump onClick={() => onAskQuestion(q)}>
-                        向 AI 追问
+                      <button
+                        type="button"
+                        className="link"
+                        aria-expanded={chatOpen}
+                        onClick={() => setOpenChats((prev) => ({ ...prev, [q.id]: !prev[q.id] }))}
+                      >
+                        {chatOpen ? '收起追问' : chatHistory.length > 0 ? `向 AI 追问（${chatHistory.length}）` : '向 AI 追问'}
                       </button>
-                      <button type="button" className="link" onClick={() => onSaveToNote(q)}>
+                      <button type="button" className="link" onClick={() => onSaveToNote(q, chatHistory)}>
                         沉淀到笔记
                       </button>
                     </div>
+
+                    {chatOpen ? (
+                      <div className="quiz-chat">
+                        <div className="quiz-chat-head">
+                          <span>题下追问</span>
+                          <div className="quiz-chat-head-actions">
+                            <button type="button" className="link" data-nav-jump disabled={!!chatStreaming}
+                              onClick={() => onAskQuestion(q)}>在学习助手中追问</button>
+                            {chatHistory.length > 0 ? (
+                              <button type="button" className="link" disabled={isChatStreaming} onClick={() => onClearChat(q.id)}>
+                                清空
+                              </button>
+                            ) : null}
+                            <button type="button" className="link" onClick={() => setOpenChats((prev) => ({ ...prev, [q.id]: false }))}>
+                              收起
+                            </button>
+                          </div>
+                        </div>
+
+                        {!canUseAI ? (
+                          <p className="quiz-chat-notice">当前未配置可用模型服务，请先在「模型服务」配置。</p>
+                        ) : null}
+
+                        {chatHistory.length > 0 || isChatStreaming ? (
+                          <div className="quiz-chat-list">
+                            {chatHistory.map((msg, msgIdx) => (
+                              <div key={msgIdx} className={`quiz-chat-msg is-${msg.role}`}>
+                                {msg.role === 'assistant' ? (
+                                  <div
+                                    className="quiz-chat-body"
+                                    dangerouslySetInnerHTML={{ __html: renderChatHtml(msg.content) }}
+                                  />
+                                ) : (
+                                  <div className="quiz-chat-body">{msg.content}</div>
+                                )}
+                              </div>
+                            ))}
+                            {isChatStreaming ? (
+                              <div className="quiz-chat-msg is-assistant">
+                                <div
+                                  className="quiz-chat-body"
+                                  dangerouslySetInnerHTML={{
+                                    __html: renderChatHtml(chatStreaming.text || '正在思考…')
+                                  }}
+                                />
+                              </div>
+                            ) : null}
+                          </div>
+                        ) : null}
+
+                        {chatError ? <p className="quiz-chat-error" role="alert">{chatError}</p> : null}
+
+                        <div className="quiz-chat-composer">
+                          <textarea
+                            rows={1}
+                            value={chatInput}
+                            disabled={!canUseAI}
+                            placeholder="追问这道题的考点、易错点或相关概念…"
+                            aria-label="题下追问"
+                            onChange={(e) => onChatInput(chatKey, e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+                                e.preventDefault()
+                                sendChat()
+                              }
+                            }}
+                          />
+                          {isChatStreaming ? (
+                            <button type="button" className="btn btn-small" onClick={onStopChat}>
+                              停止
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              className="btn btn-primary btn-small"
+                              disabled={!canSend}
+                              onClick={sendChat}
+                            >
+                              {chatStreaming ? '等待回复' : '发送'}
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    ) : null}
                   </div>
                 ) : null}
                 {!exam && attempts.length > 0 && <details className="quiz-history">

@@ -3,7 +3,9 @@
 // annotation management (visibility + filters) is one entry on the right.
 // The left cluster wraps as a unit so a narrow pane never breaks a button.
 
-import { useEffect, useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
+import { IconCheck, IconDisclosure, IconRotateCcw } from '../../components/Icons'
 import type { ResolveStatus } from '../../shared/contracts/content'
 import type { AnnotationKind } from '../../shared/contracts/reader'
 import type { AnnotationFilters } from './AnnotationOverlay'
@@ -94,19 +96,64 @@ export function ReaderToolbar ({
 }: ToolbarProps) {
   const [menu, setMenu] = useState<OpenMenu>(null)
   const rootRef = useRef<HTMLDivElement>(null)
+  const panelRef = useRef<HTMLDivElement>(null)
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!menu) return
-    const onDown = (event: MouseEvent) => {
-      if (rootRef.current && !rootRef.current.contains(event.target as Node)) setMenu(null)
+    const toolbar = rootRef.current
+    const button = toolbar?.querySelector<HTMLButtonElement>('button[aria-expanded="true"]')
+    const panel = panelRef.current
+    if (!toolbar || !button || !panel) return
+
+    // Anchor to the button, but allow the panel to extend past a narrow reader.
+    const position = () => {
+      const rect = button.getBoundingClientRect()
+      const pad = 10
+      const left = menu === 'manage' || menu === 'color' ? rect.right - panel.offsetWidth : rect.left
+      const above = rect.top - pad - 4
+      const below = window.innerHeight - rect.bottom - pad - 4
+      const openUp = below < panel.scrollHeight + 2 && above > below
+      panel.style.left = Math.max(pad, Math.min(left, window.innerWidth - panel.offsetWidth - pad)) + 'px'
+      panel.style.maxHeight = (openUp ? above : below) + 'px'
+      panel.style.top = (openUp ? rect.top - panel.offsetHeight - 4 : rect.bottom + 4) + 'px'
+    }
+    position()
+    const observer = new ResizeObserver(position)
+    observer.observe(toolbar)
+    window.addEventListener('resize', position)
+
+    const outside = (event: Event) => {
+      const target = event.target as Node
+      if (!button.contains(target) && !panel.contains(target)) setMenu(null)
     }
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setMenu(null)
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        setMenu(null)
+        button.focus({ preventScroll: true })
+      }
+      if (event.key !== 'Tab') return
+      // Preserve tab order across the portal, including the filter checkbox.
+      const items = panel.querySelectorAll<HTMLElement>('button:enabled, input:enabled')
+      if (event.target === button && !event.shiftKey && items.length) {
+        event.preventDefault()
+        items[0].focus()
+      } else if (event.shiftKey && event.target === items[0]) {
+        event.preventDefault()
+        button.focus()
+      } else if (!event.shiftKey && event.target === items[items.length - 1]) {
+        button.focus()
+        setMenu(null)
+      }
     }
-    document.addEventListener('mousedown', onDown)
+    document.addEventListener('pointerdown', outside)
+    document.addEventListener('focusin', outside)
     document.addEventListener('keydown', onKey)
     return () => {
-      document.removeEventListener('mousedown', onDown)
+      observer.disconnect()
+      window.removeEventListener('resize', position)
+      document.removeEventListener('pointerdown', outside)
+      document.removeEventListener('focusin', outside)
       document.removeEventListener('keydown', onKey)
     }
   }, [menu])
@@ -168,10 +215,10 @@ export function ReaderToolbar ({
                 onClick={() => setMenu(menu === 'mark' ? null : 'mark')}
               >
                 {activeMark ? activeMark.label : '标记'}
-                <span className="tool-caret" aria-hidden="true">▾</span>
+                <IconDisclosure className="tool-caret" size={12} expanded={menu === 'mark'} />
               </button>
-              {menu === 'mark' ? (
-                <div className="tool-menu-panel" role="menu" aria-label="文字标记">
+              {menu === 'mark' ? createPortal(
+                <div ref={panelRef} className="tool-menu-panel" role="menu" aria-label="文字标记">
                   {MARK_TOOLS.map((item) => (
                     <button
                       key={item.tool}
@@ -182,10 +229,11 @@ export function ReaderToolbar ({
                       onClick={() => choose(item.tool)}
                     >
                       {item.label}
-                      {tool === item.tool ? <span className="tool-menu-check">✓</span> : null}
+                      {tool === item.tool ? <IconCheck className="tool-menu-check" size={14} /> : null}
                     </button>
                   ))}
-                </div>
+                </div>,
+                document.body
               ) : null}
             </div>
 
@@ -199,10 +247,10 @@ export function ReaderToolbar ({
                 onClick={() => setMenu(menu === 'draw' ? null : 'draw')}
               >
                 {activeDraw ? activeDraw.label : '绘图'}
-                <span className="tool-caret" aria-hidden="true">▾</span>
+                <IconDisclosure className="tool-caret" size={12} expanded={menu === 'draw'} />
               </button>
-              {menu === 'draw' ? (
-                <div className="tool-menu-panel" role="menu" aria-label="绘图">
+              {menu === 'draw' ? createPortal(
+                <div ref={panelRef} className="tool-menu-panel" role="menu" aria-label="绘图">
                   {DRAW_TOOLS.map((item) => (
                     <button
                       key={item.tool}
@@ -213,10 +261,11 @@ export function ReaderToolbar ({
                       onClick={() => choose(item.tool)}
                     >
                       {item.label}
-                      {tool === item.tool ? <span className="tool-menu-check">✓</span> : null}
+                      {tool === item.tool ? <IconCheck className="tool-menu-check" size={14} /> : null}
                     </button>
                   ))}
-                </div>
+                </div>,
+                document.body
               ) : null}
             </div>
           </div>
@@ -229,13 +278,14 @@ export function ReaderToolbar ({
                 aria-haspopup="menu"
                 aria-expanded={menu === 'color'}
                 title="标注颜色"
+                aria-label="标注颜色"
                 onClick={() => setMenu(menu === 'color' ? null : 'color')}
               >
                 <span className="ann-color" style={{ background: color }} />
-                <span className="tool-caret" aria-hidden="true">▾</span>
+                <IconDisclosure className="tool-caret" size={12} expanded={menu === 'color'} />
               </button>
-              {menu === 'color' ? (
-                <div className="tool-menu-panel color-panel is-right" role="menu" aria-label="标注颜色">
+              {menu === 'color' ? createPortal(
+                <div ref={panelRef} className="tool-menu-panel color-panel" role="menu" aria-label="标注颜色">
                   {PALETTE.map((swatch) => (
                     <button
                       key={swatch}
@@ -245,13 +295,15 @@ export function ReaderToolbar ({
                       className={`ann-color${color === swatch ? ' is-active' : ''}`}
                       style={{ background: swatch }}
                       aria-label={`颜色 ${swatch}`}
+                      title={`标注颜色 ${swatch}`}
                       onClick={() => {
                         onColor(swatch)
                         setMenu(null)
                       }}
                     />
                   ))}
-                </div>
+                </div>,
+                document.body
               ) : null}
             </div>
           ) : null}
@@ -260,12 +312,12 @@ export function ReaderToolbar ({
         <div className="reader-toolbar-side">
           <button
             type="button"
-            className="tool reader-tool"
+            className="tool reader-tool icon-label"
             disabled={!canUndo}
-            title={undoLabel ? `撤销：${undoLabel}` : '没有可撤销的标注操作'}
+            title={undoLabel ? `撤销：${undoLabel}（Ctrl+Z）` : '没有可撤销的标注操作'}
             onClick={onUndo}
           >
-            ↶ 撤销
+            <IconRotateCcw size={14} />撤销
           </button>
 
           <div className="tool-menu">
@@ -279,10 +331,10 @@ export function ReaderToolbar ({
             >
               标注管理
               {!showAnnotations || filtersActive ? <span className="tool-state-dot" aria-hidden="true" /> : null}
-              <span className="tool-caret" aria-hidden="true">▾</span>
+              <IconDisclosure className="tool-caret" size={12} expanded={menu === 'manage'} />
             </button>
-            {menu === 'manage' ? (
-              <div className="tool-menu-panel is-wide is-right anno-manage-panel" role="menu" aria-label="标注管理">
+            {menu === 'manage' ? createPortal(
+              <div ref={panelRef} className="tool-menu-panel is-wide anno-manage-panel" role="menu" aria-label="标注管理">
                 <div className="anno-manage-head">
                   <span className="tool-menu-title">标注管理</span>
                   <button
@@ -360,6 +412,7 @@ export function ReaderToolbar ({
                             className={`filter-swatch${checked ? ' is-checked' : ''}`}
                             style={{ background: swatch }}
                             aria-label={`筛选颜色 ${swatch}`}
+                            title={`筛选颜色 ${swatch}`}
                             aria-pressed={checked}
                             onClick={() => onFilters({ ...filters, colors: toggle(filters.colors, swatch, PALETTE) })}
                           >
@@ -374,7 +427,8 @@ export function ReaderToolbar ({
                     </div>
                   </div>
                 </div>
-              </div>
+              </div>,
+              document.body
             ) : null}
           </div>
         </div>

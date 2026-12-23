@@ -3,7 +3,16 @@
 
 import type { SelectionDraft } from '../shared/contracts/reader'
 import { create } from 'zustand'
+import type { Note } from '../types'
 import type { CaptureDraft } from './contracts'
+
+export interface NewNoteRequest {
+  title?: string
+  courseId?: string | null
+  origin?: Note['origin']
+  focusEditor?: boolean
+  onCreated?: (id: string, courseId: string | null) => void
+}
 
 export interface CaptureSourceInput {
   fileId: string
@@ -16,7 +25,7 @@ export interface CaptureSourceInput {
 
 export interface NoteFocusRequest {
   noteId: string
-  target: 'title' | 'end' | 'block'
+  target: 'end' | 'block'
   blockId?: string
   nonce: number
 }
@@ -51,6 +60,7 @@ export interface UndoBanner {
 
 interface NoteUi {
   annotationJump: { fileId: string; annotationId: string } | null
+  newNote: NewNoteRequest | null
   focus: NoteFocusRequest | null
   highlight: NoteHighlight | null
   /** Move the caret only when the note editor already has focus. */
@@ -83,6 +93,7 @@ let undoTimer: ReturnType<typeof setTimeout> | undefined
 
 export const useNoteUi = create<NoteUi>((set) => ({
   annotationJump: null,
+  newNote: null,
   focus: null,
   highlight: null,
   caret: null,

@@ -51,6 +51,8 @@ export interface CaptureDraft {
 
 export interface InsertCaptureCommand {
   targetNoteId: string
+  /** Create this target together with its first capture, only after validation succeeds. */
+  newNote?: { title: string; courseId: string | null }
   placement: CapturePlacement
   contentMarkdown: string
   sourceCandidates?: NoteSourceCandidate[]

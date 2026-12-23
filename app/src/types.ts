@@ -611,6 +611,10 @@ export interface AIEvent {
   }
 }
 
+export type EditCommand = 'copy' | 'cut' | 'paste' | 'selectAll'
+export type EditMenuRequest = { id: number; x: number; y: number; commands: EditCommand[] }
+export type SaveDecision = 'retry' | 'cancel' | 'discard'
+
 export interface Bridge {
   getState(): Promise<{ state: PersistedState | null; auth: Record<string, ProviderAuthState>; version: string }>
   restoreBackup(): Promise<void>
@@ -649,6 +653,10 @@ export interface Bridge {
   cancelAI(reqId: string): Promise<void>
   onAI(cb: (event: AIEvent) => void): () => void
   onFlush(cb: () => Promise<boolean>): () => void
+  onEditMenu(cb: (menu: EditMenuRequest) => void): () => void
+  chooseEdit(id: number, command: EditCommand | null): void
+  onSaveFailure(cb: (id: number | null) => void): () => void
+  resolveSaveFailure(id: number, choice: SaveDecision): void
   pathForFile(file: File): string
 }
 

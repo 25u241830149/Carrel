@@ -5,7 +5,7 @@ import { formatTime } from '../lib/format'
 import type { FileKind } from '../types'
 import { IconClose, IconPenTool, IconRotateCcw, IconTrash } from './Icons'
 import { DocIcon } from './TypeBadge'
-import { TrashConfirm } from './TrashDialog'
+import { ActionDialog } from './ActionDialog'
 import './trash.css'
 
 interface RecoveryItem extends TrashEntry {
@@ -72,7 +72,7 @@ export function RecoveryMenu ({ kind, items, restore }: {
       >
         <header className="recovery-head">
           <strong>{label}回收站</strong>
-          <button type="button" className="icon-btn" aria-label="关闭回收站" popoverTarget={id} popoverTargetAction="hide">
+          <button type="button" className="icon-btn" aria-label="关闭回收站" title="关闭回收站" popoverTarget={id} popoverTargetAction="hide">
             <IconClose size={16} />
           </button>
           <p>回收站不会自动清空。{kind === 'file' ? '恢复时请确保原文件仍在原路径。' : '恢复后会保留笔记内容和引用。'}</p>
@@ -88,13 +88,14 @@ export function RecoveryMenu ({ kind, items, restore }: {
                 </div>
                 <button
                   type="button" className="btn btn-small recovery-restore"
+                  aria-busy={restoring === item.id}
                   aria-label={`恢复「${item.name}」`} disabled={restoring !== null}
                   onClick={() => void handleRestore(item.id)}
                 >
                   {restoring === item.id ? '恢复中…' : <><IconRotateCcw size={14} />恢复</>}
                 </button>
                 <button
-                  type="button" className="btn btn-small recovery-delete"
+                  type="button" className="btn btn-small btn-danger"
                   aria-label={`永久删除「${item.name}」`} aria-haspopup="dialog" disabled={restoring !== null}
                   onClick={(event) => askToDelete(event.currentTarget, item)}
                 >删除</button>
@@ -106,15 +107,15 @@ export function RecoveryMenu ({ kind, items, restore }: {
           <footer className="recovery-foot">
             <span>共 {items.length} {unit}</span>
             <button
-              type="button" className="btn btn-small recovery-delete" aria-haspopup="dialog"
+              type="button" className="btn btn-small btn-danger" aria-haspopup="dialog"
               disabled={restoring !== null} onClick={(event) => askToDelete(event.currentTarget)}
             ><IconTrash size={14} />清空回收站</button>
           </footer>
         )}
       </section>
       {pending && (
-        <TrashConfirm
-          permanent
+        <ActionDialog
+          danger
           title={pending.all ? `清空${label}回收站？` : `永久删除这${unit}？`}
           action={pending.all ? '清空回收站' : '永久删除'}
           onClose={() => setPending(null)}
@@ -141,7 +142,7 @@ export function RecoveryMenu ({ kind, items, restore }: {
               <p>资料、会话记录和其他笔记中的摘录都会保留。</p>
             </>
           )}
-        </TrashConfirm>
+        </ActionDialog>
       )}
     </>
   )

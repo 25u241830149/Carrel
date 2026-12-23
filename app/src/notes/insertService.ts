@@ -14,6 +14,7 @@ import { computeInsertion, removeInsertion, type Insertion } from './placement.t
 /** Note document change committed in the same store write as the shared slices. */
 export interface NoteDocumentCommit {
   noteId: string
+  newNote?: InsertCaptureCommand['newNote']
   body: string
   blocks: NoteBlock[]
   position: WritingPosition
@@ -30,7 +31,7 @@ export interface NoteInsertDeps {
     availability: string
     revision: string
   } | undefined
-  readNoteResourceId: (noteId: string) => string | undefined
+  readNoteResourceId: (noteId: string, tx: StateTransaction) => string | undefined
   /** Staged by the data layer and consumed by its commit write. */
   stageNoteDocument: (doc: NoteDocumentCommit | null) => void
   anchorService: AnchorService
@@ -111,7 +112,10 @@ export function createNoteInsertService (deps: NoteInsertDeps) {
       if (done) return done
 
       try {
-        const note = deps.readNote(command.targetNoteId)
+        const existing = deps.readNote(command.targetNoteId)
+        if (command.newNote && existing) throw new Error('目标笔记已存在，请重新选择。')
+        if (command.newNote && !command.newNote.title.trim()) throw new Error('请输入笔记标题。')
+        const note = command.newNote ? { body: '' } : existing
         if (!note) throw new Error('目标笔记不存在')
 
         const previousPosition = deps.readPosition(command.targetNoteId) ?? emptyPosition(command.targetNoteId, note.body, deps.now())
@@ -127,7 +131,7 @@ export function createNoteInsertService (deps: NoteInsertDeps) {
         })
 
         const candidates = (command.sourceCandidates ?? []).filter((candidate) => candidate.selected)
-        const noteResourceId = deps.readNoteResourceId(command.targetNoteId)
+        const noteResourceId = deps.readNoteResourceId(command.targetNoteId, tx)
         if (candidates.length > 0 && !noteResourceId) throw new Error('笔记来源资源未就绪')
         // Link ids are known before insertion so csref placeholders resolve exactly.
         const linkIds = candidates.map(() => deps.nextId())
@@ -210,6 +214,7 @@ export function createNoteInsertService (deps: NoteInsertDeps) {
 
         deps.stageNoteDocument({
           noteId: command.targetNoteId,
+          newNote: command.newNote,
           body: insertion.body,
           blocks: nextBlocks,
           position

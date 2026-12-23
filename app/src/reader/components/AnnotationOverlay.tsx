@@ -4,6 +4,7 @@
 
 import { Fragment } from 'react'
 import type { Rect, ShapeGeometry } from '../../shared/contracts/content'
+import { IconPenTool } from '../../components/Icons'
 import type { ResolveStatus } from '../../shared/contracts/content'
 import type { AnnotationKind, ResolvedAnnotation } from '../../shared/contracts/reader'
 import { isRenderableStatus } from '../annotationResolve'
@@ -166,7 +167,7 @@ function AnnotationShape ({
           onSelect(annotation.id)
         }}
       >
-        {annotation.doubt === 'open' ? '?' : annotation.doubt ? '✓' : annotation.body ? '✎' : '○'}
+        {annotation.doubt === 'open' ? '?' : annotation.doubt ? '✓' : annotation.body ? <IconPenTool size={12} /> : '○'}
       </button>
     )
   }

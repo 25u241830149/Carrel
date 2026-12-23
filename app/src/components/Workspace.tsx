@@ -1,13 +1,47 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useMemo, useRef, useState, type SyntheticEvent } from 'react'
+import { Panel, PanelGroup, PanelResizeHandle, type ImperativePanelGroupHandle, type ImperativePanelHandle } from 'react-resizable-panels'
 import { useResume } from '../navigation/useResume'
-import { Panel, PanelGroup, PanelResizeHandle, type ImperativePanelHandle } from 'react-resizable-panels'
 import { useStore } from '../store'
+import {
+  PANE_COLLAPSED_SIZE,
+  PANE_DEFAULT_SIZES,
+  PANE_MIN_SIZE,
+  collapsePaneLayout,
+  expandPaneLayout,
+  type PaneKey,
+  type PaneTuple
+} from '../lib/workspaceLayout'
 import { ReaderPane } from './ReaderPane'
 import { AiPane } from './AiPane'
 import { NotePane } from './NotePane'
 import { RelationsDrawer } from './RelationsDrawer'
 import { relationsForDocument } from '../shared/services/relations'
 import { StudyStudio } from '../studio/StudyStudio'
+import { useNoteUi } from '../notes/ui'
+
+function PathName ({ name, onClick }: { name: string; onClick?: () => void }) {
+  const [showName, setShowName] = useState(false)
+  const showIfClipped = (event: SyntheticEvent<HTMLElement>) => {
+    const label = event.currentTarget
+    setShowName(label.scrollWidth > label.clientWidth)
+  }
+  const events = {
+    onMouseEnter: showIfClipped,
+    onMouseLeave: () => setShowName(false),
+    onFocus: showIfClipped,
+    onBlur: () => setShowName(false)
+  }
+  return (
+    <span className="ws-name" onKeyDown={(event) => {
+      if (event.key === 'Escape') setShowName(false)
+    }}>
+      {onClick
+        ? <button type="button" className="ws-crumb" onClick={onClick} {...events}>{name}</button>
+        : <span className="ws-file" tabIndex={0} {...events}>{name}</span>}
+      {showName && <span className="ws-name-tip" aria-hidden="true">{name}</span>}
+    </span>
+  )
+}
 
 export function Workspace () {
   const workspace = useStore((s) => s.workspace)
@@ -29,7 +63,9 @@ export function Workspace () {
   const course = courses.find((item) => item.id === file?.courseId)
   const page = file ? workspace.pages[file.id] ?? 1 : 0
   const [relationsOpen, setRelationsOpen] = useState(false)
-  const [studioOpen, setStudioOpen] = useState(false)
+  // Undefined closes the modal, null browses unfiled work.
+  const [studioCourse, setStudioCourse] = useState<string | null>()
+  const studioOpen = studioCourse !== undefined
 
   const relationCount = useMemo(() => {
     if (!file) return 0
@@ -37,42 +73,87 @@ export function Workspace () {
     return rel.sessions.length + rel.notes.length
   }, [file, files, sessions, messages, notes, annotations, resources, anchors, links])
 
+  const groupRef = useRef<ImperativePanelGroupHandle>(null)
   const readerRef = useRef<ImperativePanelHandle>(null)
   const aiRef = useRef<ImperativePanelHandle>(null)
   const notesRef = useRef<ImperativePanelHandle>(null)
+  const rememberedSizesRef = useRef<Record<PaneKey, number>>({ ...PANE_DEFAULT_SIZES })
   const [collapsed, setCollapsed] = useState({ reader: false, ai: false, notes: false })
 
   useResume(location => {
-    setStudioOpen(location.studio)
+    const id = location.studioCourse ?? course?.id
+    setStudioCourse(location.studio ? courses.find(item => item.id === id)?.id ?? null : undefined)
     setRelationsOpen(false)
   })
-  useEffect(() => useStore.subscribe((s,p)=>{
-    if (s.composerFocus !== p.composerFocus || s.messageFocus !== p.messageFocus && s.messageFocus) aiRef.current?.expand()
-    if (s.focusQuote !== p.focusQuote && s.focusQuote || s.workspace.activeTab !== p.workspace.activeTab) readerRef.current?.expand()
+
+  const currentLayout = (): PaneTuple => {
+    const raw = groupRef.current?.getLayout()
+    if (raw && raw.length === 3) return [raw[0], raw[1], raw[2]]
+    return [
+      readerRef.current?.getSize() ?? PANE_DEFAULT_SIZES.reader,
+      aiRef.current?.getSize() ?? PANE_DEFAULT_SIZES.ai,
+      notesRef.current?.getSize() ?? PANE_DEFAULT_SIZES.notes
+    ]
+  }
+
+  const rememberSize = (key: PaneKey, size: number) => {
+    if (size >= PANE_MIN_SIZE) rememberedSizesRef.current[key] = size
+  }
+
+  const collapsePane = (key: PaneKey) => {
+    const layout = currentLayout()
+    const idx = key === 'reader' ? 0 : key === 'ai' ? 1 : 2
+    rememberSize(key, layout[idx])
+    const next = collapsePaneLayout(layout, collapsed, key)
+    if (!next) return
+    groupRef.current?.setLayout(next)
+  }
+
+  const expandPane = (key: PaneKey) => {
+    const next = expandPaneLayout(currentLayout(), collapsed, rememberedSizesRef.current, key)
+    if (!next) return
+    groupRef.current?.setLayout(next)
+  }
+
+  const expandedCount = Number(!collapsed.reader) + Number(!collapsed.ai) + Number(!collapsed.notes)
+  const canCollapse = expandedCount > 1
+
+  // Navigation and shortcuts reveal only their target, preserving the other rails.
+  const revealPane = useEffectEvent((key: PaneKey) => expandPane(key))
+  useEffect(() => useStore.subscribe((next, prev) => {
+    if (next.composerFocus !== prev.composerFocus || (next.messageFocus && next.messageFocus !== prev.messageFocus)) {
+      revealPane('ai')
+    }
+    if ((next.focusQuote && next.focusQuote !== prev.focusQuote) || next.workspace.activeTab !== prev.workspace.activeTab) {
+      revealPane('reader')
+    }
+  }), [])
+  useEffect(() => useNoteUi.subscribe((next, prev) => {
+    if (next.focus && next.focus !== prev.focus) revealPane('notes')
   }), [])
 
   const resetLayout = () => {
-    readerRef.current?.resize(46)
-    aiRef.current?.resize(28)
-    notesRef.current?.resize(26)
-    readerRef.current?.expand()
-    aiRef.current?.expand()
-    notesRef.current?.expand()
+    rememberedSizesRef.current = { ...PANE_DEFAULT_SIZES }
+    groupRef.current?.setLayout([
+      PANE_DEFAULT_SIZES.reader,
+      PANE_DEFAULT_SIZES.ai,
+      PANE_DEFAULT_SIZES.notes
+    ])
   }
 
   return (
     <div className="workspace">
       <div className="ws-head">
         <div className="ws-path">
-          <button type="button" className="ws-crumb" onClick={() => setView('courses')}>课程</button>
+          <button type="button" className="ws-crumb" onClick={() => setView(course ? 'courses' : 'library')}>
+            {course ? '课程' : '资料'}
+          </button>
           {file ? (
             <>
               <span className="ws-sep">/</span>
-              <button type="button" className="ws-crumb" onClick={() => openCourse(file.courseId)}>
-                {course?.name ?? '未归类'}
-              </button>
+              <PathName name={course?.name ?? '未归类'} onClick={() => course ? openCourse(course.id) : setView('library', 'unfiled')} />
               <span className="ws-sep">/</span>
-              <span className="ws-file">{file.name}</span>
+              <PathName name={file.name} />
               <span className="ws-page">
                 第 {page} 页，共 {file.pageCount || 1} 页
               </span>
@@ -90,7 +171,9 @@ export function Workspace () {
           <button
             type="button"
             className={`btn btn-ghost btn-small ws-rel-btn${studioOpen ? ' is-active' : ''}`}
-            onClick={() => setStudioOpen(true)}
+            aria-haspopup="dialog"
+            aria-expanded={studioOpen}
+            onClick={() => setStudioCourse(course?.id ?? null)}
           >
             学习工坊
           </button>
@@ -111,51 +194,70 @@ export function Workspace () {
         </div>
       </div>
 
-      <PanelGroup direction="horizontal" autoSaveId="carrel-workspace" className="panes">
+      <PanelGroup ref={groupRef} direction="horizontal" autoSaveId="carrel-workspace" className="panes">
         <Panel
           ref={readerRef}
-          defaultSize={46}
-          minSize={18}
+          defaultSize={PANE_DEFAULT_SIZES.reader}
+          minSize={PANE_MIN_SIZE}
           collapsible
-          collapsedSize={2.4}
+          collapsedSize={PANE_COLLAPSED_SIZE}
+          onResize={(size) => rememberSize('reader', size)}
           onCollapse={() => setCollapsed((value) => ({ ...value, reader: true }))}
           onExpand={() => setCollapsed((value) => ({ ...value, reader: false }))}
         >
-          <ReaderPane collapsed={collapsed.reader} onExpand={() => readerRef.current?.expand()} onCollapse={() => readerRef.current?.collapse()} />
+          <ReaderPane
+            collapsed={collapsed.reader}
+            canCollapse={canCollapse}
+            onExpand={() => expandPane('reader')}
+            onCollapse={() => collapsePane('reader')}
+          />
         </Panel>
         <PanelResizeHandle className="resize-handle" />
         <Panel
           ref={aiRef}
-          defaultSize={28}
-          minSize={18}
+          defaultSize={PANE_DEFAULT_SIZES.ai}
+          minSize={PANE_MIN_SIZE}
           collapsible
-          collapsedSize={2.4}
+          collapsedSize={PANE_COLLAPSED_SIZE}
+          onResize={(size) => rememberSize('ai', size)}
           onCollapse={() => setCollapsed((value) => ({ ...value, ai: true }))}
           onExpand={() => setCollapsed((value) => ({ ...value, ai: false }))}
         >
-          <AiPane collapsed={collapsed.ai} onExpand={() => aiRef.current?.expand()} onCollapse={() => aiRef.current?.collapse()} />
+          <AiPane
+            collapsed={collapsed.ai}
+            canCollapse={canCollapse}
+            onExpand={() => expandPane('ai')}
+            onCollapse={() => collapsePane('ai')}
+          />
         </Panel>
         <PanelResizeHandle className="resize-handle" />
         <Panel
           ref={notesRef}
-          defaultSize={26}
-          minSize={18}
+          defaultSize={PANE_DEFAULT_SIZES.notes}
+          minSize={PANE_MIN_SIZE}
           collapsible
-          collapsedSize={2.4}
+          collapsedSize={PANE_COLLAPSED_SIZE}
+          onResize={(size) => rememberSize('notes', size)}
           onCollapse={() => setCollapsed((value) => ({ ...value, notes: true }))}
           onExpand={() => setCollapsed((value) => ({ ...value, notes: false }))}
         >
-          <NotePane collapsed={collapsed.notes} onExpand={() => notesRef.current?.expand()} onCollapse={() => notesRef.current?.collapse()} />
+          <NotePane
+            collapsed={collapsed.notes}
+            canCollapse={canCollapse}
+            onExpand={() => expandPane('notes')}
+            onCollapse={() => collapsePane('notes')}
+          />
         </Panel>
       </PanelGroup>
       <RelationsDrawer open={relationsOpen} onClose={() => setRelationsOpen(false)} />
       {studioOpen ? (
-        <div className="studio-modal-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) setStudioOpen(false) }}>
+        <div className="studio-modal-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) setStudioCourse(undefined) }}>
           <StudyStudio
-            courseId={file?.courseId ?? null}
-            initialFileId={file?.id ?? null}
+            courseId={studioCourse}
+            onCourseChange={setStudioCourse}
+            initialFileId={studioCourse === file?.courseId ? file?.id : null}
             variant="modal"
-            onClose={() => setStudioOpen(false)}
+            onClose={() => setStudioCourse(undefined)}
           />
         </div>
       ) : null}

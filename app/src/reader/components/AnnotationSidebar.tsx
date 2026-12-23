@@ -2,6 +2,7 @@
 // the user actually created. The two tabs are different things and stay apart.
 
 import { useState } from 'react'
+import { IconArrowLeft, IconArrowRight } from '../../components/Icons'
 import type { Anchor, ContentLink, LinkRelation, Resource, ResolveStatus } from '../../shared/contracts/content'
 import type {
   AnnotationKind,
@@ -244,7 +245,9 @@ export function AnnotationSidebar ({
                 title="打开关联来源"
               >
                 <span className="ann-line">
-                  <span className={`ann-link-dir is-${outgoing ? 'out' : 'in'}`}>{outgoing ? '→' : '←'}</span>
+                  <span className={`ann-link-dir is-${outgoing ? 'out' : 'in'}`} role="img" aria-label={outgoing ? '链出' : '链入'}>
+                    {outgoing ? <IconArrowRight size={14} /> : <IconArrowLeft size={14} />}
+                  </span>
                   <span className="ann-kind">{RELATION_LABEL[link.relation]}</span>
                   <span className="ann-status is-ok">{link.createdBy === 'user' ? '用户建立' : '系统建立'}</span>
                 </span>

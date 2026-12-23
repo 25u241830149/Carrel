@@ -2,7 +2,8 @@
 // in-memory only; closing the menu drops it and creates nothing.
 
 import { useEffect, useRef, useState } from 'react'
-import type { AnnotationKind, SelectionDraft } from '../../shared/contracts/reader'
+import type { AnnotationKind } from '../../shared/contracts/reader'
+import type { CaptureSourceInput } from '../../notes/ui'
 import { ReaderCaptureEntry } from '../../notes/ReaderCaptureEntry'
 
 interface SelectionMenuProps {
@@ -21,7 +22,7 @@ interface SelectionMenuProps {
   onExplain: () => void
   onAddToNote: () => void
   /** When set, "加入笔记" opens the note module's capture entry. */
-  capture?: { fileId: string; fileName: string; page: number; region?: Extract<SelectionDraft, { kind: 'region' }> }
+  capture?: Omit<CaptureSourceInput, 'text'>
 }
 
 export function SelectionMenu (props: SelectionMenuProps) {
@@ -31,10 +32,12 @@ export function SelectionMenu (props: SelectionMenuProps) {
     // The viewer can suppress mousedown. Keep all selection submenus inside
     // the same boundary so their pointerdown can complete as a click.
     const onPointerDown = (event: PointerEvent) => {
+      // A new target note is edited in a top-layer dialog outside this menu.
+      if (event.target instanceof Element && event.target.closest('dialog:modal')) return
       if (event.target instanceof Node && !root.current?.contains(event.target)) onClose()
     }
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose()
+      if (event.key === 'Escape' && !root.current?.querySelector('select:open')) onClose()
     }
     document.addEventListener('pointerdown', onPointerDown)
     window.addEventListener('keydown', onKey)
@@ -87,11 +90,8 @@ function SelectionActions ({
   if (captureOpen && capture) {
     return (
       <ReaderCaptureEntry
-        fileId={capture.fileId}
-        fileName={capture.fileName}
-        page={capture.page}
+        {...capture}
         text={text}
-        region={capture.region}
         x={left}
         y={top}
         onClose={onClose}

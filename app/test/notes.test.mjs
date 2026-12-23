@@ -6,6 +6,8 @@ import { parseBlocks, reconcileBlocks, revisionOf, blockAtOffset } from '../src/
 import { computeInsertion, placementFromPosition, removeInsertion } from '../src/notes/placement.ts'
 import { createNoteInsertService } from '../src/notes/insertService.ts'
 import { buildAnswerCaptureMarkdown, buildCaptureMarkdown, captureTargetNoteId, sourceGroups, citationMarkers, stripCiteMarkers } from '../src/notes/capture.ts'
+import { createResourceRegistry } from '../src/shared/services/resources.ts'
+import { createTransactionService, draftOf } from '../src/shared/services/transactions.ts'
 import { sourceStatus } from '../src/notes/sourceStatus.ts'
 import { createNoteSessionManager } from '../src/notes/session.ts'
 import { matchesRewriteTarget, touchesSourceLink } from '../src/notes/rewrite.ts'
@@ -337,6 +339,48 @@ test('insertCapture stages body, block map and source link together', async () =
       staged.position.selection.from <= caretBlock.to
   )
   assert.equal(result.placementFallback, false)
+})
+
+test('a studio capture commits the new note and resource together, and a failed retry cannot leave a blank note', async () => {
+  const harness = fakeInsertDeps()
+  let slices = { resources: {}, links: {}, anchors: {} }
+  let writes = 0
+  const port = {
+    read: () => slices,
+    write: next => { slices = next; writes++ },
+    now: () => 42,
+    nextId: () => 'r-new'
+  }
+  const registry = createResourceRegistry(port)
+  const transactions = createTransactionService(port)
+  const service = createNoteInsertService({
+    ...harness.deps,
+    readNote: () => undefined,
+    readBlocks: () => [],
+    readPosition: () => undefined,
+    readNoteResourceId: (id, tx) => Object.values(draftOf(tx, port).resources).find(r => r.sourceId === id)?.id
+  })
+  const save = (title) => transactions.run('op-new', async tx => {
+    await registry.ensureResource({ kind: 'note', sourceId: 'new', title }, tx)
+    assert.deepEqual(slices.resources, {})
+    return service.insertCapture({
+      ...captureCommand(harness.getBlocks(), 'op-new'),
+      targetNoteId: 'new', newNote: { title, courseId: 'math' }, placement: { kind: 'append' }
+    }, tx)
+  })
+  await assert.rejects(save('   '), /笔记标题/)
+  assert.equal(writes, 0)
+  assert.equal(harness.takeStaged(), null)
+  assert.equal(service.appliedResult('op-new'), undefined)
+  const result = await save('本周复盘')
+  assert.equal(writes, 1)
+  assert.equal(slices.resources['r-new'].title, '本周复盘')
+  assert.deepEqual(harness.takeStaged().newNote, { title: '本周复盘', courseId: 'math' })
+  assert.equal(harness.takeStaged().noteId, 'new')
+  assert.match(harness.takeStaged().body, /^> 摘录/)
+  assert.equal(result.createdLinkIds.length, 1)
+  assert.equal(await service.insertCapture({ operationId: 'op-new' }, {}), result)
+  assert.equal(harness.links.size, 1)
 })
 
 test('permanent deletion forgets capture undo and retry state only for the targeted note', async () => {

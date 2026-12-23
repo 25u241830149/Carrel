@@ -10,6 +10,7 @@
 //   />
 //   {/* <<< integration:reading-annotation */}
 
+import { IconDisclosure } from '../components/Icons'
 import { useRef, useState } from 'react'
 import { useStore } from '../store'
 import { uid } from '../lib/format'
@@ -25,19 +26,18 @@ export interface ReaderCaptureEntryProps extends CaptureSourceInput {
   onClose: () => void
 }
 
-export function ReaderCaptureEntry ({ fileId, fileName, page, text, region, x, y, onClose }: ReaderCaptureEntryProps) {
+export function ReaderCaptureEntry ({ x, y, onClose, ...source }: ReaderCaptureEntryProps) {
   const notes = useStore((s) => s.notes)
   const activeNoteId = useStore((s) => s.workspace.activeNoteId)
   const lastTarget = useNoteUi((s) => s.lastTargetNoteId)
   const insertSource = useCaptureInsert()
-  const [menuOpen, setMenuOpen] = useState(notes.length === 0)
+  const [menuOpen, setMenuOpen] = useState(!activeNoteId)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const operationId = useRef(uid())
 
   const targetId = captureTargetNoteId(notes, activeNoteId, lastTarget)
   const target = notes.find((note) => note.id === targetId)
-  const source = { fileId, fileName, page, text, region }
 
   const insertNow = async () => {
     if (!targetId || busy) return
@@ -73,11 +73,12 @@ export function ReaderCaptureEntry ({ fileId, fileName, page, text, region, x, y
         type="button"
         className="btn btn-ghost btn-small"
         aria-label="选择目标笔记与落点"
+        title="选择目标笔记与落点"
         aria-haspopup="dialog"
         disabled={busy}
         onClick={() => setMenuOpen(true)}
       >
-        ▾
+        <IconDisclosure size={14} />
       </button>
       {error ? <span className="reader-capture-error" role="alert">{error}</span> : null}
     </div>
